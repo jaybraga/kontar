@@ -891,6 +891,270 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   X.garante = n => { X.mostra = n; if (X.on() && X.dados && !X.fim && X.rows.length < n + PAG) X.mais(); };
 })();
 
+/* Kontar · dropdown de escolha único (30/11/2026).
+   Todo seletor de categoria (painel da transação, linha do Extrato, Pra revisar, estabelecimento, importação) e o de
+   cartão/conta usam este. Mora no <body> (nunca é cortado por overflow), no máximo 2 colunas e metade da janela de
+   altura; passou disso, rola com o degradê em cima/embaixo. A opção atual fica exatamente em cima do campo que abriu
+   e tem o contorno na cor dela. Sobre um pill (campo da transação, pill da linha), abre com morph: o pill vira a opção
+   (cantos de 9999 → 16) e o chevron vira o check (KDMorph, o mesmo do card de saldo).
+   Fecha clicando em qualquer lugar fora (esse clique só fecha) ou com Esc (só o dropdown, nunca o card de baixo).
+   Também aqui: a ordem das categorias (alfabética; a ordem que a pessoa arrastar na página Categorias vale por cima)
+   e o fechar-por-fora/Esc dos menus de template ([data-dd], ex.: filtros do Extrato).
+   API: KD.pdd.open(anchor, { itens: [{ v, n, dot, cor }], atual, cols, onPick, morph })
+        KD.catPick(anchor, atual, onPick, { morph, excluir })   KD.ordemCats(nomes)   KD.salvaOrdemCats(nomes|null) */
+(function () {
+  'use strict';
+  const KD = window.KD;
+  const FG = '#F2F0EB', COLW = 260, ITH = 46, GAP = 7, PAD = 7, SCP = 3, MARG = 12, IRAD = 16, BRD = 1;
+  const EM = 'cubic-bezier(.65,0,.35,1)', ES = 'cubic-bezier(.2,.7,.2,1)';
+  const CHEV = 'M6 9l6 6 6-6', CHECK = 'M5 12.5L10 17L19 7';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const tom = (cor, p, base) => 'color-mix(in srgb,' + cor + ' ' + p + '%,' + (base || 'transparent') + ')';
+
+  /* ---------------- ordem das categorias ---------------- */
+  const alfa = (a, b) => String(a).localeCompare(String(b), 'pt-BR', { sensitivity: 'base' });
+  KD.ordemCats = lista => {
+    const P = (KD.M && KD.M.prefs) || {}, ord = Array.isArray(P.catOrdem) ? P.catOrdem : null;
+    if (!ord || !ord.length) return lista.slice().sort(alfa);
+    const pos = {}; ord.forEach((id, i) => { const c = KD.M.catById && KD.M.catById[id]; if (c) pos[c.nome] = i; });
+    return lista.slice().sort((a, b) => { const pa = pos[a], pb = pos[b]; if (pa != null && pb != null) return pa - pb; if (pa != null) return -1; if (pb != null) return 1; return alfa(a, b); });
+  };
+  KD.catOrdemManual = () => { const P = (KD.M && KD.M.prefs) || {}; return Array.isArray(P.catOrdem) && P.catOrdem.length > 0; };
+  KD.salvaOrdemCats = nomes => {   // null = volta pra alfabética
+    const ids = nomes ? nomes.map(n => KD.M.catByName[n] && KD.M.catByName[n].id).filter(Boolean) : null;
+    const P = Object.assign({}, KD.M.prefs); if (ids) P.catOrdem = ids; else delete P.catOrdem; KD.M.prefs = P;
+    if (KD.isDemo && KD.isDemo()) return;
+    KD.sb.from('user_prefs').upsert({ user_id: KD.user && KD.user.id, prefs: P, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+      .then(r => r && r.error && console.error('[kontar] ordem das categorias', r.error));
+  };
+
+  /* ---------------- o dropdown ---------------- */
+  let A = null;          // o aberto: { layer, box, sc, anchor, ghost, o, k, ar }
+  let engole = false;    // o clique que fechou o dropdown não age em mais nada
+
+  if (!document.getElementById('kd-pdd-css')) {
+    const st = document.createElement('style'); st.id = 'kd-pdd-css';
+    st.textContent = '[data-pdd] [data-pdd-v]{transition:background .2s ease}[data-pdd] [data-pdd-v]:not([data-on]):hover{background:#18181C!important}'
+      + '[data-pdd-sc]{scrollbar-width:none;overscroll-behavior:contain}[data-pdd-sc]::-webkit-scrollbar{display:none}';
+    document.head.appendChild(st);
+  }
+
+  const ckSvg = d => '<svg data-pdd-ck width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="' + FG + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none"><path d="' + d + '"/></svg>';
+  const itemCss = (on, cor) => 'display:flex;align-items:center;gap:12px;height:' + ITH + 'px;box-sizing:border-box;min-width:0;padding:0 12px;border-radius:' + IRAD + 'px;'
+    + 'border:' + BRD + 'px solid ' + (on ? tom(cor, 55) : '#2A2A2F') + ';box-shadow:' + (on ? '0 0 0 1px ' + tom(cor, 55) : 'none') + ';background:' + (on ? tom(cor, 14, '#0D0D10') : '#0D0D10') + ';'
+    + 'font-size:15px;font-weight:700;color:' + FG + ';white-space:nowrap;overflow:hidden;cursor:pointer';
+  const inner = (it, on, d) => it.dot + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + esc(it.n) + '</span>' + (on ? ckSvg(d || CHECK) : '');
+
+  function fades() {
+    if (!A) return; const sc = A.sc, t = A.box.querySelector('[data-pdd-ft]'), b = A.box.querySelector('[data-pdd-fb]');
+    const rola = sc.scrollHeight > sc.clientHeight + 1;
+    t.style.opacity = rola && sc.scrollTop > 1 ? '1' : '0'; b.style.opacity = rola && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 1 ? '1' : '0';
+  }
+
+  function fecha() {
+    const a = A; if (!a) return; A = null;
+    if (a.ghost) a.ghost.remove();
+    const L = a.layer; L.style.transition = 'opacity .16s ease'; L.style.opacity = '0'; L.style.pointerEvents = 'none';
+    setTimeout(() => L.remove(), 190);
+    if (a.o.onClose) try { a.o.onClose(); } catch (e) { console.error(e); }
+  }
+
+  function open(anchor, o) {
+    if (A) fecha();
+    if (!anchor || !anchor.getBoundingClientRect) return;
+    o = o || {}; const itens = o.itens || []; if (!itens.length) return;
+    const cols = Math.max(1, Math.min(2, o.cols || 2)), ar = anchor.getBoundingClientRect();
+    const k = anchor.offsetHeight ? ar.height / anchor.offsetHeight : 1;   // painel escalado (inline/overlay): o dropdown acompanha
+    const iSel = itens.findIndex(it => it.v === o.atual);
+    const N = itens.length, R = Math.ceil(N / cols), G = R * ITH + (R - 1) * GAP + SCP * 2;
+    const chrome = (PAD + BRD) * 2, Hin = Math.min(G, Math.floor(innerHeight * 0.5 / k) - chrome), Wbox = cols * COLW + (cols - 1) * GAP + SCP * 2 + chrome;
+
+    const layer = document.createElement('div'); layer.setAttribute('data-pdd', '1');
+    layer.style.cssText = 'position:fixed;left:0;top:0;z-index:100000;transform-origin:0 0;transform:scale(' + k + ');font-family:Helvetica,Arial,sans-serif;color:' + FG;
+    layer.innerHTML = '<div data-pdd-box style="position:relative;box-sizing:border-box;width:' + Wbox + 'px;padding:' + PAD + 'px;border-radius:26px;background:#151518;border:' + BRD + 'px solid #2A2A2F;box-shadow:0 24px 48px rgba(0,0,0,.6)">'
+      + '<div data-pdd-sc style="box-sizing:border-box;max-height:' + Hin + 'px;overflow-y:auto;padding:' + SCP + 'px;display:grid;grid-template-columns:repeat(' + cols + ',minmax(0,' + COLW + 'px));grid-auto-rows:' + ITH + 'px;gap:' + GAP + 'px">'
+      + itens.map((it, i) => '<span data-pdd-v="' + i + '"' + (i === iSel ? ' data-on="1"' : '') + ' style="' + itemCss(i === iSel, it.cor || FG) + '">' + inner(it, i === iSel) + '</span>').join('')
+      + '</div>'
+      + '<i data-pdd-ft style="position:absolute;left:' + (PAD + 1) + 'px;right:' + (PAD + 1) + 'px;top:' + (PAD + 1) + 'px;height:40px;background:linear-gradient(#151518,rgba(21,21,24,0));pointer-events:none;opacity:0;transition:opacity .2s ease;border-radius:18px 18px 0 0"></i>'
+      + '<i data-pdd-fb style="position:absolute;left:' + (PAD + 1) + 'px;right:' + (PAD + 1) + 'px;bottom:' + (PAD + 1) + 'px;height:40px;background:linear-gradient(rgba(21,21,24,0),#151518);pointer-events:none;opacity:0;transition:opacity .2s ease;border-radius:0 0 18px 18px"></i>'
+      + '</div>';
+    document.body.appendChild(layer);
+    const box = layer.firstElementChild, sc = box.querySelector('[data-pdd-sc]');
+    const boxH = box.offsetHeight * k, boxW = box.offsetWidth * k, smax = Math.max(0, sc.scrollHeight - sc.clientHeight);
+
+    // posição: a opção atual exatamente em cima do campo; sem opção atual, o menu começa na altura do campo
+    const top0 = (BRD + PAD) * k, row = iSel >= 0 ? Math.floor(iSel / cols) : 0, col = iSel >= 0 ? iSel % cols : 0;
+    const cellY = SCP + row * (ITH + GAP), cellX = BRD + PAD + SCP + col * (COLW + GAP);
+    const acy = ar.top + ar.height / 2;
+    let s = 0, top;
+    if (iSel >= 0) {
+      top = acy - top0 - (cellY + ITH / 2) * k;
+      if (top < MARG) { s = Math.min(smax, (MARG - top) / k); top += s * k; }
+      if (top < MARG) top = MARG;
+      if (top + boxH > innerHeight - MARG) top = innerHeight - MARG - boxH;
+      // a opção atual sempre visível
+      const vis0 = cellY - SCP, vis1 = cellY + ITH + SCP - Hin; s = Math.min(Math.max(s, vis1, 0), Math.max(vis0, 0), smax);
+    } else {
+      top = Math.min(Math.max(ar.top - top0 - SCP * k, MARG), innerHeight - MARG - boxH);
+    }
+    let left = ar.left - cellX * k;
+    left = Math.min(Math.max(left, MARG), innerWidth - MARG - boxW);
+    layer.style.left = left + 'px'; layer.style.top = top + 'px'; sc.scrollTop = s;
+    A = { layer, box, sc, anchor, o, k, ar, itens, x0: left, y0: top };
+    fades(); sc.addEventListener('scroll', fades, { passive: true });
+
+    sc.addEventListener('click', ev => {
+      const el = ev.target.closest('[data-pdd-v]'); if (!el) return;
+      const it = itens[+el.getAttribute('data-pdd-v')]; const cb = o.onPick; fecha();
+      if (cb && it) try { cb(it.v); } catch (e) { console.error(e); }
+    });
+
+    // entrada: com morph (pill → opção, chevron → check) ou fade + escala curta
+    const cell = iSel >= 0 ? sc.querySelector('[data-pdd-v="' + iSel + '"]') : null;
+    const reduz = window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches;
+    if (o.morph && cell && !reduz && box.animate) {
+      const cr = cell.getBoundingClientRect(), cs = getComputedStyle(anchor), it = itens[iSel], cor = it.cor || FG;
+      const r0 = Math.min(parseFloat(cs.borderTopLeftRadius) || ar.height / 2, ar.height / 2);
+      const g = document.createElement('div'); g.setAttribute('data-pdd-ghost', '1');
+      g.style.cssText = 'position:fixed;z-index:100001;left:' + ar.left + 'px;top:' + ar.top + 'px;width:' + ar.width + 'px;height:' + ar.height + 'px;box-sizing:border-box;overflow:hidden;pointer-events:none;'
+        + 'border-radius:' + r0 + 'px;border:' + (BRD * k) + 'px solid ' + tom(cor, 55) + ';box-shadow:0 0 0 ' + k + 'px ' + tom(cor, 55) + ';background:' + tom(cor, 14, '#0D0D10');
+      g.innerHTML = '<div style="position:absolute;left:0;top:50%;width:' + (cr.width / k) + 'px;height:' + ITH + 'px;transform:translateY(-50%) scale(' + k + ');transform-origin:0 50%;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:0 12px;font-size:15px;font-weight:700;color:' + FG + ';white-space:nowrap">' + inner(it, true, CHEV) + '</div>';
+      document.body.appendChild(g); A.ghost = g;
+      const gi = g.firstElementChild; gi.style.width = (ar.width / k) + 'px';
+      cell.style.visibility = 'hidden';
+      const T = 420;
+      g.animate([{ left: ar.left + 'px', top: ar.top + 'px', width: ar.width + 'px', height: ar.height + 'px', borderRadius: r0 + 'px' },
+                 { left: cr.left + 'px', top: cr.top + 'px', width: cr.width + 'px', height: cr.height + 'px', borderRadius: (IRAD * k) + 'px' }], { duration: T, easing: EM, fill: 'forwards' });
+      gi.animate([{ width: (ar.width / k) + 'px' }, { width: (cr.width / k) + 'px' }], { duration: T, easing: EM, fill: 'forwards' });
+      const p = g.querySelector('[data-pdd-ck] path');
+      try { const m = window.KDMorph.createMorph(p, CHEV); setTimeout(() => m.morphTo(CHECK, 'smooth'), 60); } catch (e) { p.setAttribute('d', CHECK); }
+      box.animate([{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: 90, easing: ES, fill: 'backwards' });
+      const me = A;
+      setTimeout(() => { if (A !== me) return; cell.style.visibility = ''; g.remove(); me.ghost = null; }, T + 30);
+    } else if (!reduz && box.animate) {
+      box.style.transformOrigin = iSel >= 0 ? '50% ' + ((cellY + ITH / 2) - s + PAD) + 'px' : '50% 0';
+      box.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: ES });
+    }
+  }
+
+  // acompanha o campo quando a página (ou o painel) rola por baixo
+  function segue() {
+    if (!A) return;
+    if (!A.anchor.isConnected) return fecha();
+    const r = A.anchor.getBoundingClientRect(), dx = r.left - A.ar.left, dy = r.top - A.ar.top;
+    if (!dx && !dy) return;
+    A.layer.style.left = (A.x0 + dx) + 'px'; A.layer.style.top = (A.y0 + dy) + 'px';
+    if (A.ghost) { A.ghost.remove(); A.ghost = null; const c = A.sc.querySelector('[data-on]'); if (c) c.style.visibility = ''; }
+  }
+  document.addEventListener('scroll', ev => { if (A && !(ev.target && ev.target.nodeType === 1 && A.layer.contains(ev.target))) segue(); }, true);
+  window.addEventListener('resize', () => fecha());
+
+  /* ---------------- fechar por fora e Esc (este dropdown e os menus de template [data-dd]) ---------------- */
+  const menusAbertos = () => [...document.querySelectorAll('[data-dd]')].filter(m => !m.hasAttribute('data-pop') && !m.closest('[data-pdd]') && m.getClientRects().length && m.previousElementSibling);
+  document.addEventListener('pointerdown', ev => {
+    const t = ev.target; engole = false;
+    if (A) { if (!A.layer.contains(t)) { fecha(); engole = true; } return; }
+    const ms = menusAbertos().filter(m => !m.contains(t) && !m.previousElementSibling.contains(t));
+    if (ms.length) { ms.forEach(m => m.previousElementSibling.click()); engole = true; }
+  }, true);
+  document.addEventListener('click', ev => { if (engole) { engole = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
+  window.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape') return;
+    if (A) { fecha(); ev.stopImmediatePropagation(); ev.preventDefault(); return; }
+    const ms = menusAbertos(); if (ms.length) { ms.forEach(m => m.previousElementSibling.click()); ev.stopImmediatePropagation(); ev.preventDefault(); }
+  }, true);
+
+  KD.pdd = { open, fecha, aberto: () => !!A };
+
+  /* ---------------- categorias ---------------- */
+  KD.catPick = (anchor, atual, onPick, o) => {
+    const c = KD.comp; if (!c || !anchor) return;
+    o = o || {}; const fora = new Set(o.excluir || []);
+    const uri = (n) => "url('" + c.constructor.uri(c.icSvg(n), '#000') + "')";
+    const itens = c.cats().filter(n => !fora.has(n)).map(n => { const cor = c.cor(n); return { v: n, n, cor,
+      dot: '<span style="width:26px;height:26px;flex:none;border-radius:50%;background:' + cor + ';display:flex;align-items:center;justify-content:center"><span style="display:block;width:14px;height:14px;background-image:' + uri(n) + ';background-size:contain;background-repeat:no-repeat;background-position:center"></span></span>' }; });
+    open(anchor, { itens, atual, cols: 2, onPick, morph: o.morph !== false, onClose: o.onClose });
+  };
+})();
+
+/* Kontar · arrastar pra reordenar as categorias (página Categorias, 30/11/2026).
+   Pega pela alça [data-cat-grip] da linha [data-cat]. A linha segue o mouse; as outras abrem espaço deslizando.
+   Ao soltar, a linha encaixa no lugar e a ordem nova vale em todo o Kontar (KD.salvaOrdemCats, src/pdd.js).
+   A troca de conteúdo das linhas (o template redesenha na ordem nova) e a retirada dos deslocamentos acontecem no
+   mesmo quadro (MutationObserver), então não há salto. */
+(function () {
+  'use strict';
+  const KD = window.KD, EZ = 'cubic-bezier(.2,.7,.2,1)';
+  let D = null;
+  const nomeDe = r => r.getAttribute('data-cat');
+
+  function limpa(list, salvos) {
+    list.forEach((r, x) => { r.style.transition = 'none'; r.style.transform = ''; r.style.boxShadow = ''; if (salvos) { r.style.zIndex = salvos[x].z; r.style.background = salvos[x].bg; } });
+    void document.body.offsetHeight;
+    list.forEach((r, x) => { r.style.transition = salvos ? salvos[x].tr : ''; });
+  }
+
+  document.addEventListener('pointerdown', ev => {
+    const g = ev.target.closest && ev.target.closest('[data-cat-grip]'); if (!g || ev.button !== 0 || D) return;
+    const row = g.closest('[data-cat]'); if (!row || !row.parentElement) return;
+    const list = [...row.parentElement.querySelectorAll(':scope > [data-cat]')]; if (list.length < 2) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const sc = row.closest('[data-page-scroll]') || document.scrollingElement;
+    const salvos = list.map(r => ({ z: r.style.zIndex, bg: r.style.background, tr: r.style.transition }));
+    D = { g, row, list, salvos, sc, st0: sc.scrollTop, rects: list.map(r => r.getBoundingClientRect()), i0: list.indexOf(row), y0: ev.clientY, y: ev.clientY, id: ev.pointerId };
+    D.i = D.i0; D.h = D.rects[D.i0].height;
+    list.forEach(r => { if (r !== row) r.style.transition = 'transform .28s ' + EZ; });
+    row.style.transition = 'box-shadow .2s ease, background .2s ease';
+    row.style.zIndex = '60'; row.style.background = '#151518'; row.style.boxShadow = '0 18px 40px rgba(0,0,0,.55), 0 0 0 1px #2A2A2F';
+    document.documentElement.style.cursor = 'grabbing';
+    try { g.setPointerCapture(ev.pointerId); } catch (e) { /* sem captura: segue pelo document */ }
+    D.auto = setInterval(autoRola, 16);
+  }, true);
+
+  function move() {
+    if (!D) return;
+    const dy = (D.y - D.y0) + (D.sc.scrollTop - D.st0);
+    D.row.style.transform = 'translateY(' + dy + 'px)';
+    const c = D.rects[D.i0].top + D.h / 2 + dy, n = D.list.length; let j = D.i0;
+    for (let x = D.i0 + 1; x < n; x++) if (c > D.rects[x].top + D.rects[x].height / 2) j = x;
+    for (let x = D.i0 - 1; x >= 0; x--) if (c < D.rects[x].top + D.rects[x].height / 2) j = x;
+    D.list.forEach((r, x) => { if (r === D.row) return; let t = 0; if (j > D.i0 && x > D.i0 && x <= j) t = -D.h; if (j < D.i0 && x < D.i0 && x >= j) t = D.h; r.style.transform = t ? 'translateY(' + t + 'px)' : ''; });
+    D.i = j;
+  }
+  // perto da borda de cima/de baixo da área que rola, a página rola sozinha
+  function autoRola() {
+    if (!D) return; const r = D.sc === document.scrollingElement ? { top: 0, bottom: innerHeight } : D.sc.getBoundingClientRect();
+    const v = D.y < r.top + 70 ? -Math.ceil((r.top + 70 - D.y) / 6) : D.y > r.bottom - 70 ? Math.ceil((D.y - (r.bottom - 70)) / 6) : 0;
+    if (v) { D.sc.scrollTop += v; move(); }
+  }
+  document.addEventListener('pointermove', ev => { if (!D || ev.pointerId !== D.id) return; D.y = ev.clientY; move(); }, true);
+
+  function solta(ev) {
+    if (!D || (ev && ev.pointerId !== D.id)) return;
+    const d = D; D = null; clearInterval(d.auto); document.documentElement.style.cursor = '';
+    const j = d.i, i0 = d.i0, R = d.rects, scDy = d.sc.scrollTop - d.st0;
+    const alvo = j > i0 ? R[j].bottom - d.h - R[i0].top : j < i0 ? R[j].top - R[i0].top : 0;
+    d.row.style.transition = 'transform .24s ' + EZ + ', box-shadow .3s ease';
+    d.row.style.transform = 'translateY(' + alvo + 'px)'; d.row.style.boxShadow = 'none';
+    void scDy;
+    setTimeout(() => {
+      if (j === i0) { limpa(d.list, d.salvos); return; }
+      const nomes = d.list.map(nomeDe); const [m] = nomes.splice(i0, 1); nomes.splice(j, 0, m);
+      // quando o template redesenhar na ordem nova, os deslocamentos saem no mesmo quadro
+      const pai = d.row.parentElement;
+      const ok = () => { const atual = [...pai.querySelectorAll(':scope > [data-cat]')].map(nomeDe); return atual.join('\u0001') === nomes.join('\u0001'); };
+      const mo = new MutationObserver(() => { if (ok()) { mo.disconnect(); limpa(d.list, d.salvos); } });
+      mo.observe(pai, { subtree: true, childList: true, attributes: true, characterData: true });
+      setTimeout(() => { mo.disconnect(); limpa(d.list, d.salvos); }, 1500);   // garantia
+      KD.salvaOrdemCats(nomes);
+      if (KD.comp) KD.comp.setState({});
+      if (ok()) { mo.disconnect(); limpa(d.list, d.salvos); }
+    }, 250);
+  }
+  document.addEventListener('pointerup', solta, true);
+  document.addEventListener('pointercancel', solta, true);
+})();
+
 /* Kontar · painel de edição da transação (Dados · Ler nota · Dividir)
    Desenhado direto no DOM (fora do template) para não depender do re-render do protótipo. */
 (function () {
@@ -1257,9 +1521,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   };
   // dropdown aberto na vista expandida (inline): clicar fora do card fecha o dropdown (o card continua aberto)
   document.addEventListener('click', ev => {
-    if (!S || !S.pop || !S.inline || !host) return;
-    if (host.contains(ev.target) || ev.target.closest('[data-pop],[data-modal],[data-dd]')) return;
-    S.pop = null; render();
+    if (!S || !S.pop || !host) return;
+    if (ev.target.closest('[data-pop],[data-modal],[data-dd],[data-pdd]')) return;
+    const pn = host.querySelector('[data-pn]'); if (pn && pn.contains(ev.target)) return;   // dentro do painel, o próprio painel fecha (e deixa o clique agir)
+    S.pop = null; render(); ev.stopPropagation(); ev.preventDefault();
   }, true);
   TX.requestClose = function () { if (!S || S.busy) return; S.askDel = false; if (isDirty()) { S.askClose = true; S.askBack = false; render(); return; } TX.close(); };
   TX.isOpen = function (id) { return !!(S && S.row && S.row.id === id); };
@@ -1345,6 +1610,12 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   // (Component.LGC) só tem a marca-mãe — sem esse mapa, essas variantes caíam num logo em branco.
   const LOGOKEY = { 'Itaú Azul': 'Itaú', 'Nubank PJ': 'Nubank', 'Nubank Pessoal': 'Nubank', 'CDB Mercado Pago': 'Mercado Pago' };
   const bankChip = (bank, cor) => KD.logo.slot(LOGOKEY[bank] || bank, { forma: 'compacta', fundo: 'escuro', estilo: 'cor' }, 18, 34, cor);   // tokens de logo (src/logos.js);
+  function abreCartoes(el) {
+    const opts = KD.M.cards.map(c => ({ k: 'c:' + c.id, n: c.nick || c.n, cor: c.cor, bank: c.bank })).concat(KD.M.accs.map(a => ({ k: 'a:' + a.id, n: a.nome, cor: a.cor, bank: a.bank }))).sort((x, y) => String(x.n).localeCompare(String(y.n), 'pt-BR'));
+    const cur = S.cardId ? 'c:' + S.cardId : S.accId ? 'a:' + S.accId : null;
+    KD.pdd.open(el, { cols: 1, atual: cur, morph: true, itens: opts.map(o => ({ v: o.k, n: o.n, cor: o.cor || '#F2F0EB', dot: bankChip(o.bank, o.cor) })),
+      onPick: k => { if (!S) return; const [t, id] = k.split(':'); if (t !== 'c') S.parc = 1; S.cardId = t === 'c' ? id : null; S.accId = t === 'a' ? id : null; if (S.alertField === 'card') S.alertField = null; render(); if (S.inline && !S.cheio) salvarReduzido(); } });
+  }
   function popCard() {
     const opts = KD.M.cards.map(c => ({ k: 'c:' + c.id, n: c.nick || c.n, cor: c.cor, bank: c.bank })).concat(KD.M.accs.map(a => ({ k: 'a:' + a.id, n: a.nome, cor: a.cor, bank: a.bank }))).sort((x, y) => String(x.n).localeCompare(String(y.n), 'pt-BR'));   // alfabética; só o que a pessoa cadastrou
     const cur = S.cardId ? 'c:' + S.cardId : S.accId ? 'a:' + S.accId : '';
@@ -1414,7 +1685,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     // mesclar: junta este lançamento com outro que é o mesmo gasto (src/mescla.js); se já foi mesclado, mostra a marca e o Desfazer
     const mesclado = S.row && S.row.mescla;
     const mesIc = '<svg width="17" height="17" viewBox="0 0 257 257" fill="currentColor" aria-hidden="true"><path d="M194.578 78.0376C196.42 78.2436 206.831 89.5561 209.086 91.6219C200.033 100.822 190.924 109.968 181.761 119.059C185.316 118.554 189.35 118.663 192.972 118.665L207.656 118.68C223.753 118.681 240.051 118.554 256.131 118.749C256.058 124.193 255.818 133.28 256.213 138.583L206.383 138.616L192.254 138.611C189.03 138.607 184.613 138.773 181.553 138.137C184.347 141.26 187.91 144.703 190.885 147.694C196.24 153.486 203.389 160.301 209.021 165.99C207.911 167.449 205.348 169.856 203.942 171.246C200.96 174.212 197.953 177.153 194.921 180.068C187.217 171.776 177.964 162.843 169.924 154.693C161.793 146.452 152.396 136.379 144.087 128.673C160.456 111.591 178.122 95.0729 194.578 78.0376Z"/> <path d="M60.8315 78.0394C61.3323 78.0701 61.6315 78.1809 61.9903 78.5359C67.438 83.9251 72.9103 89.4431 78.3188 94.8606L112.119 128.614C111.084 129.456 108.787 131.922 107.749 132.977L99.9405 140.87L72.6443 168.537C70.6163 170.593 63.129 178.45 61.3038 179.694C60.172 179.344 49.0213 168.011 47.1108 166.121L64.8093 148.158C68.0535 144.918 71.2765 141.657 74.4778 138.375C68.3945 138.99 57.6535 138.515 51.1135 138.605C34.2018 138.838 16.9803 138.379 0.0842819 138.591C0.173282 131.97 0.173032 125.348 0.0837822 118.726L63.5938 118.654C67.0418 118.652 71.068 118.516 74.4275 119.056C66.2755 110.237 55.7575 100.317 47.1073 91.7059C48.4585 90.5524 50.719 88.1259 52.0328 86.8064L60.8315 78.0394Z"/> <path d="M156.78 0.178609L218.778 0.159859C222.246 0.159359 226.166 0.0628606 229.576 0.501611C233.451 0.970111 237.198 2.17561 240.618 4.05336C247.471 7.79411 252.548 14.1164 254.721 21.6159C256.776 28.7131 256.091 39.9534 256.078 47.6274L256.076 78.9881C256.081 84.5279 256.091 92.2571 256.086 98.0286C255.981 98.2176 255.876 98.4066 255.771 98.5959C250.446 98.3689 241.396 98.4226 236.063 98.5881C236.303 88.6701 236.141 78.1699 236.136 68.1946L236.171 32.9361C236.068 20.0316 229.956 20.1271 219.323 20.1631L205.062 20.2116C188.914 20.1031 172.766 20.1159 156.619 20.2496C156.921 15.3776 156.15 4.20811 156.78 0.178609Z"/> <path d="M29.0048 0.240607C52.0145 -0.286393 76.4375 0.226608 99.595 0.159858C99.4228 3.15661 99.554 6.95386 99.5293 10.0154C99.504 13.1394 99.3018 17.2576 99.5595 20.2939C98.3203 20.1976 96.8098 20.1804 95.5618 20.1759C80.6873 20.1221 65.8028 20.1641 50.9285 20.1551L37.1263 20.1476C30.6585 20.1489 21.8158 19.4919 20.4618 27.7359C19.582 33.0926 20.079 42.0996 20.1005 47.7656L20.096 81.3156C20.0958 85.6726 19.8428 94.5841 20.2818 98.6199C14.5383 98.3844 5.80203 98.4339 0.0830345 98.5906C0.363034 82.5066 0.000782177 66.2469 0.146282 50.1754C0.208532 43.3254 -0.295466 29.8711 0.941784 23.7744C1.95203 18.9109 4.18978 14.3866 7.44178 10.6319C13.088 4.07086 20.4963 0.880857 29.0048 0.240607Z"/> <path d="M236.333 158.698C242.078 158.947 250.226 158.691 256.148 158.734C255.933 165.543 256.073 173.055 256.073 179.912L256.088 218.821C256.088 229.921 255.658 238.938 247.223 247.321C243.466 251.048 238.786 253.716 233.663 255.048C227.408 256.633 215.231 256.186 208.368 256.186L176.221 256.188C169.678 256.163 163.136 256.183 156.593 256.248C156.97 251.376 156.663 241.466 156.668 236.181L218.711 236.193C221.691 236.193 225.146 236.293 227.998 235.993C230.731 235.921 235.283 232.001 235.643 229.253C236.528 222.461 236.148 213.522 236.141 206.691L236.133 170.159C236.131 168.329 235.906 159.919 236.333 158.698Z"/> <path d="M0.359533 158.69C2.31153 158.839 5.58454 158.715 7.61754 158.704L20.1718 158.724C20.1473 159.279 20.131 159.835 20.1235 160.391C19.9573 175.519 20.12 190.861 20.1048 206.008L20.0853 219.513C20.0828 222.108 19.8215 226.458 20.433 228.871C22.5288 237.138 30.9255 236.218 36.9988 236.201L51.0523 236.166C67.1655 236.153 83.4763 236.328 99.5688 236.156C99.4415 239.853 99.043 253.263 99.6655 256.196C95.754 256.311 91.1688 256.171 87.195 256.176L58.6195 256.196L40.2615 256.181C33.377 256.168 26.3513 256.566 19.7818 254.166C12.319 251.423 6.25979 245.816 2.94929 238.588C-1.91121 228.053 0.879534 205.616 0.145784 193.573C-0.0147157 190.939 -0.0257168 159.732 0.359533 158.69Z"/></svg>';   // vetor do Jay (figma/icones/mesclar.svg)
-    const mesLink = !S.isNew && S.row && S.row.id ? '<span data-a="' + (mesclado ? 'desmescla' : 'mescla') + '" role="button" aria-label="' + (mesclado ? 'Desfazer mescla' : 'Mesclar com outro lançamento') + '" class="txmes" style="position:absolute;left:22px;top:21px;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:' + (mesclado ? '#F0C24B' : '#7C7C85') + ';cursor:pointer;transition:color .25s ease,background .25s ease" onmouseover="this.style.color=\'' + (mesclado ? '#F6D472' : '#B4B4BA') + '\';this.style.background=\'rgba(255,255,255,.06)\'" onmouseout="this.style.color=\'' + (mesclado ? '#F0C24B' : '#7C7C85') + '\';this.style.background=\'transparent\'">' + mesIc + '<span class="txtip">' + (mesclado ? 'Mesclado ' + (S.row.mescla === 'auto' ? 'automaticamente' : 'por você') + '. Clique para desfazer.' : 'Mesclar com outro lançamento (é o mesmo gasto)') + '</span></span>' : '';
+    const mesLink = !S.isNew && S.row && S.row.id ? '<span data-a="' + (mesclado ? 'desmescla' : 'mescla') + '" role="button" aria-label="' + (mesclado ? 'Desfazer mescla' : 'Mesclar com outro lançamento') + '" class="txmes" style="position:absolute;left:22px;top:21px;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:' + (mesclado ? '#F0C24B' : '#7C7C85') + ';cursor:pointer;transition:color .25s ease,background .25s ease" onmouseover="this.style.color=\'' + (mesclado ? '#F6D472' : '#B4B4BA') + '\';this.style.background=\'rgba(255,255,255,.06)\'" onmouseout="this.style.color=\'' + (mesclado ? '#F0C24B' : '#7C7C85') + '\';this.style.background=\'transparent\'">' + mesIc + '</span>' : '';
+    // balão do Mesclar: fica fora da coluna (que tem máscara), centralizado em cima do botão (30/11)
+    const mesTip = mesLink ? '<span data-mestip>' + mesIc.replace('width="17" height="17"', 'width="15" height="15"') + (mesclado ? 'Mesclado ' + (S.row.mescla === 'auto' ? 'automaticamente' : 'por você') + '. Clique para desfazer.' : 'Mesclar com outro lançamento (é o mesmo gasto)') + '</span>' : '';
     const rail = '<div data-rail style="width:331px;flex:none;background:#1C1C20;border-left:1px solid #3A3A40;border-radius:0 30px 30px 0;padding:66px 24px 24px 26px;display:flex;flex-direction:column;box-sizing:border-box;position:relative">' + delLink + mesLink
       + '<div data-a="mode" data-v="dividir" style="height:54px;flex:none;display:flex;align-items:center;justify-content:center;gap:14px;padding:0 20px;white-space:nowrap;border:2px solid #2A2A2F;border-radius:28px;background:#000;cursor:pointer;transition:border-color .25s ease" onmouseover="this.style.borderColor=\'#51515C\'" onmouseout="this.style.borderColor=\'#2A2A2F\'"><span style="color:#F2F0EB;display:flex">' + svg('split', 30, 1.7) + '</span><div style="display:flex;flex-direction:column;line-height:1.15;align-items:flex-start"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase">Dividir transação</span><span style="font-size:12.5px;color:#9A9AA3">' + (S.partes.length ? S.partes.length + (S.partes.length === 1 ? ' parte' : ' partes') : 'Separe em categorias') + '</span></div></div>'
       + '<div style="height:313px;flex:none;margin-top:21px;position:relative"><svg data-tk style="position:absolute;inset:0;overflow:visible" width="280" height="313"></svg>'
@@ -1424,7 +1697,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + '<div data-a="save" class="txsv" style="position:absolute;left:0;top:249px;width:140px;height:64px;border-radius:0 0 0 28px;display:flex;align-items:center;justify-content:center;font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase;color:#F2F0EB;cursor:pointer;opacity:' + (S.busy ? .5 : 1) + '">' + (S.busy ? 'Salvando…' : S.isNew ? 'Criar' : 'Salvar') + '</div>'
       + '<div data-a="close" class="txcn" style="position:absolute;left:140px;top:249px;width:140px;height:64px;border-radius:0 0 28px 0;display:flex;align-items:center;justify-content:center;font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase;color:#F2F0EB;cursor:pointer">Cancelar</div></div></div>';
     return '<div style="flex:1;min-width:0;padding:26px 34px 24px 30px;display:flex;flex-direction:column;gap:22px;box-sizing:border-box">' + header(S.isNew ? 'Nova transação // Manual' : 'Editando // ' + (S.row.origem === 'open_finance' ? 'Open Finance' : 'Transação'))
-      + '<div style="display:grid;grid-template-columns:1fr 304px;flex:1;min-height:0"><div style="padding:24px 28px 0 0;display:flex;flex-direction:column;gap:24px;min-width:0">' + left + '</div><div style="border-left:1px solid #3A3A40;padding:24px 0 0 28px;display:flex;flex-direction:column;gap:20px">' + mid + '</div></div></div>' + rail
+      + '<div style="display:grid;grid-template-columns:1fr 304px;flex:1;min-height:0"><div style="padding:24px 28px 0 0;display:flex;flex-direction:column;gap:24px;min-width:0">' + left + '</div><div style="border-left:1px solid #3A3A40;padding:24px 0 0 28px;display:flex;flex-direction:column;gap:20px">' + mid + '</div></div></div>' + rail + mesTip
       + (S.msg ? '<div style="position:absolute;left:30px;bottom:14px;font-size:12.5px;color:#FFC24A">' + esc(S.msg) + '</div>' : '');
   }
 
@@ -1558,7 +1831,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const notchD = sh(bdp + 'L' + (Wn + 4) + ',' + yf + 'V-4H' + xf + 'Z');
     const maskSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="480"><path fill-rule="evenodd" d="M0,0H' + W + 'V480H0Z' + notchD + '"/></svg>';
     const maskUrl = "url('data:image/svg+xml," + encodeURIComponent(maskSvg).replace(/'/g, '%27') + "')";
-    const css = '<style>@keyframes txfade{from{opacity:0}to{opacity:1}}@keyframes txin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}@keyframes txdrop{from{opacity:0;transform:translateY(-8px) scaleY(.9)}to{opacity:1;transform:none}}@keyframes txup{from{opacity:0;translate:0 18px}to{opacity:1;translate:0 0}}[data-pw] .txsv,[data-pw] .txcn{transition:background .25s ease,color .25s ease}[data-pw] .txsv:hover,[data-pw] .txcn:hover{background:rgba(255,255,255,.1)}[data-pw] .txnf:hover{transform:translateY(-3px)}[data-pw] .txnf svg{transition:transform .35s cubic-bezier(.2,.7,.2,1)}[data-pw] .txnf:hover svg{transform:scale(1.1)}[data-pw] .txtot:empty:before{content:"0,00";color:#51515C}[data-x-e]:has(>[data-tx-in] [data-pw][data-settled])>:not([data-tx-in]){display:none!important}[data-pw] .txmes .txtip{position:absolute;left:0;top:calc(100% + 9px);width:max-content;max-width:250px;padding:9px 12px;border-radius:12px;background:#F2F0EB;color:#0A0A0A;font-size:12.5px;font-weight:700;line-height:1.35;white-space:normal;text-align:left;pointer-events:none;opacity:0;transform:translateY(-4px);transition:opacity .2s ease,transform .2s ease;z-index:20;box-shadow:0 10px 26px rgba(0,0,0,.45)}[data-pw] .txmes:hover .txtip{opacity:1;transform:none}[data-pend-box]:has([data-pend-row] [data-pw]) [data-pend-fade]{opacity:0}[data-pw] input::placeholder,[data-pw] textarea::placeholder{color:#51515C}'
+    const css = '<style>@keyframes txfade{from{opacity:0}to{opacity:1}}@keyframes txin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}@keyframes txdrop{from{opacity:0;transform:translateY(-8px) scaleY(.9)}to{opacity:1;transform:none}}@keyframes txup{from{opacity:0;translate:0 18px}to{opacity:1;translate:0 0}}[data-pw] .txsv,[data-pw] .txcn{transition:background .25s ease,color .25s ease}[data-pw] .txsv:hover,[data-pw] .txcn:hover{background:rgba(255,255,255,.1)}[data-pw] .txnf:hover{transform:translateY(-3px)}[data-pw] .txnf svg{transition:transform .35s cubic-bezier(.2,.7,.2,1)}[data-pw] .txnf:hover svg{transform:scale(1.1)}[data-pw] .txtot:empty:before{content:"0,00";color:#51515C}[data-x-e]:has(>[data-tx-in] [data-pw][data-settled])>:not([data-tx-in]){display:none!important}[data-mestip]{position:absolute;right:296px;top:9px;z-index:30;display:flex;align-items:center;gap:8px;height:38px;box-sizing:border-box;padding:0 17px 0 14px;border-radius:9999px;background:#6A4BFF;color:#fff;font-size:13px;font-weight:700;white-space:nowrap;pointer-events:none;box-shadow:0 12px 28px rgba(0,0,0,.45);opacity:0;transform:translate(50%,calc(-100% + 5px));transition:opacity .2s ease,transform .25s cubic-bezier(.2,.7,.2,1)}[data-mestip]:after{content:"";position:absolute;left:50%;bottom:-5px;width:12px;height:12px;border-radius:2px;background:#6A4BFF;transform:translateX(-50%) rotate(45deg)}[data-pn]:has(.txmes:hover) [data-mestip]{opacity:1;transform:translate(50%,-100%)}[data-pend-box]:has([data-pend-row] [data-pw]) [data-pend-fade]{opacity:0}[data-pw] input::placeholder,[data-pw] textarea::placeholder{color:#51515C}'
       + '@keyframes txAlertPulse{0%,100%{border-color:#FFC24A;box-shadow:0 0 0 0 rgba(255,194,74,.4)}50%{border-color:#FFE29A;box-shadow:0 0 16px 2px rgba(255,194,74,.4)}}@keyframes txAlertGlow{0%,100%{text-shadow:0 0 0 rgba(255,194,74,0)}50%{text-shadow:0 0 20px rgba(255,194,74,.85)}}.txalert-box{animation:txAlertPulse 1.7s ease-in-out infinite}.txalert-text{animation:txAlertGlow 1.7s ease-in-out infinite}'
       + '@media (prefers-reduced-motion:reduce){.txalert-box,.txalert-text{animation:none!important;border-color:#FFC24A!important}.txalert-text{text-shadow:0 0 16px rgba(255,194,74,.85)!important}}</style>';
     // máscara do canto: o desenho tem altura fixa (480) no topo; o resto (quando o card cresce) fica inteiro
@@ -1816,6 +2089,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'desmescla') { if (KD.mescla) KD.mescla.desfazer(S.row); }
       else if (a === 'askdel') { S.askDel = true; S.delErr = ''; S.askBack = false; S.askClose = false; render(); }
       else if (a === 'dodel') excluir();
+      else if (a === 'pop' && v === 'cat' && KD.catPick) { ev.stopPropagation(); S.pop = null; KD.catPick(el, catAtual(), n => { if (!S) return; S.catId = catId(n); render(); if (S.inline && !S.cheio) salvarReduzido(); }); }
+      else if (a === 'pop' && v === 'card' && !S.isNew && KD.pdd) { ev.stopPropagation(); S.pop = null; abreCartoes(el); }
       else if (a === 'pop') { ev.stopPropagation(); S.pop = S.pop === v ? null : v; render(); }
       else if (a === 'domerge') { const m = S.merge; S.merge = null; if (m && S.partes[m.from] && S.partes[m.to]) { const A = S.partes[m.from], B = S.partes[m.to]; B.valor = Math.round((A.valor + B.valor) * 100) / 100; B.itens = B.itens.concat(A.itens); S.partes.splice(m.from, 1); S.sel = Math.min(m.to > m.from ? m.to - 1 : m.to, S.partes.length - 1); S.partesDirty = true; } render(); }
       else if (a === 'anotar') anotar();
@@ -1844,6 +2119,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
         const sg = seg && seg.children[k]; if (sg && sg.animate) sg.animate([{ flexGrow: getComputedStyle(sg).flexGrow, opacity: 1 }, { flexGrow: 0, opacity: 0 }], { duration: 380, easing: ease, fill: 'forwards' });
         later(fim, 400);
       }
+      else if (a === 'pcat' && KD.catPick) { ev.stopPropagation(); S.pop = null; const p0 = S.partes[S.sel]; KD.catPick(el, p0 ? catName(p0.catId) : null, n => { if (!S || !S.partes[S.sel]) return; S.partes[S.sel].catId = catId(n); S.partesDirty = true; render(); }); }
       else if (a === 'pcat') { ev.stopPropagation(); S.pop = S.pop === 'pcat' ? null : 'pcat'; render(); }
       else if (a === 'pset') { if (S.partes[S.sel]) S.partes[S.sel].catId = catId(v); S.pop = null; S.partesDirty = true; render(); }
       else if (a === 'sel') { if (!ev.target.closest('input')) { S.sel = +v; render(); } }
@@ -1879,7 +2155,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     S.partes.forEach(q => { q.itens = q.itens.filter(x => x !== i); });
     p.itens.push(i); recalc(); S.partesDirty = true; render();
   }
-  window.addEventListener('keydown', e => { if (S && e.key === 'Escape') { if (S.askClose || S.askBack || S.askDel) { if (!S.busy) fecharModal(); } else TX.requestClose(); } });
+  window.addEventListener('keydown', e => { if (S && e.key === 'Escape' && S.pop) { S.pop = null; render(); return; } if (S && e.key === 'Escape') { if (S.askClose || S.askBack || S.askDel) { if (!S.busy) fecharModal(); } else TX.requestClose(); } });
 })();
 
 /* Kontar · mescla de lançamentos (migração kontar_17).
@@ -2888,6 +3164,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const a = el.dataset.a, i = el.dataset.i != null ? +el.dataset.i : null;
     if (a === 'cancel') return close();
     if (a === 'go') return importar();
+    if (a === 'pcat' && KD.catPick) {   // o dropdown único de categoria (src/pdd.js), sem Transferência
+      const r = S.rows[i], cur = r.catId ? (KD.M.catById[r.catId] || {}).nome : null;
+      KD.catPick(el, cur, v => { if (!S) return; const c = KD.M.catByName[v]; if (c) { r.catId = c.id; r.catUser = true; if (r.incUser == null) r.include = true; } render(); }, { excluir: ['Transferência'] });
+      return;
+    }
     if (a === 'pcat') { S.pop = { k: 'cat', i }; return render(); }
     if (a === 'ptg') { S.pop = { k: 'tg' }; return render(); }
     if (a === 'more') {
