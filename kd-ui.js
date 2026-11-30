@@ -1027,10 +1027,15 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
                  { left: cr.left + 'px', top: cr.top + 'px', width: cr.width + 'px', height: cr.height + 'px', borderRadius: (IRAD * k) + 'px' }], { duration: T, easing: EM, fill: 'forwards' });
       gi.animate([{ width: (ar.width / k) + 'px' }, { width: (cr.width / k) + 'px' }], { duration: T, easing: EM, fill: 'forwards' });
       const p = g.querySelector('[data-pdd-ck] path');
-      try { const m = window.KDMorph.createMorph(p, CHEV); setTimeout(() => m.morphTo(CHECK, 'smooth'), 60); } catch (e) { p.setAttribute('d', CHECK); }
+      try { const m = window.KDMorph.createMorph(p, CHEV); m.morphTo(CHECK, 'smooth'); } catch (e) { p.setAttribute('d', CHECK); }
       box.animate([{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: 90, easing: ES, fill: 'backwards' });
       const me = A;
-      setTimeout(() => { if (A !== me) return; cell.style.visibility = ''; g.remove(); me.ghost = null; }, T + 30);
+      // troca o fantasma pela opção real só quando o check assentou (a mola do morph passa um pouco dos 420ms): nada muda na tela
+      const t0 = performance.now(); let dAnt = '';
+      const fim = () => { if (A !== me) return; const d = p.getAttribute('d'), t = performance.now() - t0;
+        if (t < T + 20 || (d !== dAnt && t < 1100)) { dAnt = d; return requestAnimationFrame(fim); }
+        cell.style.visibility = ''; g.remove(); me.ghost = null; };
+      requestAnimationFrame(fim);
     } else if (!reduz && box.animate) {
       box.style.transformOrigin = iSel >= 0 ? '50% ' + ((cellY + ITH / 2) - s + PAD) + 'px' : '50% 0';
       box.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: ES });
