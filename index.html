@@ -1834,10 +1834,10 @@ class Component extends DCLogic {
       [...tn.nodeValue].forEach((ch, i) => {
         if (!/\d/.test(ch)) { wrap.appendChild(document.createTextNode(ch)); return; }
         const dg = +ch, L = 5 + (i * 3) % 5, box = document.createElement('span'), strip = document.createElement('span');
-        box.style.cssText = 'display:inline-block;overflow:hidden;vertical-align:top;height:' + lh + 'px;line-height:' + lh + 'px';
-        strip.style.cssText = 'display:block;will-change:transform'; let h = ''; for (let k = 0; k < L; k++) h += '<span style="display:block;height:' + lh + 'px">' + (((dg - (L - 1) + k) % 10) + 10) % 10 + '</span>'; strip.innerHTML = h; box.appendChild(strip); wrap.appendChild(box);
+        const H = Math.max(lh, Math.ceil(fs * 1.2)), mg = (lh - H) / 2; box.style.cssText = 'display:inline-block;overflow:hidden;vertical-align:top;height:' + H + 'px;line-height:' + H + 'px;margin:' + mg + 'px 0';
+        strip.style.cssText = 'display:block;will-change:transform'; let h = ''; for (let k = 0; k < L; k++) h += '<span style="display:block;height:' + H + 'px">' + (((dg - (L - 1) + k) % 10) + 10) % 10 + '</span>'; strip.innerHTML = h; box.appendChild(strip); wrap.appendChild(box);
         const dd = dur + i * 70; last = Math.max(last, dd);
-        try { strip.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(' + (-(L - 1) * lh) + 'px)' }], { duration: dd, delay: d || 0, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'both' }); } catch (x) {}
+        try { strip.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(' + (-(L - 1) * H) + 'px)' }], { duration: dd, delay: d || 0, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'both' }); } catch (x) {}
       });
       par.replaceChild(wrap, tn);
       setTimeout(() => { if (wrap.parentNode === par) par.replaceChild(tn, wrap); }, (d || 0) + last + 120);
