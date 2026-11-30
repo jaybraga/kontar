@@ -3701,7 +3701,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
   function testa() {
     const r = document.querySelector('[data-ext-res]'); if (!r) return; const v = AT.ext();
-    r.style.opacity = '0'; setTimeout(() => { r.textContent = v ? '✓ Extensão ativa (versão ' + v + ')' : 'Ainda não encontrei. Confira os passos 3 e 4 e recarregue esta página.'; r.style.color = v ? GR : '#FFC24A'; r.style.opacity = '1'; }, 180);
+    r.style.opacity = '0'; setTimeout(() => { const rem = document.documentElement.getAttribute('data-kontar-ext-remoto'), antiga = v && !/^1\.(?:[1-9]|\d\d)/.test(v), sem = v && !antiga && rem === '0';
+      r.textContent = !v ? 'Ainda não encontrei. Confira os passos 3 e 4 e recarregue esta página.' : antiga ? 'Extensão antiga (versão ' + v + '). Baixe de novo no passo 1 e recarregue ela: é a última vez, depois ela se atualiza pelo site.' : sem ? 'Extensão ativa (versão ' + v + '), mas falta o passo 5: sem ele, as melhorias não chegam sozinhas.' : '✓ Extensão ativa (versão ' + v + '), atualizando pelo site'; r.style.color = v && !antiga && !sem ? GR : '#FFC24A'; r.style.opacity = '1'; }, 180);
   }
 
   document.addEventListener('click', e => {
