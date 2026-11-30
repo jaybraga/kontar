@@ -1152,15 +1152,16 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   // A linha cresce até a altura do painel (o resto dela some em fade), o painel entra com a coreografia de sempre e a
   // sombra dele só aparece em fade quando a linha para de crescer (antes disso o recorte da linha cortaria ela: sem salto).
   const CH = '.5s ' + EH;
+  const bordaY = rw => getComputedStyle(rw).boxSizing === 'border-box' ? rw.offsetHeight - rw.clientHeight : 0;   // height do estilo conta a borda (linha tracejada)?
   function abreCheio() {
     const { rw, kids } = kidsOf(host);
     if (!rw) { S.settled = true; render(true); return; }
-    const H0 = rw.clientHeight;
+    const bw = bordaY(rw), H0 = rw.clientHeight + bw;
     rw.style.position = 'relative'; rw.style.clipPath = 'inset(0 -40px 0 -40px)'; rw.style.transition = 'none'; rw.style.height = H0 + 'px';
     kids.forEach(k => { kidT(k, 'opacity .2s ease'); k.style.opacity = '0'; k.style.pointerEvents = 'none'; });
     host.style.position = 'absolute'; host.style.left = '0'; host.style.right = '0'; host.style.top = '0';
     render(true);
-    const H1 = host.offsetHeight; void rw.offsetHeight;
+    const H1 = host.offsetHeight + bw; void rw.offsetHeight;
     rw.style.transition = 'height ' + CH; rw.style.height = H1 + 'px';
     const mine = S;
     later(() => {
@@ -1176,11 +1177,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const sh = h.querySelector('[data-sh]'); if (sh) { sh.style.transition = 'opacity .2s ease'; sh.style.opacity = '0'; }
     // 1) o painel some no lugar (com a sombra); 2) só então a linha encolhe de volta, recortada, e reaparece em fade
     later(() => {
-      const H1 = rw.clientHeight;
+      const bw = bordaY(rw), H1 = rw.clientHeight + bw;
       rw.style.position = 'relative'; rw.style.transition = 'none'; rw.style.height = H1 + 'px'; rw.style.clipPath = 'inset(0 -40px 0 -40px)';
       h.style.position = 'absolute'; h.style.left = '0'; h.style.right = '0'; h.style.top = '0';
       if (pn) pn.removeAttribute('data-settled');   // a linha volta pro layout, ainda transparente
-      rw.style.height = 'auto'; const H0 = rw.clientHeight; rw.style.height = H1 + 'px'; void rw.offsetHeight;
+      rw.style.height = 'auto'; const H0 = rw.clientHeight + bw; rw.style.height = H1 + 'px'; void rw.offsetHeight;
       rw.style.transition = 'height ' + CH; rw.style.height = H0 + 'px';
       kids.forEach(k => { kidT(k, 'opacity .32s ease .16s'); k.style.opacity = '1'; k.style.pointerEvents = ''; });
       pendingDone = done; later(done, 540);
