@@ -111,7 +111,7 @@
     /* resumo do mês atual calculado no servidor: vem junto com as tabelas */
     const pS = KD.calcSrv() ? Promise.all([KD.srv.buscaGeral(), KD.srv.buscaMes(mIdx(KD.today)), leve ? KD.srv.buscaEst() : null]).catch(e => console.error(e)) : null;
     const [lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas] = await Promise.all([
-      leve ? vazio : all(sb, 'v_lancamento'), leve ? vazio : all(sb, 'transactions', 'id,card_id,account_id,category_id,categoria_origem,fora_do_comum,chave,created_at,transfer_id,mesclada_em,mescla_origem,of_status'),
+      leve ? vazio : all(sb, 'v_lancamento'), leve ? vazio : all(sb, 'transactions', 'id,card_id,account_id,category_id,categoria_origem,fora_do_comum,chave,created_at,transfer_id,mesclada_em,mescla_origem,of_status,of_vence,parcela_n,parcela_de,compra_valor,compra_data,compra_chave'),
       leve ? vazio : all(sb, 'installments', 'transaction_id,numero,valor,data_caixa'), all(sb, 'cards'), all(sb, 'card_cycles'), all(sb, 'accounts'),
       all(sb, 'categories'), all(sb, 'merchant_aliases'), all(sb, 'goals'), all(sb, 'user_prefs'), all(sb, 'profiles'),
       leve ? vazio : all(sb, 'transaction_parts').catch(() => []), leve ? vazio : all(sb, 'transaction_items').catch(() => []), leve ? vazio : all(sb, 'transaction_notas').catch(() => [])
@@ -158,6 +158,18 @@
     return estCache[k].rows;
   };
 
+  /* compra parcelada (cartão): n de N, valor e data da compra e as parcelas da mesma compra (t.serie vem do servidor; no modo completo, build() monta) */
+  const pcDe = t => { const de = Number(t.parcela_de) || 0; if (de < 2 || !t.compra_chave) return null;
+    return { n: Number(t.parcela_n) || 1, de, val: Number(t.compra_valor) || 0, iso: t.compra_data ? String(t.compra_data).slice(0, 10) : null, chave: t.compra_chave,
+      serie: Array.isArray(t.serie) ? t.serie.map(x => ({ id: x[0], n: Number(x[1]) || 0, iso: String(x[2]).slice(0, 10), v: Number(x[3]) || 0, proc: x[4] === 'PENDING', vence: x[5] ? String(x[5]).slice(0, 10) : null })) : null }; };
+  /* o que a tela mostra de uma parcela: selo "2/3", nome sem o "02/03" do banco e a linha de baixo com a compra */
+  KD.parc = r => {
+    const p = r && r.pc; if (!p) return { on: false, lbl: '', sub: '', nome: r ? r.e : '' };
+    const nome = String(r.e || '').replace(/\s*\d{1,2}\s*\/\s*\d{1,2}\s*$/, '').trim() || r.e, falta = p.de - p.n;
+    const quando = p.iso ? ' em ' + ddmm(pd(p.iso)) : '';
+    return { on: true, lbl: p.n + '/' + p.de, nome, sub: 'Compra de ' + brl2(p.val || p.de * Math.abs(r.amt)) + quando + (falta > 0 ? ' · ' + (falta === 1 ? 'falta 1' : 'faltam ' + falta) : ' · última parcela') };
+  };
+
   /* um lançamento no formato do app, a partir da linha de v_lancamento (l), das colunas de transactions (t) e de partes/itens/nota */
   const mkRow = KD.mkRow = (l, t, parts, items, nota) => {
     const M = KD.M;
@@ -169,7 +181,7 @@
       obs: l.observacao || '', dom: l.dominio || null, logo: l.logo_url || null, created: t.created_at || '', iso: String(l.data_compra).slice(0, 10), xfer: t.transfer_id || null, total: Number(l.valor_total), origem: l.origem || '', mescla: t.mesclada_em && t.mescla_origem ? t.mescla_origem : null,
       parts: (parts || []).sort((a, b) => a.ordem - b.ordem).map(p => ({ id: p.id, catId: p.category_id, valor: Number(p.valor), auto: !!p.automatica, rotulo: p.rotulo || '' })),
       items: (items || []).sort((a, b) => a.ordem - b.ordem).map(i => ({ id: i.id, nome: i.nome, qtd: Number(i.quantidade) || 1, un: i.unidade || '', valor: Number(i.valor), catId: i.category_id, partId: i.part_id })),
-      nota: nota || null };
+      nota: nota || null, pc: pcDe(t) };
   };
   /* estorno no cartão: crédito que não é pagamento de fatura abate o gasto (fica como saída negativa na categoria da compra), não é ganho */
   const aplicaEstorno = KD.aplicaEstorno = r => { if (r.card && r.inn > 0 && !KD.isTransf(r) && !/pagamento|inclus[aã]o de pagamento|^ajuste a d[eé]bito|^estorno saldo/i.test(r.e)) { r.out = -r.inn; r.inn = 0; r.estorno = true; } };
@@ -223,6 +235,11 @@
     const isTransf = (KD.isTransf = r => r.c === 'Transferência' || r.meio === 'transferencia' || !!r.xfer);
     /* estorno no cartão: crédito que não é pagamento de fatura abate o gasto (fica como saída negativa na categoria da compra), não é ganho */
     M.rowsAll.forEach(aplicaEstorno);
+    /* compras parceladas: as parcelas de cada compra (painel) e a competência (a 1ª parcela presente leva o valor cheio pra data da compra) */
+    { const por = {}; M.rowsAll.forEach(r => { r.cmi = r.mi; r.cout = r.out; r.cdt = r.dt; if (r.pc) (por[r.pc.chave] = por[r.pc.chave] || []).push(r); });
+      Object.values(por).forEach(l => { l.sort((a, b) => a.pc.n - b.pc.n || a.dt - b.dt || (a.id < b.id ? -1 : 1));
+        const serie = l.map(r => ({ id: r.id, n: r.pc.n, iso: r.iso, v: Math.abs(r.amt), proc: r.proc, vence: (txById[r.id] || {}).of_vence || null }));
+        l.forEach((r, i) => { if (!r.pc.serie) r.pc.serie = serie; r.cdt = r.pc.iso ? pd(r.pc.iso) : r.dt; r.cmi = mIdx(r.cdt); r.cout = i === 0 ? Math.sign(r.out) * (r.pc.val || r.pc.de * r.total) : 0; }); }); }
     /* movimentação INTERNA: transferência entre as contas do próprio usuário (vínculo de transferência, ou Pix/transferência cujo nome é um dos "nomes nas transferências" do titular).
        Não conta como gasto nem como ganho nos resumos do Extrato. Transferência para outra pessoa continua contando. */
     const toksI = s => KD.norm(s).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length >= 3);
@@ -343,7 +360,8 @@
     const cashMi = M.cash.filter(c => c.mi === mi && c.dt <= ref);
     const cxOut = cashMi.reduce((a, c) => a + c.out, 0), cxCard = cashMi.filter(c => c.card).reduce((a, c) => a + c.out, 0), cxCash = cxOut - cxCard;
     /* competência (Compet., Sobra, Fluxo, Para onde foi) */
-    const compRows = rowsMi.filter(r => r.out && !isTransf(r) && r.dt <= ref), compOut = compRows.reduce((a, r) => a + r.out, 0);
+    /* competência: compra parcelada entra uma vez, pelo valor cheio, no mês da compra (igual a kontar_mes no servidor) */
+    const compRows = M.rows.filter(r => r.cmi === mi && r.cout && !isTransf(r) && r.cdt <= ref).map(r => r.pc ? Object.assign(Object.create(r), { out: r.cout, x: r.pc.de }) : r), compOut = compRows.reduce((a, r) => a + r.out, 0);
     const compParc = compRows.filter(r => r.x > 1).reduce((a, r) => a + r.out, 0);
     const inRows = rowsMi.filter(r => r.inn && !isTransf(r) && r.dt <= ref), compIn = inRows.reduce((a, r) => a + r.inn, 0);
     out.cx = { out: cxOut, card: cxCard, cash: cxCash }; out.comp = { out: compOut, parc: compParc, in: compIn };

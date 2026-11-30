@@ -1693,12 +1693,41 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + '<span style="min-width:0;line-height:1.3"><b style="display:block;font-size:13.5px;color:#F2F0EB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Sempre que vier de ' + esc(lugar) + '</b><span style="display:block;font-size:12.5px;color:#8A8A93;white-space:nowrap">as próximas já chegam marcadas</span></span></span></div>';
   }
 
+  /* compra parcelada (mockups/parcelas.png, alternativa A): total, quanto já foi pago, quanto falta e as próximas parcelas.
+     A categoria e o "trabalho" valem pra compra toda (o banco de dados repassa pras outras parcelas). */
+  function parcBlock() {
+    const r = S.row, p = r && r.pc; if (!p) return '';
+    const hoje = KD.iso ? KD.iso(KD.today) : new Date().toISOString().slice(0, 10), serie = (p.serie || []).slice().sort((a, b) => a.n - b.n);
+    const vParc = Math.abs(r.amt) || (serie[0] && serie[0].v) || 0, total = p.val || p.de * vParc;
+    const paga = x => x.vence ? x.vence <= hoje : (x.iso <= hoje && !x.proc);
+    const nMin = serie.length ? serie[0].n : p.n, pagas = Math.min(p.de, Math.max(nMin - 1, ...serie.filter(paga).map(x => x.n)));
+    const pago = Math.min(total, pagas * vParc), falta = Math.max(0, total - pago);
+    const ROXO = '#6A4BFF', LIL = '#B9A8FF';
+    const seg = Array.from({ length: p.de }, (_, i) => { const n = i + 1, cur = n === p.n;
+      return '<i style="flex:1;min-width:0;height:8px;border-radius:9999px;background:' + (cur ? LIL : n <= pagas ? ROXO : '#2A2A2F') + (cur ? ';box-shadow:0 0 0 2px #151518,0 0 0 3.5px ' + LIL : '') + '"></i>'; }).join('');
+    const mesDe = iso => { const q = String(iso || '').split('-'); return q.length === 3 ? MES[+q[1] - 1].toLowerCase() + '/' + q[0].slice(2) : '—'; };
+    const prox = serie.filter(x => x.n >= p.n).slice(0, 3), resto = serie.filter(x => x.n > (prox.length ? prox[prox.length - 1].n : p.n));
+    const ultimo = serie.length ? serie[serie.length - 1] : null, faltamNaoListadas = p.de - (ultimo ? ultimo.n : p.n);
+    const linha = x => '<div style="display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:6px 10px;border-radius:12px;' + (x.n === p.n ? 'background:color-mix(in srgb,' + ROXO + ' 22%,#000);color:#fff;font-weight:700' : 'color:#8A8A93') + '">'
+      + '<span style="white-space:nowrap">' + x.n + '/' + p.de + ' · fatura de ' + mesDe(x.vence || x.iso) + '</span><span style="white-space:nowrap;font-variant-numeric:tabular-nums">R$ ' + brl(x.v) + '</span></div>';
+    const mais = resto.length + faltamNaoListadas, ate = ultimo && faltamNaoListadas <= 0 ? ' até ' + mesDe(ultimo.vence || ultimo.iso) : '';
+    const kv = (t, v) => '<div style="flex:1;min-width:0;background:#1C1C20;border-radius:14px;padding:9px 12px"><span style="display:block;font-size:10.5px;font-weight:700;letter-spacing:.08em;color:#8A8A93">' + t + '</span><b style="display:block;font-size:16px;margin-top:3px;white-space:nowrap;font-variant-numeric:tabular-nums">R$ ' + brl(v) + '</b></div>';
+    return '<div data-parc style="flex:none;border:2px solid #2A2A2F;border-radius:' + PR + 'px;padding:14px 16px 12px;box-sizing:border-box">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span style="display:flex;align-items:center;gap:9px;font-size:16px;font-weight:700;white-space:nowrap;color:#F2F0EB"><span style="color:' + LIL + ';display:flex">' + svg('card', 18, 2) + '</span>Compra parcelada</span>'
+      + '<span style="font-size:13px;color:#8A8A93;white-space:nowrap">' + (p.iso ? dfmt(p.iso) + ' · ' : '') + p.de + 'x de R$ ' + brl(vParc) + '</span></div>'
+      + '<div style="display:flex;gap:4px;margin:13px 0 11px;padding:0 2px">' + seg + '</div>'
+      + '<div style="display:flex;gap:8px">' + kv('TOTAL', total) + kv('JÁ PAGO', pago) + kv('FALTA', falta) + '</div>'
+      + (prox.length ? '<div style="display:flex;flex-direction:column;gap:1px;margin-top:9px">' + prox.map(linha).join('')
+        + (mais > 0 ? '<div style="font-size:13px;color:#6E6E77;padding:5px 10px">… mais ' + mais + ate + '</div>' : '') + '</div>' : '')
+      + '</div>';
+  }
+
   function viewDados() {
     const cn = catAtual(), cor = catCor(cn);
     const meioObj = S.cardId ? KD.M.cardById[S.cardId] : S.accId ? KD.M.accs.find(a => a.id === S.accId) : null;
     const meio = meioObj ? (meioObj.nick || meioObj.n || meioObj.nome) : '—';
     const left = '<div style="display:flex;flex-direction:column;gap:10px"><div>' + lb('home', 'Estabelecimento') + '</div><div style="display:flex;gap:10px;align-items:stretch"><div style="position:relative;flex:1;min-width:0">' + estField() + '</div></div></div>'
-      + faixaTrab()
+      + faixaTrab() + parcBlock()
       + '<div style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">' + lb('lines', 'Observação') + '<textarea data-in="obs" placeholder="Adicionar observação" style="' + fieldCss + 'flex:1;resize:none;font-family:inherit"></textarea></div>';
     const mid = '<div style="display:flex;flex-direction:column;gap:10px">' + lb('cal', 'Data') + '<label style="position:relative;display:block">' + pill(dfmt(S.iso), 'pointer-events:none') + '<input data-in="iso" type="date" value="' + esc(S.iso) + '" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%"></label></div>'
       + '<div style="display:flex;flex-direction:column;gap:10px">' + lb('card', 'Cartão / Conta') + '<div style="display:flex;gap:8px;align-items:flex-start"><div style="position:relative;flex:1;min-width:0"><div data-a="pop" data-v="card" data-alert-target="card" style="' + fieldCss + 'border-radius:' + PR + 'px;flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer" class="' + (S.alertField === 'card' ? 'txalert-box' : '') + '">' + bankChip(meioObj && meioObj.bank, (meioObj || {}).cor || '#3A3A40') + '<span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700">' + esc(meio) + '</span></div>' + (S.pop === 'card' ? popCard() : '') + '</div>' + (S.isNew && S.cardId ? '<div data-a="parc" title="Parcelas" style="flex:none;width:74px">' + pill((S.parc || 1) + 'x') + '</div>' : '') + '</div></div>'
