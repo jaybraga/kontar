@@ -1239,7 +1239,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   function fitTitle(pn) {   // encolhe o título só o bastante pra não bater no valor (overlay e inline)
     if (!S) return; const t = pn.querySelector('[data-ttl]'); if (!t) return; t.style.overflow = 'hidden'; t.style.textOverflow = 'ellipsis';
     const hd = t.parentElement.parentElement, right = hd.lastElementChild;
-    shrinkTo(t, 64, 40, hd.clientWidth - (right ? right.offsetWidth : 0) - 36);
+    // selo da compra parcelada ao lado do nome: entra na conta; apertado, mostra só "1/10" (sem o total)
+    let livre = hd.clientWidth - (right ? right.offsetWidth : 0) - 36; const sel = pn.querySelector('[data-parcw]');
+    if (sel) { const tt = sel.querySelector('[data-parct]'); if (tt) tt.style.display = ''; if (tt && livre - sel.offsetWidth - 18 < 320) tt.style.display = 'none'; livre -= sel.offsetWidth + 18; }
+    shrinkTo(t, 64, 40, livre); t.style.maxWidth = sel ? Math.max(0, livre) + 'px' : '';
   }
   // dropdowns de escolha (categoria, cartão, categoria da parte): abrem com a opção atual em cima do campo e
   // se ajustam ao espaço (KD.drop, em kd-ui.js). No overlay, o teto é o valor lá em cima (+ folga do brilho do
@@ -1615,7 +1618,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const total = p.val || p.de * Math.abs(r.amt);
     return '<span data-parcw style="position:absolute;left:100%;bottom:9px;margin-left:18px;display:flex">'
       + '<span style="display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;box-sizing:border-box;border-radius:9999px;background:#1D1840;border:1px solid #3B2F80;color:#B9A8FF;font-size:15px;font-weight:800;letter-spacing:0;white-space:nowrap;cursor:default;font-variant-numeric:tabular-nums">'
-      + svg('card', 16, 2.2) + p.n + '/' + p.de + '<span style="color:#8F83D6;font-weight:700">· R$ ' + brl(total) + '</span></span>'
+      + svg('card', 16, 2.2) + p.n + '/' + p.de + '<span data-parct style="color:#8F83D6;font-weight:700">· R$ ' + brl(total) + '</span></span>'
       + '<div data-parcpop style="position:absolute;left:0;top:100%;padding-top:10px;width:460px;z-index:8">' + parcBlock() + '</div></span>';
   }
   function header(eyebrow) {
