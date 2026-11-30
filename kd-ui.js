@@ -967,16 +967,19 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const k = anchor.offsetHeight ? ar.height / anchor.offsetHeight : 1;   // painel escalado (inline/overlay): o dropdown acompanha
     const iSel = itens.findIndex(it => it.v === o.atual);
     const N = itens.length, R = Math.ceil(N / cols), G = R * ITH + (R - 1) * GAP + SCP * 2;
-    const chrome = (PAD + BRD) * 2, Hin = Math.min(G, Math.floor(innerHeight * 0.5 / k) - chrome), Wbox = cols * COLW + (cols - 1) * GAP + SCP * 2 + chrome;
+    const chrome = (PAD + BRD) * 2, cap = Math.floor(innerHeight * 0.5 / k) - chrome;
+    // não cabe tudo: a altura para com a última linha 2/3 à mostra, bem embaixo do degradê (fica claro que rola)
+    let Hin = G; if (G > cap) { const st = ITH + GAP, n = Math.max(1, Math.floor((cap - SCP - ITH * 2 / 3) / st)); Hin = SCP + n * st + Math.round(ITH * 2 / 3); }
+    const Wbox = cols * COLW + (cols - 1) * GAP + SCP * 2 + chrome;
 
     const layer = document.createElement('div'); layer.setAttribute('data-pdd', '1');
     layer.style.cssText = 'position:fixed;left:0;top:0;z-index:100000;transform-origin:0 0;transform:scale(' + k + ');font-family:Helvetica,Arial,sans-serif;color:' + FG;
     layer.innerHTML = '<div data-pdd-box style="position:relative;box-sizing:border-box;width:' + Wbox + 'px;padding:' + PAD + 'px;border-radius:26px;background:#151518;border:' + BRD + 'px solid #2A2A2F;box-shadow:0 24px 48px rgba(0,0,0,.6)">'
-      + '<div data-pdd-sc style="box-sizing:border-box;max-height:' + Hin + 'px;overflow-y:auto;padding:' + SCP + 'px;display:grid;grid-template-columns:repeat(' + cols + ',minmax(0,' + COLW + 'px));grid-auto-rows:' + ITH + 'px;gap:' + GAP + 'px">'
+      + '<div data-pdd-sc style="box-sizing:border-box;max-height:' + Hin + 'px;overflow-y:auto;border-radius:19px;padding:' + SCP + 'px;display:grid;grid-template-columns:repeat(' + cols + ',minmax(0,' + COLW + 'px));grid-auto-rows:' + ITH + 'px;gap:' + GAP + 'px">'
       + itens.map((it, i) => '<span data-pdd-v="' + i + '"' + (i === iSel ? ' data-on="1"' : '') + ' style="' + itemCss(i === iSel, it.cor || FG) + '">' + inner(it, i === iSel) + '</span>').join('')
       + '</div>'
-      + '<i data-pdd-ft style="position:absolute;left:' + (PAD + 1) + 'px;right:' + (PAD + 1) + 'px;top:' + (PAD + 1) + 'px;height:40px;background:linear-gradient(#151518,rgba(21,21,24,0));pointer-events:none;opacity:0;transition:opacity .2s ease;border-radius:18px 18px 0 0"></i>'
-      + '<i data-pdd-fb style="position:absolute;left:' + (PAD + 1) + 'px;right:' + (PAD + 1) + 'px;bottom:' + (PAD + 1) + 'px;height:40px;background:linear-gradient(rgba(21,21,24,0),#151518);pointer-events:none;opacity:0;transition:opacity .2s ease;border-radius:0 0 18px 18px"></i>'
+      + '<i data-pdd-ft style="position:absolute;left:' + PAD + 'px;right:' + PAD + 'px;top:' + PAD + 'px;height:40px;background:linear-gradient(#151518,rgba(21,21,24,0));pointer-events:none;opacity:0;transition:opacity .2s ease;border-radius:19px 19px 0 0"></i>'
+      + '<i data-pdd-fb style="position:absolute;left:' + PAD + 'px;right:' + PAD + 'px;bottom:' + PAD + 'px;height:40px;background:linear-gradient(rgba(21,21,24,0),#151518);pointer-events:none;opacity:0;transition:opacity .2s ease;border-radius:0 0 19px 19px"></i>'
       + '</div>';
     document.body.appendChild(layer);
     const box = layer.firstElementChild, sc = box.querySelector('[data-pdd-sc]');
@@ -1844,7 +1847,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const maskPbg = maskUrl + ' 0 0/100% 480px no-repeat,linear-gradient(#000,#000) 0 480px/100% calc(100% - 480px) no-repeat';
     const pos = S.inline ? 'position:absolute;left:' + (S.cheio ? Math.max(0, Math.round((hw - W * k) / 2)) : 0) + 'px;top:' + TOPI + 'px;width:' + W + 'px;height:480px;transform:scale(' + k + ');transform-origin:top left;' : 'position:absolute;left:50%;top:50%;width:' + W + 'px;height:' + Hs + 'px;margin:-' + (Hs / 2) + 'px 0 0 -' + (W / 2) + 'px;transform:scale(' + k + ');transform-origin:center;';
     host.innerHTML = (S.inline ? '' : '<div data-bd style="position:absolute;inset:0;background:rgba(0,0,0,.72);' + (first ? 'animation:txfade .25s ease' : '') + '"></div>') + css
-      + '<div data-pw' + (S.settled ? ' data-settled="1"' : '') + ' style="' + pos + 'font-family:Helvetica,Arial,sans-serif;color:#F2F0EB;' + (first ? 'animation:txup .4s ' + E + (S.inline ? ' .1s backwards' : '') : '') + '">' + (S.inline ? '<div data-sh style="' + (S.cheio && !S.settled ? 'opacity:0;' : '') + 'position:absolute;inset:0;border-radius:30px;box-shadow:0 30px 54px -16px rgba(0,0,0,.42),0 10px 26px -6px rgba(0,0,0,.22);pointer-events:none"></div>' : '') + '<div data-pn style="position:absolute;inset:0;padding:1px;box-sizing:border-box;isolation:isolate;border-radius:30px;display:flex;overflow:visible">'
+      + '<div data-pw' + (S.settled ? ' data-settled="1"' : '') + ' style="' + pos + 'font-family:Helvetica,Arial,sans-serif;color:#F2F0EB;' + (first ? 'animation:txup .4s ' + E + (S.inline ? ' .1s backwards' : '') : '') + '">' + (S.inline ? '<div data-sh style="' + (S.cheio && !S.settled ? 'opacity:0;' : '') + 'position:absolute;inset:0;pointer-events:none;filter:drop-shadow(0 22px 22px rgba(0,0,0,.36)) drop-shadow(0 6px 12px rgba(0,0,0,.2))"><div style="position:absolute;inset:0;border-radius:30px;background:#111114;-webkit-mask:' + maskPbg + ';mask:' + maskPbg + '"></div></div>' : '') + '<div data-pn style="position:absolute;inset:0;padding:1px;box-sizing:border-box;isolation:isolate;border-radius:30px;display:flex;overflow:visible">'
       // o recorte do canto (onde fica o X) vale só pro fundo/contorno e pra coluna lateral — não pro painel inteiro:
       // com a máscara no painel todo, os dropdowns ficavam presos dentro dele e não conseguiam abrir centrados na opção.
       + '<div data-pbg style="position:absolute;inset:0;z-index:-1;background:#111114;border:1px solid #2A2A2F;border-radius:30px;pointer-events:none;-webkit-mask:' + maskPbg + ';mask:' + maskPbg + ';-webkit-mask-origin:border-box;mask-origin:border-box"></div>'

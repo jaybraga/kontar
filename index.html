@@ -1522,7 +1522,7 @@ class Component extends DCLogic {
       const z = { t: 0, l: 0, w: 0, h: 0 };
       clearTimeout(this._esT); this.setState({ es: { nome: nome, inline: true, r: z, to: z, ph: 'from', d: d0, d0: d0 } });
       requestAnimationFrame(() => requestAnimationFrame(() => this.setState(s => s.es ? { es: Object.assign({}, s.es, { ph: 'open' }) } : null)));
-      setTimeout(() => this.setState(s => s.es && s.es.nome === nome && s.es.ph === 'open' ? { es: Object.assign({}, s.es, { rdy: true }) } : null), 520);
+      setTimeout(() => this.setState(s => s.es && s.es.nome === nome && s.es.ph !== 'closing' ? { es: Object.assign({}, s.es, { ph: 'open', rdy: true }) } : null), 520);
       setTimeout(() => { const sc = fr.querySelector('[data-page-scroll="estab"]'), tr = el.isConnected ? el : null; if (!sc || !tr) return; const R = fr.getBoundingClientRect(), k = R.width / fr.offsetWidth || 1, S = sc.getBoundingClientRect(), t = tr.getBoundingClientRect(), nx = tr.nextElementSibling, b = (nx ? nx.getBoundingClientRect().bottom : t.bottom); const top = S.top + 185 * k, bot = S.bottom - 16 * k; let dy = 0; if (b > bot) dy = b - bot; if (t.top - dy < top) dy = t.top - top; if (Math.abs(dy) > 2) sc.scrollBy({ top: dy / k, behavior: 'smooth' }); }, 560);
       return;
     }
