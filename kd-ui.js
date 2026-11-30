@@ -935,7 +935,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   if (!document.getElementById('kd-pdd-css')) {
     const st = document.createElement('style'); st.id = 'kd-pdd-css';
     st.textContent = '[data-pdd] [data-pdd-v]{transition:background .2s ease}[data-pdd] [data-pdd-v]:not([data-on]):hover{background:#18181C!important}'
-      + '[data-pdd-sc]{scrollbar-width:none;overscroll-behavior:contain}[data-pdd-sc]::-webkit-scrollbar{display:none}';
+      + '[data-pdd-sc]{scrollbar-width:none;overscroll-behavior:contain}[data-pdd-sc]::-webkit-scrollbar{display:none}@keyframes kdFade{from{opacity:0}to{opacity:1}}';
     document.head.appendChild(st);
   }
 
@@ -1055,7 +1055,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   window.addEventListener('resize', () => fecha());
 
   /* ---------------- fechar por fora e Esc (este dropdown e os menus de template [data-dd]) ---------------- */
-  const menusAbertos = () => [...document.querySelectorAll('[data-dd]')].filter(m => !m.hasAttribute('data-pop') && !m.closest('[data-pdd]') && m.getClientRects().length && m.previousElementSibling);
+  // [data-lg-menu]: o menu do logo do estabelecimento; o irmão de antes é a camada que fecha ele (esLgClose)
+  const menusAbertos = () => [...document.querySelectorAll('[data-dd],[data-lg-menu]')].filter(m => !m.hasAttribute('data-pop') && !m.closest('[data-pdd]') && m.getClientRects().length && m.previousElementSibling);
   document.addEventListener('pointerdown', ev => {
     const t = ev.target; engole = false;
     if (A) { if (!A.layer.contains(t)) { fecha(); engole = true; } return; }
