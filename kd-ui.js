@@ -905,7 +905,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 (function () {
   'use strict';
   const KD = window.KD;
-  const FG = '#F2F0EB', COLW = 260, ITH = 46, GAP = 7, PAD = 7, SCP = 3, MARG = 12, IRAD = 16, BRD = 1;
+  const FG = '#F2F0EB', COLW = 260, ITH = 46, GAP = 7, PAD = 7, SCP = 3, MARG = 12, IRAD = 16, BRD = 1, TRK = 16;
   const EM = 'cubic-bezier(.65,0,.35,1)', ES = 'cubic-bezier(.2,.7,.2,1)';
   const CHEV = 'M6 9l6 6 6-6', CHECK = 'M5 12.5L10 17L19 7';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -935,7 +935,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   if (!document.getElementById('kd-pdd-css')) {
     const st = document.createElement('style'); st.id = 'kd-pdd-css';
     st.textContent = '[data-pdd] [data-pdd-v]{transition:background .2s ease}[data-pdd] [data-pdd-v]:not([data-on]):hover{background:#18181C!important}'
-      + '[data-pdd-sc]{scrollbar-width:none;overscroll-behavior:contain}[data-pdd-sc]::-webkit-scrollbar{display:none}@keyframes kdFade{from{opacity:0}to{opacity:1}}';
+      + '[data-pdd-th]{background:#3A3A40;transition:background .2s ease}[data-pdd-th]:hover,[data-pdd-th][data-drag]{background:#55555C}[data-pdd-sc]{scrollbar-width:none;overscroll-behavior:contain}[data-pdd-sc]::-webkit-scrollbar{display:none}@keyframes kdFade{from{opacity:0}to{opacity:1}}';
     document.head.appendChild(st);
   }
 
@@ -949,7 +949,23 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (!A) return; const sc = A.sc, t = A.box.querySelector('[data-pdd-ft]'), b = A.box.querySelector('[data-pdd-fb]');
     const rola = sc.scrollHeight > sc.clientHeight + 1;
     t.style.opacity = rola && sc.scrollTop > 1 ? '1' : '0'; b.style.opacity = rola && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 1 ? '1' : '0';
+    // barra de rolagem própria (a do navegador fica escondida): pílula fina no respiro da direita, longe dos cantos arredondados
+    const th = A.box.querySelector('[data-pdd-th]'); if (!th) return;
+    th.style.display = rola ? 'block' : 'none'; if (!rola) return;
+    const trk = sc.clientHeight - TRK * 2, h = Math.max(28, Math.round(trk * sc.clientHeight / sc.scrollHeight));
+    th.style.height = h + 'px'; th.style.top = (PAD + TRK + Math.round((trk - h) * sc.scrollTop / (sc.scrollHeight - sc.clientHeight))) + 'px';
   }
+  // arrastar a pílula rola a lista
+  document.addEventListener('pointerdown', ev => {
+    const th = ev.target.closest && ev.target.closest('[data-pdd-th]'); if (!th || !A) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const sc = A.sc, k = A.k, y0 = ev.clientY, s0 = sc.scrollTop, trk = sc.clientHeight - TRK * 2, h = th.offsetHeight;
+    const r = (sc.scrollHeight - sc.clientHeight) / Math.max(1, trk - h);
+    th.setAttribute('data-drag', '1'); try { th.setPointerCapture(ev.pointerId); } catch (e) { /* segue pelo document */ }
+    const mv = e => { sc.scrollTop = s0 + (e.clientY - y0) / k * r; };
+    const up = () => { th.removeAttribute('data-drag'); document.removeEventListener('pointermove', mv, true); document.removeEventListener('pointerup', up, true); document.removeEventListener('pointercancel', up, true); };
+    document.addEventListener('pointermove', mv, true); document.addEventListener('pointerup', up, true); document.addEventListener('pointercancel', up, true);
+  }, true);
 
   function fecha() {
     const a = A; if (!a) return; A = null;
@@ -980,6 +996,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + '</div>'
       + '<i data-pdd-ft style="position:absolute;left:' + PAD + 'px;right:' + PAD + 'px;top:' + PAD + 'px;height:40px;background:linear-gradient(#151518,rgba(21,21,24,0));pointer-events:none;opacity:0;transition:opacity .2s ease;border-radius:19px 19px 0 0"></i>'
       + '<i data-pdd-fb style="position:absolute;left:' + PAD + 'px;right:' + PAD + 'px;bottom:' + PAD + 'px;height:40px;background:linear-gradient(rgba(21,21,24,0),#151518);pointer-events:none;opacity:0;transition:opacity .2s ease;border-radius:0 0 19px 19px"></i>'
+      + '<i data-pdd-th style="display:none;position:absolute;right:' + ((PAD - 4) / 2) + 'px;width:4px;border-radius:99px;cursor:pointer"></i>'
       + '</div>';
     document.body.appendChild(layer);
     const box = layer.firstElementChild, sc = box.querySelector('[data-pdd-sc]');
