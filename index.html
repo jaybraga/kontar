@@ -2072,7 +2072,7 @@ class Component extends DCLogic {
       g.rows.push(r);
     });
     const kc = (k) => C.KC[k] || '#78788A';
-    const pend = pendRaw.map((r, k) => Object.assign(this.av(r.e, 'Outros', '#000', '#FFC24A'), { id: r.id, t: r.t, e: r.e, d: r.d, k: r.k, kc: kc(r.k), v: r.v, bd: k === pendRaw.length - 1 ? '0' : '1px dashed rgba(0,0,0,.3)', open: () => this.openEdit(r, true), txOpen: (ev) => { if (ev && ev.target && ev.target.closest && ev.target.closest('[data-pc]')) return; if (!KD.tx) return; if (KD.tx.isOpen(r.id)) KD.tx.close(); else KD.tx.open(this, r, { inline: true }); } }));
+    const pend = pendRaw.map((r, k) => Object.assign(this.av(r.e, 'Outros', '#000', '#FFC24A'), { id: r.id, t: r.t, e: r.e, d: r.d, k: r.k, kc: kc(r.k), v: r.v, bd: k === pendRaw.length - 1 ? '0' : '1px dashed rgba(0,0,0,.3)', open: () => this.openEdit(r, true), txOpen: (ev) => { if (ev && ev.target && ev.target.closest && ev.target.closest('[data-pc]')) return; if (!KD.tx) return; if (KD.tx.isOpen(r.id)) KD.tx.close(); else KD.tx.open(this, r, { inline: true, cheio: true }); } }));
     const days = groups.map((g, gi) => {
       const p = g.d.split('/'), dt = g.dt;
       const xd = KD.xt && KD.xt.on() ? KD.xt.dia(g.rows[0]) : null, tot = xd ? xd[1] : g.rows.reduce((a, r) => a + (KD.isInterna && KD.isInterna(r) ? 0 : C.num(r.v)), 0), nDia = xd ? xd[0] : g.rows.length;

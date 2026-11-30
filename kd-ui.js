@@ -943,7 +943,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (S.pop === 'est') pop.style.maxHeight = POPMAXH + 'px';
     else if (S._pp && S._pp.k === S.pop) { KD.drop.apply(pop, S._pp); if (S.inline) (pop.querySelector('[data-popscroll]') || pop).scrollTop = S._pp.s; }
     else {
-      const teto = S.inline ? null : pw.querySelector('[data-tot]');
+      const teto = S.inline && !S.cheio ? null : pw.querySelector('[data-tot]');
       const p = KD.drop.place(pop, { minTop: teto ? teto.getBoundingClientRect().bottom + 28 : null });
       S._pp = p ? Object.assign(p, { k: S.pop }) : null;
     }
@@ -1124,7 +1124,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       rw.style.display = ''; rw.style.flexDirection = ''; rw.style.marginTop = ''; rw.style.marginBottom = '';
       const deco = rw.querySelector('[data-tx-card]'); if (deco) deco.remove();
     }
-    kids.forEach(c => { kidT0(c); c.style.order = ''; c.style.transform = ''; c.style.paddingLeft = ''; c.style.paddingRight = ''; c.style.clipPath = ''; if (R0.has(c)) { c.style.borderRadius = R0.get(c); R0.delete(c); } });
+    kids.forEach(c => { kidT0(c); c.style.opacity = ''; c.style.pointerEvents = ''; c.style.order = ''; c.style.transform = ''; c.style.paddingLeft = ''; c.style.paddingRight = ''; c.style.clipPath = ''; if (R0.has(c)) { c.style.borderRadius = R0.get(c); R0.delete(c); } });
     ['left', 'right', 'top', 'height', 'transition', 'order', 'clipPath'].forEach(k => { h.style[k] = ''; }); h.style.position = 'relative';
     h.innerHTML = '';
   }
@@ -1148,13 +1148,54 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     under = { S, host }; comp = c; S = init(row); S.base = dirtyKey();
     host = ab; host.style.pointerEvents = 'auto'; render(true);
   };
+  // inline COMPLETO (Pra revisar, 30/11): o painel do overlay, escalado por igual pra largura da linha, no lugar da linha.
+  // A linha cresce até a altura do painel (o resto dela some em fade), o painel entra com a coreografia de sempre e a
+  // sombra dele só aparece em fade quando a linha para de crescer (antes disso o recorte da linha cortaria ela: sem salto).
+  const CH = '.5s ' + EH;
+  function abreCheio() {
+    const { rw, kids } = kidsOf(host);
+    if (!rw) { S.settled = true; render(true); return; }
+    const H0 = rw.clientHeight;
+    rw.style.position = 'relative'; rw.style.clipPath = 'inset(0 -40px 0 -40px)'; rw.style.transition = 'none'; rw.style.height = H0 + 'px';
+    kids.forEach(k => { kidT(k, 'opacity .2s ease'); k.style.opacity = '0'; k.style.pointerEvents = 'none'; });
+    host.style.position = 'absolute'; host.style.left = '0'; host.style.right = '0'; host.style.top = '0';
+    render(true);
+    const H1 = host.offsetHeight; void rw.offsetHeight;
+    rw.style.transition = 'height ' + CH; rw.style.height = H1 + 'px';
+    const mine = S;
+    later(() => {
+      if (S !== mine || !host) return;
+      S.settled = true; const pw = host.querySelector('[data-pw]'); if (pw) pw.setAttribute('data-settled', '1');   // a linha original sai do layout (css do painel)
+      rw.style.height = ''; rw.style.transition = ''; rw.style.clipPath = '';
+      host.style.position = 'relative'; host.style.left = ''; host.style.right = ''; host.style.top = '';
+      const sh = host.querySelector('[data-sh]'); if (sh) { sh.style.transition = 'opacity .35s ease'; sh.style.opacity = '1'; }
+    }, 520);
+  }
+  function fechaCheio(h, pn, done) {
+    const { rw, kids } = kidsOf(h); if (!rw) return false;
+    const sh = h.querySelector('[data-sh]'); if (sh) { sh.style.transition = 'opacity .2s ease'; sh.style.opacity = '0'; }
+    // 1) o painel some no lugar (com a sombra); 2) só então a linha encolhe de volta, recortada, e reaparece em fade
+    later(() => {
+      const H1 = rw.clientHeight;
+      rw.style.position = 'relative'; rw.style.transition = 'none'; rw.style.height = H1 + 'px'; rw.style.clipPath = 'inset(0 -40px 0 -40px)';
+      h.style.position = 'absolute'; h.style.left = '0'; h.style.right = '0'; h.style.top = '0';
+      if (pn) pn.removeAttribute('data-settled');   // a linha volta pro layout, ainda transparente
+      rw.style.height = 'auto'; const H0 = rw.clientHeight; rw.style.height = H1 + 'px'; void rw.offsetHeight;
+      rw.style.transition = 'height ' + CH; rw.style.height = H0 + 'px';
+      kids.forEach(k => { kidT(k, 'opacity .32s ease .16s'); k.style.opacity = '1'; k.style.pointerEvents = ''; });
+      pendingDone = done; later(done, 540);
+    }, 250);
+    pendingDone = done;
+    return true;
+  }
   TX.open = function (c, row, o) {
     const had = !!under; comp = c; TX.close(true); if (had) TX.close(true);
-    S = init(row); S.inline = !!(o && o.inline); S.base = dirtyKey();
+    S = init(row); S.inline = !!(o && o.inline); S.cheio = S.inline && !!(o && o.cheio); S.base = dirtyKey();
     const ab = document.querySelector(S.inline ? '[data-tx-in="' + row.id + '"]' : '[data-tx-host]'); if (!ab) { S = null; return; }
     host = ab;
     if (!S.inline) { host.style.pointerEvents = 'auto'; render(true); return; }
     host.style.pointerEvents = '';
+    if (S.cheio) { abreCheio(); return; }
     // inline: o card cresce, a linha original DESLIZA pra baixo junto com a borda de baixo do card (nunca
     // some nem pula), e o reduzido vai sendo revelado no espaço que a linha libera — sem sobreposição.
     const { rw, kids } = kidsOf(host);
@@ -1210,7 +1251,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (pendingDone) { const f = pendingDone; pendingDone = null; clearTimers(); f(); }   // fecha de vez o painel que ainda estava animando saída
     clearTimers();
     if (!host) { S = null; return; }
-    const inl = S && S.inline, h = host;
+    const inl = S && S.inline, cheio = S && S.cheio, h = host;
     const pn = h.querySelector('[data-pw]'), bd = h.querySelector('[data-bd]'), xi = h.querySelector('[data-xi]');
     const done = () => { if (pendingDone === done) pendingDone = null; if (inl) inlineReset(h); else { h.innerHTML = ''; if (h.hasAttribute('data-tx-host')) h.style.pointerEvents = 'none'; if (under) restoreUnder(); } };
     S = null;
@@ -1220,6 +1261,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     pn.style.opacity = getComputedStyle(pn).opacity; pn.style.animation = 'none'; void pn.offsetHeight;
     pn.style.transition = 'opacity .24s ease, transform .3s ' + E; pn.style.opacity = '0'; if (!inl) pn.style.transform = pn.style.transform + ' translateY(14px)'; else pn.style.transform = pn.style.transform + ' translateY(6px)';
     if (bd) { bd.style.transition = 'opacity .25s ease'; bd.style.opacity = '0'; }
+    if (inl && cheio && fechaCheio(h, pn, done)) return;
     if (inl) {
       const { rw } = kidsOf(h);
       if (rw) {
@@ -1462,11 +1504,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   /* ---------------- render ---------------- */
   function render(first) {
     if (!S || !host) return;
-    if (S.inline) { renderReduced(first); return; }
+    if (S.inline && !S.cheio) { renderReduced(first); return; }
     const keep = {}; host.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement === i) keep.k = i.getAttribute('data-in') + (i.getAttribute('data-k') || ''); });
     // mantém a posição das listas roláveis: render() troca o painel inteiro, o que por padrão zera o scroll
     const scrollKeep = [...host.querySelectorAll('.kscroll')].map(e => e.scrollTop);
-    const hw = host.clientWidth || 1358, W = S.inline ? Math.max(1000, Math.min(1358, Math.round(hw / 0.9))) : 1358, k = S.inline ? Math.min(1, hw / W) : Math.min(1, (hw - 32) / 1358), TOPI = 14;
+    const hw = host.clientWidth || 1358, W = S.cheio ? 1358 : S.inline ? Math.max(1000, Math.min(1358, Math.round(hw / 0.9))) : 1358, k = S.inline ? Math.min(1, hw / W) : Math.min(1, (hw - 32) / 1358), TOPI = 14;
     if (S.inline) host.style.height = (Math.round(480 * k) + TOPI + 26) + 'px';
     const bodyHtml = S.mode === 'dados' ? viewDados() : S.mode === 'ler' ? viewLer() : viewDividir();
     const x = '<span data-a="close" style="position:absolute;right:0;top:0;width:44px;height:44px;border-radius:50%;background:#F2F0EB;color:#0A0A0A;display:flex;align-items:center;justify-content:center;z-index:3;cursor:pointer;"><span data-xi style="display:flex;transition:transform .5s cubic-bezier(.65,0,.2,1)">' + svg('x', 18, 2.4) + '</span></span>';
@@ -1496,14 +1538,14 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const notchD = sh(bdp + 'L' + (Wn + 4) + ',' + yf + 'V-4H' + xf + 'Z');
     const maskSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="480"><path fill-rule="evenodd" d="M0,0H' + W + 'V480H0Z' + notchD + '"/></svg>';
     const maskUrl = "url('data:image/svg+xml," + encodeURIComponent(maskSvg).replace(/'/g, '%27') + "')";
-    const css = '<style>@keyframes txfade{from{opacity:0}to{opacity:1}}@keyframes txin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}@keyframes txdrop{from{opacity:0;transform:translateY(-8px) scaleY(.9)}to{opacity:1;transform:none}}@keyframes txup{from{opacity:0;translate:0 18px}to{opacity:1;translate:0 0}}[data-pw] .txsv,[data-pw] .txcn{transition:background .25s ease,color .25s ease}[data-pw] .txsv:hover,[data-pw] .txcn:hover{background:rgba(255,255,255,.1)}[data-pw] .txnf:hover{transform:translateY(-3px)}[data-pw] .txnf svg{transition:transform .35s cubic-bezier(.2,.7,.2,1)}[data-pw] .txnf:hover svg{transform:scale(1.1)}[data-pw] .txtot:empty:before{content:"0,00";color:#51515C}[data-x-e]:has(>[data-tx-in] [data-pw][data-settled])>:not([data-tx-in]){display:none!important}[data-pw] input::placeholder,[data-pw] textarea::placeholder{color:#51515C}'
+    const css = '<style>@keyframes txfade{from{opacity:0}to{opacity:1}}@keyframes txin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}@keyframes txdrop{from{opacity:0;transform:translateY(-8px) scaleY(.9)}to{opacity:1;transform:none}}@keyframes txup{from{opacity:0;translate:0 18px}to{opacity:1;translate:0 0}}[data-pw] .txsv,[data-pw] .txcn{transition:background .25s ease,color .25s ease}[data-pw] .txsv:hover,[data-pw] .txcn:hover{background:rgba(255,255,255,.1)}[data-pw] .txnf:hover{transform:translateY(-3px)}[data-pw] .txnf svg{transition:transform .35s cubic-bezier(.2,.7,.2,1)}[data-pw] .txnf:hover svg{transform:scale(1.1)}[data-pw] .txtot:empty:before{content:"0,00";color:#51515C}[data-x-e]:has(>[data-tx-in] [data-pw][data-settled])>:not([data-tx-in]){display:none!important}[data-pend-box]:has([data-pend-row] [data-pw]) [data-pend-fade]{opacity:0}[data-pw] input::placeholder,[data-pw] textarea::placeholder{color:#51515C}'
       + '@keyframes txAlertPulse{0%,100%{border-color:#FFC24A;box-shadow:0 0 0 0 rgba(255,194,74,.4)}50%{border-color:#FFE29A;box-shadow:0 0 16px 2px rgba(255,194,74,.4)}}@keyframes txAlertGlow{0%,100%{text-shadow:0 0 0 rgba(255,194,74,0)}50%{text-shadow:0 0 20px rgba(255,194,74,.85)}}.txalert-box{animation:txAlertPulse 1.7s ease-in-out infinite}.txalert-text{animation:txAlertGlow 1.7s ease-in-out infinite}'
       + '@media (prefers-reduced-motion:reduce){.txalert-box,.txalert-text{animation:none!important;border-color:#FFC24A!important}.txalert-text{text-shadow:0 0 16px rgba(255,194,74,.85)!important}}</style>';
     // máscara do canto: o desenho tem altura fixa (480) no topo; o resto (quando o card cresce) fica inteiro
     const maskPbg = maskUrl + ' 0 0/100% 480px no-repeat,linear-gradient(#000,#000) 0 480px/100% calc(100% - 480px) no-repeat';
-    const pos = S.inline ? 'position:absolute;left:0;top:' + TOPI + 'px;width:' + W + 'px;height:480px;transform:scale(' + k + ');transform-origin:top left;' : 'position:absolute;left:50%;top:50%;width:' + W + 'px;height:' + Hs + 'px;margin:-' + (Hs / 2) + 'px 0 0 -' + (W / 2) + 'px;transform:scale(' + k + ');transform-origin:center;';
+    const pos = S.inline ? 'position:absolute;left:' + (S.cheio ? Math.max(0, Math.round((hw - W * k) / 2)) : 0) + 'px;top:' + TOPI + 'px;width:' + W + 'px;height:480px;transform:scale(' + k + ');transform-origin:top left;' : 'position:absolute;left:50%;top:50%;width:' + W + 'px;height:' + Hs + 'px;margin:-' + (Hs / 2) + 'px 0 0 -' + (W / 2) + 'px;transform:scale(' + k + ');transform-origin:center;';
     host.innerHTML = (S.inline ? '' : '<div data-bd style="position:absolute;inset:0;background:rgba(0,0,0,.72);' + (first ? 'animation:txfade .25s ease' : '') + '"></div>') + css
-      + '<div data-pw' + (S.settled ? ' data-settled="1"' : '') + ' style="' + pos + 'font-family:Helvetica,Arial,sans-serif;color:#F2F0EB;' + (first ? 'animation:txup .4s ' + E + (S.inline ? ' .1s backwards' : '') : '') + '">' + (S.inline ? '<div style="position:absolute;inset:0;border-radius:30px;box-shadow:0 30px 54px -16px rgba(0,0,0,.42),0 10px 26px -6px rgba(0,0,0,.22);pointer-events:none"></div>' : '') + '<div data-pn style="position:absolute;inset:0;padding:1px;box-sizing:border-box;isolation:isolate;border-radius:30px;display:flex;overflow:visible">'
+      + '<div data-pw' + (S.settled ? ' data-settled="1"' : '') + ' style="' + pos + 'font-family:Helvetica,Arial,sans-serif;color:#F2F0EB;' + (first ? 'animation:txup .4s ' + E + (S.inline ? ' .1s backwards' : '') : '') + '">' + (S.inline ? '<div data-sh style="' + (S.cheio && !S.settled ? 'opacity:0;' : '') + 'position:absolute;inset:0;border-radius:30px;box-shadow:0 30px 54px -16px rgba(0,0,0,.42),0 10px 26px -6px rgba(0,0,0,.22);pointer-events:none"></div>' : '') + '<div data-pn style="position:absolute;inset:0;padding:1px;box-sizing:border-box;isolation:isolate;border-radius:30px;display:flex;overflow:visible">'
       // o recorte do canto (onde fica o X) vale só pro fundo/contorno e pra coluna lateral — não pro painel inteiro:
       // com a máscara no painel todo, os dropdowns ficavam presos dentro dele e não conseguiam abrir centrados na opção.
       + '<div data-pbg style="position:absolute;inset:0;z-index:-1;background:#111114;border:1px solid #2A2A2F;border-radius:30px;pointer-events:none;-webkit-mask:' + maskPbg + ';mask:' + maskPbg + ';-webkit-mask-origin:border-box;mask-origin:border-box"></div>'
@@ -1711,10 +1753,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     pn.addEventListener('focusout', ev => {
       if (!S || !ev.target.getAttribute) return;
       const k = ev.target.getAttribute('data-in');
-      if (k === 'total') { if (S.inline) { render(); if (S.totalV > 0) salvarReduzido(); } else if (S.pd) S.dirty = true; else render(); }
+      if (k === 'total') { if (S.inline && !S.cheio) { render(); if (S.totalV > 0) salvarReduzido(); } else if (S.pd) S.dirty = true; else render(); }
       // não fecha o pop aqui: fechar no blur é frágil (dispara em blur/foco transitório de automação/alguns
       // navegadores) — quem fecha é o clique fora (ver o "if (!el || !S)" do click), focusout só salva.
-      else if (k === 'nome' && ev.target.getAttribute('data-estq') === '1') { if (S.inline && S.nome && S.nome.trim()) salvarReduzido(); }
+      else if (k === 'nome' && ev.target.getAttribute('data-estq') === '1') { if (S.inline && !S.cheio && S.nome && S.nome.trim()) salvarReduzido(); }
     });
     pn.addEventListener('focusin', ev => { if (S && ev.target.getAttribute && ev.target.getAttribute('data-estq') === '1' && S.pop !== 'est') { S.pop = 'est'; render(); } });
     pn.addEventListener('keydown', ev => {
@@ -1725,7 +1767,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
           ev.preventDefault();
           const opts = estOptions(S.nome), nq = KD.norm((S.nome || '').trim()), pick = opts.find(e => KD.norm(e.nome) === nq) || opts[0];
           if (pick) S.nome = pick.nome;
-          S.pop = null; render(); if (S.inline) salvarReduzido();
+          S.pop = null; render(); if (S.inline && !S.cheio) salvarReduzido();
         } else if (ev.key === 'Escape') { S.pop = null; render(); }
       }
     });
@@ -1737,13 +1779,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (!el || !S) {
         if (S && S.pop && !ev.target.closest('[data-pop]') && !(ev.target.getAttribute && ev.target.getAttribute('data-estq') === '1')) { S.pop = null; render(); }
         // reduzido: clicar num pedaço vazio do topo (fora de pill/botão) fecha, igual clicar na linha de novo
-        else if (S && S.inline && !ev.target.closest('input,textarea,[contenteditable]')) TX.requestClose();
+        else if (S && S.inline && !S.cheio && !ev.target.closest('input,textarea,[contenteditable]')) TX.requestClose();
         else if (had) render();
         return;
       }
       const a = el.getAttribute('data-a'), v = el.getAttribute('data-v');
       if (a === 'close') TX.requestClose();
-      else if (a === 'estpick' || a === 'estnew') { S.nome = v; S.pop = null; render(); if (S.inline) salvarReduzido(); }
+      else if (a === 'estpick' || a === 'estnew') { S.nome = v; S.pop = null; render(); if (S.inline && !S.cheio) salvarReduzido(); }
       else if (a === 'mode') goMode(v);
       else if (a === 'retry') { S.err = null; S.msg = ''; render(); const fi = pn.querySelector('[data-in="foto"]'); if (fi) { fi.value = ''; fi.click(); } }
       else if (a === 'discard') { if (S.askClose) { TX.close(); return; } restoreSnap(); S.askBack = false; S.mode = 'dados'; render(); }
@@ -1762,10 +1804,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'parc') { S.parc = (S.parc || 1) % 12 + 1; render(); }
       else if (a === 'trab') { S.trab = !S.trab; if (!S.trab) S.sempre = false; render(); }
       else if (a === 'sempre') { if (S.trab) { S.sempre = !S.sempre; render(); } }
-      else if (a === 'dir') { S.dir = v; render(); if (S.inline) salvarReduzido(); }
+      else if (a === 'dir') { S.dir = v; render(); if (S.inline && !S.cheio) salvarReduzido(); }
       else if (a === 'forma') { ev.stopPropagation(); S.meio = v; S.cardId = null; render(); }
-      else if (a === 'cat') { S.catId = catId(v); S.pop = null; render(); if (S.inline) salvarReduzido(); }
-      else if (a === 'meio') { const [t, id] = v.split(':'); if (t !== 'c') S.parc = 1; S.cardId = t === 'c' ? id : null; S.accId = t === 'a' ? id : null; S.pop = null; if (S.alertField === 'card') S.alertField = null; render(); if (S.inline) salvarReduzido(); }
+      else if (a === 'cat') { S.catId = catId(v); S.pop = null; render(); if (S.inline && !S.cheio) salvarReduzido(); }
+      else if (a === 'meio') { const [t, id] = v.split(':'); if (t !== 'c') S.parc = 1; S.cardId = t === 'c' ? id : null; S.accId = t === 'a' ? id : null; S.pop = null; if (S.alertField === 'card') S.alertField = null; render(); if (S.inline && !S.cheio) salvarReduzido(); }
       else if (a === 'save') salvar();
       else if (a === 'confirm') { if (somaPartes() <= total() + 0.005) { S.partesDirty = true; salvar(true); } }
       else if (a === 'lerlink') lerLink();
