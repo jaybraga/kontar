@@ -3649,11 +3649,43 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const m = ev.data; if (ev.source !== window || !m || !m.kontarExt) return;
     const av = t => KD.fontes && KD.fontes.aviso && KD.fontes.aviso(t);
     if (m.estado === 'erro' && /Cannot access contents of url/i.test(m.msg || '')) m.estado = 'login';   // extensão 1.0.0: o MeuPluggy pediu login
-    if (m.estado === 'login') { av('Entre no MeuPluggy na aba que abriu e clique em Atualizar de novo.'); esp = null; clearInterval(poll); desenha(); }
+    if (m.estado === 'login') { esp = null; clearInterval(poll); desenha(); avisoLogin(!!m.aba); }
     else if (m.estado === 'erro') { av('A extensão não conseguiu atualizar: ' + (m.msg || 'erro')); }
     else if (m.estado === 'ocupado') av('A extensão já está atualizando.');
     else if (m.estado === 'fim' && m.falha && m.falha.length) av('Não deu pra atualizar: ' + m.falha.join(', ') + '.');
   });
+
+  /* ---------- aviso "entre no MeuPluggy" (30/11): central, com o fundo escurecido; "Já fiz o login" pede de novo ----------
+     aba = a extensão deixou o MeuPluggy aberto numa aba em segundo plano (1.0.2+). Sem ela (versões antigas), o aviso oferece abrir. */
+  const CHK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  const CHAVE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  function avisoLogin(aba) {
+    const velho = document.querySelector('[data-of-login]'); if (velho) velho.remove();
+    const L = document.createElement('div'); L.setAttribute('data-of-login', '1');
+    L.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,.66);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;transition:opacity .28s ease;font-family:Helvetica,Arial,sans-serif;color:' + FG;
+    const txt = aba ? 'Abrimos o MeuPluggy numa aba nova, ao lado desta. Entre na sua conta lá e volte aqui.' : 'Entre na sua conta do MeuPluggy e volte aqui.';
+    const abrir = aba ? '<span data-ol-abrir role="button" style="font-size:12.5px;color:#9A9AA3;cursor:pointer;border-bottom:1px solid #3A3A40;padding-bottom:1px;transition:color .25s ease,border-color .25s ease" onmouseover="this.style.color=\'' + FG + '\';this.style.borderColor=\'' + FG + '\'" onmouseout="this.style.color=\'#9A9AA3\';this.style.borderColor=\'#3A3A40\'">Não achou a aba? Abrir de novo</span>'
+      : '<span data-ol-abrir role="button" style="display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 18px;border-radius:99px;border:1.5px solid #55555C;font-size:11px;font-weight:900;letter-spacing:.12em;cursor:pointer;white-space:nowrap;transition:border-color .25s ease" onmouseover="this.style.borderColor=\'' + FG + '\'" onmouseout="this.style.borderColor=\'#55555C\'">' + SAI + 'ABRIR O MEUPLUGGY</span>';
+    L.innerHTML = '<div data-ol-card style="width:440px;max-width:100%;box-sizing:border-box;background:#111114;border:1px solid #2A2A2F;border-radius:30px;padding:26px;box-shadow:0 30px 80px rgba(0,0,0,.55);transform:translateY(10px);transition:transform .38s ' + EE + '">'
+      + '<div style="display:flex;align-items:center;gap:14px"><span style="width:44px;height:44px;flex:none;border-radius:50%;background:#1C1C20;border:1px solid #2A2A2F;display:flex;align-items:center;justify-content:center;color:' + FG + '">' + CHAVE + '</span>'
+      + '<div style="font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.15">Entre no MeuPluggy</div></div>'
+      + '<div style="margin-top:14px;font-size:14px;line-height:1.5;color:#9A9AA3">' + txt + ' Depois, é só confirmar: o Kontar atualiza todos os bancos.</div>'
+      + '<div style="margin-top:22px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">' + abrir
+      + '<div style="display:flex;align-items:center;gap:8px;margin-left:auto"><span data-ol-fechar role="button" style="height:44px;display:flex;align-items:center;padding:0 18px;border-radius:99px;font-size:13px;font-weight:700;color:#9A9AA3;cursor:pointer;transition:color .25s ease" onmouseover="this.style.color=\'' + FG + '\'" onmouseout="this.style.color=\'#9A9AA3\'">Agora não</span>'
+      + '<span data-ol-ok role="button" style="height:44px;display:flex;align-items:center;gap:8px;padding:0 20px 0 16px;border-radius:99px;background:' + FG + ';color:#000;font-size:13.5px;font-weight:800;cursor:pointer;white-space:nowrap;transition:background .25s ease" onmouseover="this.style.background=\'#FFFFFF\'" onmouseout="this.style.background=\'' + FG + '\'">' + CHK + 'Já fiz o login</span></div></div></div>';
+    document.body.appendChild(L);
+    const card = L.querySelector('[data-ol-card]');
+    requestAnimationFrame(() => requestAnimationFrame(() => { L.style.opacity = '1'; card.style.transform = 'none'; }));
+    const fecha = (depois) => { L.style.opacity = '0'; card.style.transform = 'translateY(10px)'; document.removeEventListener('keydown', esc1, true); setTimeout(() => { L.remove(); if (depois) depois(); }, 300); };
+    const esc1 = e => { if (e.key === 'Escape') fecha(); };
+    document.addEventListener('keydown', esc1, true);
+    L.addEventListener('click', e => {
+      if (e.target === L || e.target.closest('[data-ol-fechar]')) { fecha(); return; }
+      if (e.target.closest('[data-ol-abrir]')) { window.open(MP, 'kontar-meupluggy'); return; }
+      if (e.target.closest('[data-ol-ok]')) fecha(() => atualizar());
+    });
+  }
+  AT.avisoLogin = avisoLogin;   // pra conferir o visual (KD.ofAt.avisoLogin(true))
 
   /* ---------- Ajuda: seção da extensão ---------- */
   function vaiPraAjuda() {
