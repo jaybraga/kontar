@@ -357,6 +357,14 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     try { history.pushState({ kpg: pg }, '', KD.urlFor(pg)); } catch (e) {}
   };
 
+  // navbar: os itens são links (#/extrato...). Clique normal: o app navega (onClick) e o link não pula o endereço sozinho.
+  // Cmd/Ctrl/Shift+clique: deixa o navegador abrir em outra aba/janela e o app não troca de página aqui. Clique do meio já é do navegador.
+  document.addEventListener('click', ev => {
+    const a = ev.target && ev.target.closest && ev.target.closest('a[data-nav]'); if (!a) return;
+    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) { ev.stopPropagation(); return; }
+    ev.preventDefault();
+  }, true);
+
   /* ---------------- install ---------------- */
   KD.install = function (C) {
     const M = KD.M; KD._C = C;
