@@ -2112,7 +2112,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   function camEncaixa(pn) {
     if (S) S.camAnim = false;
     const slot = pn && pn.querySelector('[data-camslot]');
-    if (!slot) { if (CAM.stream) camStop(); return; }
+    if (!slot) { if (S) S.cam = null; if (CAM.stream || CAM.timer) camStop(); return; }
     if (CAM.video) { slot.insertBefore(CAM.video, slot.firstChild); if (CAM.stream && CAM.video.paused) CAM.video.play().catch(() => { }); }
   }
   async function camStart() {
