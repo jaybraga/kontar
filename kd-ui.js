@@ -627,9 +627,12 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (ch.includes('cats')) changedKeys(old.cats, st.cats).forEach(id => { const n = st.cats[id]; if (!n) return; queue(async () => ck(await sb().from('transactions').update({ category_id: catId(n), status: 'confirmado', categoria_origem: 'usuario' }).eq('id', id))); });
     /* merchant_aliases: a maioria das chaves ainda não tem linha, então update() não gravava nada e a edição "voltava" no refresh.
        Upsert por chave: cria a linha (amostra obrigatória = a existente ou o nome da fatura) ou atualiza só as colunas enviadas. */
+    // nome (apelido) vai em cada chave — o banco renomeia ou junta o lugar; as configurações vão no próprio lugar (kontar_40)
     const maSave = async (e, patch) => { const fat = {}; ((KD.raw && KD.raw.lanc) || []).forEach(l => { if (l.chave && !fat[l.chave]) fat[l.chave] = l.nome_fatura; });
       const ks = (e.chaves || []).filter(Boolean); if (!ks.length) return;
-      ck(await sb().from('merchant_aliases').upsert(ks.map(k => Object.assign({ user_id: uid(), chave: k, amostra: (M.maByChave[k] || {}).amostra || fat[k] || k }, patch)), { onConflict: 'user_id,chave' })); };
+      const { apelido, ...cfg } = patch || {};
+      if (apelido !== undefined) ck(await sb().from('merchant_aliases').upsert(ks.map(k => ({ user_id: uid(), chave: k, amostra: (M.maByChave[k] || {}).amostra || fat[k] || k, apelido })), { onConflict: 'user_id,chave' }));
+      if (Object.keys(cfg).length) await KD.estSalvar(ks, cfg); };
     if (ch.includes('alt')) changedKeys(old.alt, st.alt).forEach(nome => { const e = M.estByName[nome]; if (!e) return; queue(async () => maSave(e, { sempre_perguntar: !!st.alt[nome] })); });
     if (ch.includes('tet')) changedKeys(old.tet, st.tet).forEach(n => { const id = catId(n); if (!id) return; queue(async () => ck(await sb().from('categories').update({ teto_mensal: st.tet[n] || null }).eq('id', id))); });
     if (ch.includes('cor')) changedKeys(old.cor, st.cor).forEach(n => { const id = catId(n); if (!id) return; queue(async () => ck(await sb().from('categories').update({ cor: st.cor[n] || KD.CAT_DEF[n] || '#78788A' }).eq('id', id))); });
@@ -641,7 +644,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
         ck(await sb().from('categories').insert({ user_id: uid(), nome: n, slug: sl, cor: (st.cor[n] || '#22D3EE').toUpperCase(), cor_barra: (st.cor[n] || '#22D3EE').toUpperCase(), icone: st.ico[n] || 'Outros', ordem: ord })); }));
       was.filter(n => !now.includes(n)).forEach(n => { const id = catId(n); if (!id) return; queue(async () => {
         ck(await sb().from('transactions').update({ category_id: null, status: 'pendente_revisao', categoria_origem: null }).eq('category_id', id));
-        ck(await sb().from('merchant_aliases').update({ category_id: null }).eq('category_id', id));
+        ck(await sb().from('estabelecimentos').update({ category_id: null }).eq('category_id', id));
         ck(await sb().from('categories').delete().eq('id', id)); }); });
     }
     if (ch.includes('eov')) changedKeys(old.eov, st.eov).forEach(nome => { const e = M.estByName[nome], ov = st.eov[nome]; if (!e || !ov) return; queue(async () => {
@@ -809,7 +812,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     /* "sempre que vier deste lugar, é trabalho" (merchant_aliases.sempre_trabalho, em todas as chaves do estabelecimento) */
     if (d.sempre != null && !!d.sempre !== !!d.sempre0) {
       const nm0 = (d.nome || r.e || '').trim(), ks = (d.chaves && d.chaves.length ? d.chaves : [nm0.replace(/\s+/g, '').toUpperCase()]).filter(Boolean);
-      if (ks.length) ck(await c.from('merchant_aliases').upsert(ks.map(k => ({ user_id: uid(), chave: k, amostra: (KD.M.maByChave[k] || {}).amostra || nm0 || k, sempre_trabalho: !!d.sempre })), { onConflict: 'user_id,chave' }));
+      if (ks.length) await KD.estSalvar(ks, { sempre_trabalho: !!d.sempre });   // vale pro lugar inteiro (kontar_40)
     }
     let ids = (r.items || []).map(i => i.id);
     if (d.notaDirty) {
@@ -2419,7 +2422,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const todas = [...new Set(A.chaves.concat(abs))].filter(Boolean);
     // amostra é obrigatória: mantém a que já existe ou usa o nome da fatura daquela chave
     const fat = {}; ((KD.raw && KD.raw.lanc) || []).forEach(l => { if (l.chave && !fat[l.chave]) fat[l.chave] = l.nome_fatura; });
-    ck(await sb.from('merchant_aliases').upsert(todas.map(k => { const r = { user_id: KD.user.id, chave: k, amostra: (M.maByChave[k] || {}).amostra || fat[k] || k, apelido: id.name, sempre_perguntar: !!id.alt }; if (logo) r.logo_url = logo; if (dom) r.dominio = dom; if (cid) r.category_id = cid; return r; }), { onConflict: 'user_id,chave' }));
+    // o nome do principal em todas as chaves: o banco move as chaves pro lugar principal; depois as configurações vão nele (kontar_40)
+    ck(await sb.from('merchant_aliases').upsert(todas.map(k => ({ user_id: KD.user.id, chave: k, amostra: (M.maByChave[k] || {}).amostra || fat[k] || k, apelido: id.name })), { onConflict: 'user_id,chave' }));
+    const cfg = { sempre_perguntar: !!id.alt }; if (logo) cfg.logo_url = logo; if (dom) cfg.dominio = dom; if (cid) cfg.category_id = cid;
+    await KD.estSalvar(todas, cfg);
     ck(await sb.from('transactions').update({ apelido: null }).in('chave', todas));
     if (cid) ck(await sb.from('transactions').update({ category_id: cid, categoria_origem: 'auto' }).in('chave', abs).eq('status', 'pendente_revisao'));
   };
@@ -5357,8 +5363,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const { ks } = casaDe(nome); if (!ks.length) return;
     ks.forEach(k => { const m = KD.M.maByChave[k] || (KD.M.maByChave[k] = { chave: k, amostra: nome }); m.conta_casa = tipo; m.casa_grupo = tipo ? nome : null; });
     if (KD.isDemo && KD.isDemo()) return;
-    const r = await KD.sb.from('merchant_aliases').upsert(ks.map(k => ({ user_id: KD.user.id, chave: k, amostra: (KD.M.maByChave[k] || {}).amostra || nome, conta_casa: tipo, casa_grupo: tipo ? nome : null })), { onConflict: 'user_id,chave' });
-    if (r.error) { console.error('[kontar] conta da casa', r.error); return; }
+    try { await KD.estSalvar(ks, { conta_casa: tipo || null }); } catch (e) { console.error('[kontar] conta da casa', e); return; }   // no lugar (kontar_40)
     await KD.srv.buscaSobra().catch(e => console.error(e)); if (KD.comp) KD.comp.setState({});
   }
   function hostCasa(h) {

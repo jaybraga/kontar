@@ -116,9 +116,12 @@
       leve ? vazio : all(sb, 'installments', 'transaction_id,numero,valor,data_caixa'), all(sb, 'cards'), all(sb, 'card_cycles'), all(sb, 'accounts'),
       all(sb, 'categories'), all(sb, 'merchant_aliases'), all(sb, 'goals'), all(sb, 'user_prefs'), all(sb, 'profiles'),
       leve ? vazio : all(sb, 'transaction_parts').catch(() => []), leve ? vazio : all(sb, 'transaction_items').catch(() => []), leve ? vazio : all(sb, 'transaction_notas').catch(() => []),
-      all(sb, 'estabelecimentos', 'id,nome,juntado_em').catch(() => [])   // cadastro com código fixo (kontar_37)
+      all(sb, 'estabelecimentos').catch(() => [])   // cadastro com código fixo (kontar_37) e as configurações de cada lugar (kontar_39)
     ]);
     KD.raw = { lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas, estabs };
+    /* as configurações moram no estabelecimento (kontar_40): cada chave carregada ganha as do seu lugar, então o resto do site lê como sempre (m.category_id, m.logo_url...) */
+    const estPor = Object.fromEntries((estabs || []).map(e => [e.id, e]));
+    (ma || []).forEach(m => { const e = estPor[m.estab_id]; if (!e) return; EST_ATTRS.forEach(k => { m[k] = e[k]; }); m.casa_grupo = e.conta_casa ? e.nome : null; });
     build();
     if (pS) await pS; await pSob;
     if (leve) aplicaLeve();
@@ -180,6 +183,16 @@
   KD.MESCLA_SVG = (sz, st) => '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 261.55 273.81" fill="currentColor" aria-hidden="true" style="display:block;flex:none' + (st ? ';' + st : '') + '"><path d="M101.35,64.91c-16.43-3.88-27.24-19.34-25.31-35.86S91.82.34,108,0s30.78,11.73,33.18,27.96-7.65,32.13-23.94,36.68c1.42,19.95,10.56,39.15,26.45,50.97,9.26,6.89,20.24,11.04,31.61,12.6l6.03.52h49.81s-25.64-25.73-25.64-25.73c-2.95-2.96-2.27-7.8.41-10.57s7.78-3.55,10.78-.55l44.86,44.79-44.85,44.74c-3.09,3.08-8.33,2.14-10.93-.71-2.9-3.19-2.91-7.94.26-11.11l24.98-24.99-34.19.16-11.26-.03c-12.06-.03-23.63-2.12-34.71-6.81-12.43-5.27-23.23-13.28-31.45-24.05C108.48,99.95,102.41,82.86,101.35,64.91ZM108.69,49.78c9.34,0,16.91-7.57,16.91-16.91s-7.57-16.91-16.91-16.91-16.9,7.57-16.9,16.91S99.36,49.78,108.69,49.78Z"/><path d="M141.06,236.93c2.45,19.73-13.19,37-32.81,36.88-16.67-.1-30.92-12.84-32.51-29.73v-6c1.14-14.33,11.68-26.09,25.61-29.26,1.62-27.6,15.46-53.46,39.34-67.82,6.51,3.41,12.99,5.89,20.27,8-5.34,2.09-10.09,4.32-14.79,7.38-17.67,12.15-27.37,31.61-28.93,52.89C130.08,212.89,139.43,223.8,141.06,236.93ZM108.43,257.84c9.33,0,16.9-7.57,16.9-16.91s-7.57-16.9-16.9-16.9-16.9,7.57-16.9,16.9S99.09,257.84,108.43,257.84Z"/><path d="M.4,143.05l-.4-2.78.06-6.8c1.78-15.6,14.36-27.68,29.66-29.05s30.31,8.51,34.67,23.91h58.47s8.38,6.88,8.38,6.88c.91.42,1.59.94,2.44,1.75l-4.56,3.25-3.5,2.75-2.1,2.08h-58.88c-3.8,15.23-17.63,25.44-32.97,24.96C16.42,169.52,3.23,158.46.4,143.05ZM32.73,154.06c9.34,0,16.91-7.57,16.91-16.91s-7.57-16.91-16.91-16.91-16.91,7.57-16.91,16.91S23.39,154.06,32.73,154.06Z"/></svg>';
   /* estabelecimento com código fixo (kontar_37/38): cada chave do banco pertence a um lugar (merchant_aliases.estab_id).
      KD.estId(nome) → código do lugar; KD.estPorId(código) → o item da lista (segue "juntado em" até o lugar ativo). */
+  const EST_ATTRS = ['category_id', 'sempre_perguntar', 'sempre_trabalho', 'conta_casa', 'logo_url', 'logo_status', 'dominio', 'assinatura', 'assinatura_ativa', 'assinatura_valor', 'assinatura_dia'];
+  /* grava configurações no lugar dono destas chaves (depois de um renomear/juntar, a chave já está no lugar novo) */
+  KD.estSalvar = async (chaves, patch) => {
+    const ks = [...new Set((chaves || []).filter(Boolean))]; if (!ks.length || !patch || !Object.keys(patch).length) return;
+    const q = await KD.sb.from('merchant_aliases').select('chave,estab_id').eq('user_id', KD.user.id).in('chave', ks); if (q.error) throw q.error;
+    const ids = [...new Set((q.data || []).map(x => x.estab_id).filter(Boolean))]; if (!ids.length) return;
+    const r = await KD.sb.from('estabelecimentos').update(patch).in('id', ids); if (r.error) throw r.error;
+    ((KD.raw && KD.raw.estabs) || []).forEach(e => { if (ids.includes(e.id)) Object.assign(e, patch); });
+    ks.forEach(k => { const m = KD.M && KD.M.maByChave && KD.M.maByChave[k]; if (m) Object.assign(m, patch); });
+  };
   KD.estId = nome => { const M = KD.M || {}, e = (M.estByName || {})[nome]; if (!e) return null; for (const k of e.chaves || []) { const m = (M.maByChave || {})[k]; if (m && m.estab_id) return m.estab_id; } return null; };
   KD.estPorId = id => {
     const M = KD.M || {}, L = (KD.raw && KD.raw.estabs) || [], by = Object.fromEntries(L.map(x => [x.id, x]));
@@ -336,7 +349,7 @@
     M.DOM = {}; M.LOGO = {}; M.est.forEach(e => { if (e.dom) M.DOM[e.nome] = e.dom; if (e.logo) M.LOGO[e.nome] = e.logo; });
 
     /* assinaturas ativas */
-    M.assinAtivas = R.ma.filter(m => m.assinatura && m.assinatura_ativa !== false).length;
+    M.assinAtivas = new Set(R.ma.filter(m => m.assinatura && m.assinatura_ativa !== false).map(m => m.estab_id || m.chave)).size;   // por lugar, não por chave
 
     /* metas */
     M.goals = R.goals.filter(g => !g.arquivada_em).sort((a, b) => a.ordem - b.ordem || (a.created_at < b.created_at ? -1 : 1));
