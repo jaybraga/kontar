@@ -794,7 +794,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     catch (e) { console.error('[kontar] trabalho', e); }
   };
   KD.txSave = async (comp, d) => {
-    const c = sb(); let id = d.id, r = id ? (KD.M.rowById[id] || (KD.xt && KD.xt.porId(id)) || await KD.buscaLinha(id)) : null;
+    const c = sb(); let id = d.id, r = id ? (KD.M.rowById[id] || (KD.xt && KD.xt.porId(id)) || await KD.buscaLinha(id)) : null, confirmou = null;
     if (d.isNew) {
       const nm = (d.nome || '').trim();
       // chave é coluna gerada pelo banco a partir de estabelecimento; nunca enviar aqui.
@@ -818,6 +818,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     if (d.parcAd && d.parcAd !== (r.x || 1)) p.parcelas_total = d.parcAd;   // compra parcelada adiantada (o gatilho refaz as parcelas)
     if (Object.keys(p).length) ck(await c.from('transactions').update(p).eq('id', id));
+    if (p.status === 'confirmado') confirmou = p.category_id;
     if (p.parcelas_total) { try { await c.rpc('kontar_parcelas_substitui', { p_user: uid() }); } catch (e) { console.error(e); } }   // as parcelas do banco já chegaram? trocam na hora
     }
     /* "sempre que vier deste lugar, é trabalho" (merchant_aliases.sempre_trabalho, em todas as chaves do estabelecimento) */
@@ -833,8 +834,15 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (d.notaDirty || d.partesDirty) {
       ck(await c.rpc('kontar_dividir', { p_tx: id, p_partes: (d.partes || []).map(x => ({ category_id: x.catId || null, valor: Math.round(x.valor * 100) / 100, rotulo: x.rotulo || null, itens: (x.itens || []).map(k => ids[k]).filter(Boolean) })) }));
     }
-    await KD.refresh(comp);
-    if (KD.leve()) { try { await KD.buscaLinha(id); } catch (e) { console.error(e); } }   // sem a lista inteira: traz a versão nova deste lançamento
+    const fim = async () => { await KD.refresh(comp); if (KD.leve()) { try { await KD.buscaLinha(id); } catch (e) { console.error(e); } } };   // sem a lista inteira: traz a versão nova deste lançamento
+    // edição simples (categoria, nome, observação...): grava, o painel fecha na hora e a releitura (2 a 5 s) roda por trás.
+    // A categoria confirmada já vale na lista (como escolher pela linha), então o lançamento sai de "Pra revisar" sem esperar.
+    if (!d.isNew && !d.stay && !d.notaDirty && !d.partesDirty) {
+      if (confirmou) { const nome = (KD.M.catById[confirmou] || {}).nome; if (nome) { const cats = Object.assign({}, comp.state.cats, { [id]: nome }); KD._snap.cats = JSON.stringify(cats); comp.setState({ cats }); } }
+      fim().catch(e => console.error('[kontar] releitura', e));
+      return;
+    }
+    await fim();
   };
 })();
 
@@ -1861,8 +1869,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   async function salvarReduzido() {
     if (!S) return;
     const r = S.row;
-    const d = { id: r.id, nome: S.nome, obs: r.obs || '', iso: r.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, totalV: S.totalV, dir: S.dir, notaDirty: false, partesDirty: false, itens: r.items, partes: [] };
-    try { await KD.txSave(comp, d); if (S) S.base = dirtyKey(); } catch (e) { }
+    const d = { id: r.id, nome: S.nome, obs: S.obs || '', iso: r.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, totalV: S.totalV, dir: S.dir, notaDirty: false, partesDirty: false, itens: r.items, partes: [] };
+    try { await KD.txSave(comp, d); if (S) { S.base = dirtyKey(); S.obsSalvo = d.obs; } } catch (e) { }
   }
   function renderReduced(first) {
     const keep = {}; host.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement === i) keep.k = i.getAttribute('data-in'); });
@@ -1886,7 +1894,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const closeBtn = '<span data-a="close" title="Fechar" style="flex:none;width:44px;height:44px;border-radius:9999px;background:#1C1C20;color:#F2F0EB;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:inset 0 0 0 1px #3A3A40;transition:box-shadow .3s cubic-bezier(.45,0,.55,1)" onmouseover="this.style.boxShadow=\'inset 0 0 0 1px #6A6A72\'" onmouseout="this.style.boxShadow=\'inset 0 0 0 1px #3A3A40\'">' + svg('x', 18, 2.4) + '</span>';
     // padding de baixo (12) + linha + padding de cima da própria linha da transação (12, do template) =
     // o mesmo respiro dos dois lados da linha divisória.
-    host.innerHTML = REDUCED_CSS + '<div data-pw style="position:relative;display:flex;align-items:center;gap:12px;padding:16px ' + PADX + 'px 12px;font-family:Helvetica,Arial,sans-serif;color:#F2F0EB">' + estBit + origemTag + notaInd + obsInd + catChip + cardChip + editBtn + closeBtn + '</div>'
+    const obsBox = '<div style="flex:0 0 100%;min-width:0"><input data-in="obs" value="' + esc(S.obs || '') + '" placeholder="Adicionar observação" autocomplete="off" style="' + fieldCss + 'border-radius:' + PR + 'px;height:46px;padding:0 20px;font-size:14.5px"></div>';   // 1º clique já mostra o campo de observação
+    host.innerHTML = REDUCED_CSS + '<div data-pw style="position:relative;display:flex;flex-wrap:wrap;row-gap:12px;align-items:center;gap:12px;padding:16px ' + PADX + 'px 12px;font-family:Helvetica,Arial,sans-serif;color:#F2F0EB">' + estBit + origemTag + notaInd + catChip + cardChip + editBtn + closeBtn + obsBox + '</div>'
       + '<div data-sep style="height:1px;margin:0 ' + PADX + 'px;background:#2A2A2F"></div>';
     const pw = host.querySelector('[data-pw]');
     if (first) { stagger([...pw.children], 90, 40, 380); stagger([host.querySelector('[data-sep]')], 90 + 40 * pw.children.length, 0, 380); }
@@ -2219,7 +2228,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     S.busy = true; S.msg = ''; render();
     S.partes = S.partes.filter(p => p.valor > 0);
-    const d = { parc: S.parc || 1, parcAd: adiantavel() ? (S.parcAd || 1) : null, isNew: !!S.isNew, totalV: S.totalV, dir: S.dir, meio: S.meio, id: S.row.id, nome: S.nome, obs: S.obs, iso: S.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, notaDirty: S.notaDirty, partesDirty: S.partesDirty, nota: S.nota, itens: S.itens, partes: S.partes, trab: !!S.trab, sempre: !!S.sempre, sempre0: !!S.sempre0, chaves: chavesDe(S.row) };
+    const d = { parc: S.parc || 1, parcAd: adiantavel() ? (S.parcAd || 1) : null, isNew: !!S.isNew, totalV: S.totalV, dir: S.dir, meio: S.meio, id: S.row.id, nome: S.nome, obs: S.obs, iso: S.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, stay: !!stay, notaDirty: S.notaDirty, partesDirty: S.partesDirty, nota: S.nota, itens: S.itens, partes: S.partes, trab: !!S.trab, sempre: !!S.sempre, sempre0: !!S.sempre0, chaves: chavesDe(S.row) };
     try { await KD.txSave(comp, d); if (stay && S) { const r = KD.M.rowById[S.row.id]; if (r) { const inl = S.inline, ch = S.cheio, st = S.settled; S = init(r); S.inline = inl; S.cheio = ch; S.settled = st; S.mode = 'dados'; S.base = dirtyKey(); render(); } else TX.close(); } else TX.close(); }
     catch (e) { console.error('[kontar] salvar transação', e); S.busy = false; S.msg = 'Não consegui salvar: ' + ((e && e.message) || 'erro'); render(); }
   }
@@ -2262,12 +2271,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (k === 'total') { if (S.inline && !S.cheio) { render(); if (S.totalV > 0) salvarReduzido(); } else if (S.pd) S.dirty = true; else render(); }
       // não fecha o pop aqui: fechar no blur é frágil (dispara em blur/foco transitório de automação/alguns
       // navegadores) — quem fecha é o clique fora (ver o "if (!el || !S)" do click), focusout só salva.
+      else if (k === 'obs' && S.inline && !S.cheio) { if ((S.obs || '') !== (S.obsSalvo != null ? S.obsSalvo : (S.row.obs || ''))) salvarReduzido(); }
       else if (k === 'nome' && ev.target.getAttribute('data-estq') === '1') { if (S.inline && !S.cheio && S.nome && S.nome.trim()) salvarReduzido(); }
     });
     pn.addEventListener('focusin', ev => { if (S && ev.target.getAttribute && ev.target.getAttribute('data-estq') === '1' && S.pop !== 'est') { S.pop = 'est'; render(); } });
     pn.addEventListener('keydown', ev => {
       if (!ev.target.getAttribute) return;
-      if (ev.key === 'Enter' && ev.target.getAttribute('data-in') === 'total') { ev.preventDefault(); ev.target.blur(); }
+      if (ev.key === 'Enter' && (ev.target.getAttribute('data-in') === 'total' || (ev.target.getAttribute('data-in') === 'obs' && ev.target.tagName === 'INPUT'))) { ev.preventDefault(); ev.target.blur(); }
       else if (ev.target.getAttribute('data-estq') === '1') {
         if (ev.key === 'Enter') {
           ev.preventDefault();
