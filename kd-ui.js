@@ -2901,7 +2901,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     edge(rb, g, F) { return path(rb, g, F, .5); },
     // coordenadas do corte relativas à borda direita do card (x negativo = pra dentro), pra montar o contorno inteiro de um card de qualquer largura
     rel(rb, g, F) { const G = geo(rb, g, F), k = G.R / (G.R + F), C1 = [G.x1, F], B = [G.cx, G.cy], C2 = [G.S - F, G.cy + G.dd]; const P1 = [B[0] + (C1[0] - B[0]) * k, B[1] + (C1[1] - B[1]) * k], P2 = [B[0] + (C2[0] - B[0]) * k, B[1] + (C2[1] - B[1]) * k]; return { x1: G.x1 - G.S, P1: [P1[0] - G.S, P1[1]], P2: [P2[0] - G.S, P2[1]], yEnd: G.cy + G.dd, R: G.R, F }; },
-    mask(rb, g, F) { const n = KD.notch.corner(rb, g, F); return "url('data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + n.w + '" height="' + n.h + '" overflow="visible"><path d="' + n.d + '"/></svg>') + "') right top/" + n.w + 'px ' + n.h + 'px no-repeat'; }
+    // a imagem da máscara começa 1px acima e termina 1px à direita do card: na borda da imagem o navegador deixa uma linha de 1px da borda de cima (01/12)
+    mask(rb, g, F) { const n = KD.notch.corner(rb, g, F); return "url('data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="' + (n.w + 1) + '" height="' + (n.h + 1) + '" overflow="visible"><g transform="translate(0,1)"><path d="' + n.d + '"/></g></svg>') + "') right -1px top -1px/" + (n.w + 1) + 'px ' + (n.h + 1) + 'px no-repeat'; }
   };
 })();
 
