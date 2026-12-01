@@ -5382,18 +5382,23 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 
 /* Kontar · link próprio pra transação e estabelecimento (01/12/2026)
    O endereço acompanha o que está aberto, sem criar entrada nova no histórico:
-     #/estabelecimentos/<nome>   → vista expandida do estabelecimento
+     #/estabelecimentos/<chave>  → vista expandida do estabelecimento (chave do banco: não muda ao renomear)
      #/<página>/t/<id>           → painel da transação
    F5 (ou abrir o link) volta pra página, rola até o item e abre de novo. */
 (function () {
   'use strict';
   const KD = window.KD; if (!KD) return;
   const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  /* estabelecimento: o link leva uma CHAVE do banco (o nome que vem na fatura, ex.: "VIVOEASY"), não o nome que aparece.
+     Renomear não muda a chave, e juntar leva a chave junto pro principal: o link continua achando o lugar.
+     A escolhida é a menor em ordem alfabética, pra ser sempre a mesma. Sem chave, vai o nome. */
+  const chaveDe = nome => { const e = KD.M && KD.M.estByName && KD.M.estByName[nome], ks = ((e && e.chaves) || []).filter(Boolean).slice().sort(); return ks[0] || nome; };
+  const estDe = k => { const M = KD.M || {}; return (M.est || []).find(e => (e.chaves || []).includes(k)) || (M.estByName || {})[k] || null; };   // links antigos (pelo nome) continuam valendo
   // o que está aberto agora → endereço
   const alvo = c => {
     const base = KD.urlFor(c.state.page), txId = KD.tx && KD.tx.atual && KD.tx.atual();
     if (txId) return base + (base.includes('#') ? '' : '#') + '/t/' + txId;
-    const es = c.state.es; if (c.state.page === 'estab' && es && es.nome && es.ph !== 'closing') return base + '/' + encodeURIComponent(es.nome);
+    const es = c.state.es; if (c.state.page === 'estab' && es && es.nome && es.ph !== 'closing') return base + '/' + encodeURIComponent(chaveDe(es.nome));
     return base;
   };
   KD.linkSync = () => {
@@ -5419,8 +5424,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       const id = dec(partes[t + 1]); KD._linkRest = true;
       setTimeout(() => { try { c.goTx(id); } catch (e) { console.error(e); } setTimeout(() => { KD._linkRest = false; KD.linkSync(); }, 4000); }, 900);
     } else if (partes[0] === 'estabelecimentos' && partes[1]) {
-      const nome = dec(partes.slice(1).join('/')); KD._linkRest = true;
-      espera(() => [...document.querySelectorAll('tr[data-est-n]')].find(tr => tr.getAttribute('data-est-n') === nome), tr => {
+      const k = dec(partes.slice(1).join('/')); KD._linkRest = true;
+      espera(() => { const e = estDe(k); return e && [...document.querySelectorAll('tr[data-est-n]')].find(tr => tr.getAttribute('data-est-n') === e.nome); }, tr => {
         tr.scrollIntoView({ block: 'center' }); setTimeout(() => { tr.click(); KD._linkRest = false; }, 350);
       });
     }
