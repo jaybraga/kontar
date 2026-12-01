@@ -2137,7 +2137,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     CAM.stream = st;
     const tr = st.getVideoTracks()[0];
     try { await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { }
-    CAM.dev = (tr.getSettings && tr.getSettings().deviceId) || CAM.dev;
+    CAM.dev = CAM.dev || (tr.getSettings && tr.getSettings().deviceId) || '';
     try { CAM.devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) { CAM.devs = []; }
     if (!CAM.video) {
       CAM.video = document.createElement('video');
@@ -2181,7 +2181,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (S !== meu) return;
       camStop(); S.cam = null; S.link = txt;
       if (/^https?:\/\//i.test(txt)) { render(); lerLink(); }
-      else { S.err = { t: 'QR não é de nota', d: 'O QR foi lido, mas não é um link de nota fiscal.', x: txt.slice(0, 80) }; render(); }
+      else { S.err = { cam: 1, t: 'QR não é de nota', d: 'O QR foi lido, mas não é um link de nota fiscal. Aponte pro QR Code impresso no fim da nota.', x: txt.slice(0, 80) }; render(); }
     }, 650);
   }
   async function lerImagem(file) {
