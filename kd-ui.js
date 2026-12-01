@@ -669,7 +669,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (ch.includes('mEd')) changedKeys(old.mEd, st.mEd).forEach(id => { const e = st.mEd[id]; if (!e) return; queue(async () => {
       ck(await sb().from('goals').update({ nome: e.n, icone: e.i, cor: e.c, alvo: e.v, guardado: e.g, prazo: KD.iso(KD.mStart(e.m)) }).eq('id', id)); }); });
     if (ch.includes('mDel')) (st.mDel || []).filter(id => !(old.mDel || []).includes(id)).forEach(id => queue(async () => ck(await sb().from('goals').update({ arquivada_em: new Date().toISOString() }).eq('id', id))));
-    if (dataDirty) { dataDirty = false; dataQ = dataQ.then(() => KD.refresh(comp)); }
+    if (dataDirty) { dataDirty = false; dataQ.then(() => KD.refresh(comp)).catch(e => console.error('[kontar] releitura', e)); }   // fora da fila de gravação: a releitura espera a fila, não a si mesma
   };
 
   KD.savePrefs = st => { const P = Object.assign({}, KD.M.prefs); Object.keys(PREF).forEach(k => { if (st[k] !== undefined) P[PREF[k]] = st[k]; }); KD.M.prefs = P;
@@ -758,15 +758,25 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   };
 
   /* recarrega do banco e devolve à tela os dados já com as mudanças */
-  KD.refresh = async comp => {
+  let refP = null, refDeNovo = false;
+  KD.refresh = comp => {
+    if (refP) { refDeNovo = true; return refP; }   // já tem uma releitura em andamento: ela repete uma vez no fim (sem fila de leituras empilhadas)
+    refP = (async () => { try { do { refDeNovo = false; await refresh1(comp); } while (refDeNovo); } finally { refP = null; } })();
+    return refP;
+  };
+  async function refresh1(comp) {
+    await dataQ;   // primeiro termina de gravar o que está na fila: ler antes disso trazia o dado velho e a categoria "voltava" pra lista
+    const cats0 = comp.state.cats || {};
     await KD.load(KD.sb, KD.user); KD._ver = (KD._ver || 0) + 1;
     const C = KD._C; C.ROWS = KD.M.rows; C.EST = KD.M.est; C.DOM = KD.M.DOM; C.METAS = KD.metas(); C.NOTIFS = KD.notifs();
     const KC = {}; KD.M.accs.forEach(a => { KC[a.nome] = a.destaque || a.cor; }); KD.M.cards.forEach(c => { KC[c.n] = c.destaque || c.cor; if (c.nick) KC[c.nick] = c.destaque || c.cor; }); C.KC = KC;
     const busy = comp.state.ce || comp.state.es || comp.state.nc || comp.state.mf || comp.state.me || comp.state.edit;
-    const reset = { cats: {}, eov: {}, alt: Object.fromEntries(KD.M.est.map(e => [e.nome, e.alterna])), cOv: {}, cDel: [], nCards: [], mU: [], mEd: {}, mDel: [] };
+    // categorias escolhidas enquanto a releitura rodava ainda não estão no que veio do banco: ficam como estão
+    const now = comp.state.cats || {}, keep = {}; Object.keys(now).forEach(id => { if (cats0[id] !== now[id]) keep[id] = now[id]; });
+    const reset = { cats: keep, eov: {}, alt: Object.fromEntries(KD.M.est.map(e => [e.nome, e.alterna])), cOv: {}, cDel: [], nCards: [], mU: [], mEd: {}, mDel: [] };
     if (busy) { setTimeout(() => KD.refresh2(comp, reset), 900); return; }
     KD.refresh2(comp, reset);
-  };
+  }
   KD.refresh2 = (comp, reset) => { Object.keys(reset).forEach(k => { KD._snap[k] = JSON.stringify(reset[k]); }); comp.setState(reset); };
 
   /* editar transação: grava campos, nota (itens) e divisão de uma vez e recarrega */
@@ -797,7 +807,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if ((d.obs || '') !== (r.obs || '')) p.observacao = d.obs || null;
     if (d.iso && d.iso !== r.iso) p.data_compra = d.iso;
     if (d.cardId !== (r.cardId || null) || d.accId !== (r.accId || null)) { p.card_id = d.cardId || null; p.account_id = d.cardId ? null : (d.accId || null); }
-    if (d.catId && d.catId !== r.catId) { p.category_id = d.catId; p.status = 'confirmado'; p.categoria_origem = 'usuario'; }
+    // escolheu a categoria na edição de um lançamento "pra revisar" (mesmo a que o banco já sugeriu): confirma, e ele sai da lista
+    if (d.catId && (d.catId !== r.catId || (d.catTouched && r.pend))) { p.category_id = d.catId; p.status = 'confirmado'; p.categoria_origem = 'usuario'; }
     if (d.trab != null && !!d.trab !== !!r.trab) p.trabalho = !!d.trab;   // é trabalho: não mexe na categoria
     // valor e direção só são editáveis (no painel) pra lançamento manual; mesmo assim confere de novo aqui.
     if (r.origem === 'manual') {
@@ -1479,6 +1490,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     rw.style.transition = 'height ' + CH; rw.style.height = H1 + 'px';
     const mine = S;
     later(() => {
+      // a linha esticada sempre volta ao normal, mesmo se o painel foi refeito nesse meio tempo (senão sobra um vão vazio)
+      rw.style.height = ''; rw.style.transition = ''; rw.style.clipPath = '';
       if (S !== mine || !host) return;
       S.settled = true; const pw = host.querySelector('[data-pw]'); if (pw) pw.setAttribute('data-settled', '1');   // a linha original sai do layout (css do painel)
       rw.style.height = ''; rw.style.transition = ''; rw.style.clipPath = '';
@@ -1848,7 +1861,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   async function salvarReduzido() {
     if (!S) return;
     const r = S.row;
-    const d = { id: r.id, nome: S.nome, obs: r.obs || '', iso: r.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, totalV: S.totalV, dir: S.dir, notaDirty: false, partesDirty: false, itens: r.items, partes: [] };
+    const d = { id: r.id, nome: S.nome, obs: r.obs || '', iso: r.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, totalV: S.totalV, dir: S.dir, notaDirty: false, partesDirty: false, itens: r.items, partes: [] };
     try { await KD.txSave(comp, d); if (S) S.base = dirtyKey(); } catch (e) { }
   }
   function renderReduced(first) {
@@ -2206,8 +2219,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     S.busy = true; S.msg = ''; render();
     S.partes = S.partes.filter(p => p.valor > 0);
-    const d = { parc: S.parc || 1, parcAd: adiantavel() ? (S.parcAd || 1) : null, isNew: !!S.isNew, totalV: S.totalV, dir: S.dir, meio: S.meio, id: S.row.id, nome: S.nome, obs: S.obs, iso: S.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, notaDirty: S.notaDirty, partesDirty: S.partesDirty, nota: S.nota, itens: S.itens, partes: S.partes, trab: !!S.trab, sempre: !!S.sempre, sempre0: !!S.sempre0, chaves: chavesDe(S.row) };
-    try { await KD.txSave(comp, d); if (stay && S) { const r = KD.M.rowById[S.row.id]; if (r) { const inl = S.inline; S = init(r); S.inline = inl; S.mode = 'dados'; S.base = dirtyKey(); render(); } else TX.close(); } else TX.close(); }
+    const d = { parc: S.parc || 1, parcAd: adiantavel() ? (S.parcAd || 1) : null, isNew: !!S.isNew, totalV: S.totalV, dir: S.dir, meio: S.meio, id: S.row.id, nome: S.nome, obs: S.obs, iso: S.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, notaDirty: S.notaDirty, partesDirty: S.partesDirty, nota: S.nota, itens: S.itens, partes: S.partes, trab: !!S.trab, sempre: !!S.sempre, sempre0: !!S.sempre0, chaves: chavesDe(S.row) };
+    try { await KD.txSave(comp, d); if (stay && S) { const r = KD.M.rowById[S.row.id]; if (r) { const inl = S.inline, ch = S.cheio, st = S.settled; S = init(r); S.inline = inl; S.cheio = ch; S.settled = st; S.mode = 'dados'; S.base = dirtyKey(); render(); } else TX.close(); } else TX.close(); }
     catch (e) { console.error('[kontar] salvar transação', e); S.busy = false; S.msg = 'Não consegui salvar: ' + ((e && e.message) || 'erro'); render(); }
   }
 
@@ -2290,7 +2303,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'desmescla') { if (KD.mescla) KD.mescla.desfazer(S.row); }
       else if (a === 'askdel') { S.askDel = true; S.delErr = ''; S.askBack = false; S.askClose = false; render(); }
       else if (a === 'dodel') excluir();
-      else if (a === 'pop' && v === 'cat' && KD.catPick) { ev.stopPropagation(); S.pop = null; KD.catPick(el, catAtual(), n => { if (!S) return; S.catId = catId(n); render(); if (S.inline && !S.cheio) salvarReduzido(); }); }
+      else if (a === 'pop' && v === 'cat' && KD.catPick) { ev.stopPropagation(); S.pop = null; KD.catPick(el, catAtual(), n => { if (!S) return; S.catId = catId(n); S.catTouched = true; render(); if (S.inline && !S.cheio) salvarReduzido(); }); }
       else if (a === 'pop' && v === 'card' && !S.isNew && KD.pdd) { ev.stopPropagation(); S.pop = null; abreCartoes(el); }
       else if (a === 'pop') { ev.stopPropagation(); S.pop = S.pop === v ? null : v; render(); }
       else if (a === 'domerge') { const m = S.merge; S.merge = null; if (m && S.partes[m.from] && S.partes[m.to]) { const A = S.partes[m.from], B = S.partes[m.to]; B.valor = Math.round((A.valor + B.valor) * 100) / 100; B.itens = B.itens.concat(A.itens); S.partes.splice(m.from, 1); S.sel = Math.min(m.to > m.from ? m.to - 1 : m.to, S.partes.length - 1); S.partesDirty = true; } render(); }
@@ -2303,7 +2316,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'sempre') { if (S.trab) { S.sempre = !S.sempre; render(); } }
       else if (a === 'dir') { S.dir = v; render(); if (S.inline && !S.cheio) salvarReduzido(); }
       else if (a === 'forma') { ev.stopPropagation(); S.meio = v; S.cardId = null; render(); }
-      else if (a === 'cat') { S.catId = catId(v); S.pop = null; render(); if (S.inline && !S.cheio) salvarReduzido(); }
+      else if (a === 'cat') { S.catId = catId(v); S.catTouched = true; S.pop = null; render(); if (S.inline && !S.cheio) salvarReduzido(); }
       else if (a === 'meio') { const [t, id] = v.split(':'); if (t !== 'c') S.parc = 1; S.cardId = t === 'c' ? id : null; S.accId = t === 'a' ? id : null; S.pop = null; if (S.alertField === 'card') S.alertField = null; render(); if (S.inline && !S.cheio) salvarReduzido(); }
       else if (a === 'save') salvar();
       else if (a === 'confirm') { if (somaPartes() <= total() + 0.005) { S.partesDirty = true; salvar(true); } }
