@@ -1641,9 +1641,10 @@ class Component extends DCLogic {
             esCatCor: this.cor(d.cat), esCatIc: 'url("' + C.uri(this.icSvg(d.cat), '#000') + '")', esCatLbl: d.cat,
             esRecent: rec.map((r, i, a) => ({ d: r.d, c: r.c, v: r.v.replace('– ', '−'), bd: i === a.length - 1 ? '0' : '1px dashed #2B2B30' })), esNoRecent: rec.length === 0,
             esSetName: (e) => { const v = e.target.value, nome0 = es.nome; upd({ name: v }); clearTimeout(this._esNmT); if (!KD.estIcon) return;
-              /* 3s sem digitar: busca o ícone pelo nome novo; só aplica se o estabelecimento ainda não tem logo (upload manual tem prioridade) */
-              this._esNmT = setTimeout(() => { const s = this.state.es; if (!s || s.nome !== nome0 || s.d.logo || s.pv) return; const q = (s.d.name || '').trim(); if (q.length < 3 || q === s.d0.name) return;
-                KD.estIcon(q).then(r => { const s2 = this.state.es; if (!r || !s2 || s2.nome !== nome0 || s2.d.logo || s2.pv || (s2.d.name || '').trim() !== q) return; upd({ logo: r.url, dom: r.dom }); }); }, 3000); }, esPickFile: () => { const f = this._esFileRef.current; if (f) f.click(); },
+              /* 2s sem digitar: busca o ícone pelo nome novo, com qualquer quantidade de letras, números ou símbolos (01/12). Troca o logo achado automaticamente; um logo que você enviou (upload, colar, arrastar) tem prioridade e fica */
+              const auto = u => !u || /^https:\/\/(cdn\.brandfetch\.io|www\.google\.com\/s2)\//.test(u);
+              this._esNmT = setTimeout(() => { const s = this.state.es; if (!s || s.nome !== nome0 || !auto(s.d.logo) || s.pv) return; const q = (s.d.name || '').trim(); if (!q) return;
+                KD.estIcon(q).then(r => { const s2 = this.state.es; if (!r || !s2 || s2.nome !== nome0 || !auto(s2.d.logo) || s2.pv || (s2.d.name || '').trim() !== q) return; upd({ logo: r.url, dom: r.dom }); }); }, 2000); }, esPickFile: () => { const f = this._esFileRef.current; if (f) f.click(); },
             esOnFile: (e) => { const f = e.target.files && e.target.files[0]; if (f) upd({ logo: URL.createObjectURL(f) }); e.target.value = ''; }, esRmLogo: () => upd({ logo: '' }),
             esSaveO: ch ? '1' : '.35', esSaveCur: ch ? 'pointer' : 'default',
             esSave: () => { if (!ch) return; if (d.fit) KD.lg.set(d.logo, d.fit); const nm = d.name.trim() || es.nome; this.setState(x => ({ eov: Object.assign({}, x.eov, { [es.nome]: { name: nm, cat: d.cat, logo: d.logo, dom: d.dom } }), alt: Object.assign({}, x.alt, { [es.nome]: d.alt }) })); this.closeEst(); } });
