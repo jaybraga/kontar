@@ -1214,7 +1214,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     qr: '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="7" y="7" width="4" height="4" rx=".5"/><rect x="13" y="7" width="4" height="4" rx=".5"/><rect x="7" y="13" width="4" height="4" rx=".5"/><path d="M13 13h1.5M16.5 13H17M13 16.5V17M16 15v2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
     trash: '<path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 12.2A2 2 0 0 0 9 21h6a2 2 0 0 0 2-1.8L18 7"/><path d="M10 11v6M14 11v6"/>',
-    copy: '<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V6a2.5 2.5 0 0 0-2.5-2.5h-7A2.5 2.5 0 0 0 4 6v7A2.5 2.5 0 0 0 6.5 16H8"/>', check2: '<path d="m5 12.5 4.5 4.5L19 7.5"/>'
+    copy: '<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V6a2.5 2.5 0 0 0-2.5-2.5h-7A2.5 2.5 0 0 0 4 6v7A2.5 2.5 0 0 0 6.5 16H8"/>', check2: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', cam: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3.5"/>'
   };
   const warnIco = (w) => '<svg width="' + w + '" height="' + w + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="flex:none;display:block"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v5"/><path d="M12 17.5v.01"/></svg>';
   const svg = (k, w, sw, col) => '<svg width="' + w + '" height="' + w + '" viewBox="0 0 24 24" fill="none" stroke="' + (col || 'currentColor') + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round" style="flex:none;display:block">' + I[k] + '</svg>';
@@ -1566,7 +1566,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   let pendingDone = null;
   TX.close = function (quick) {
     if (pendingDone) { const f = pendingDone; pendingDone = null; clearTimers(); f(); }   // fecha de vez o painel que ainda estava animando saída
-    clearTimers();
+    clearTimers(); camStop();
     if (!host) { S = null; return; }
     const inl = S && S.inline, cheio = S && S.cheio, h = host;
     const pn = h.querySelector('[data-pw]'), bd = h.querySelector('[data-bd]'), xi = h.querySelector('[data-xi]');
@@ -1798,7 +1798,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + '<div style="display:flex;gap:10px"><div style="position:relative;flex:1;min-width:0"><input data-in="link" value="' + esc(S.link) + '" placeholder="Cole o link do QR da nota" style="' + fieldCss + 'width:100%;padding-right:46px">' + (S.link ? '<span style="position:absolute;right:48px;top:1px;bottom:1px;width:34px;border-radius:0 26px 26px 0;background:linear-gradient(90deg,transparent,#000 60%);pointer-events:none"></span><span data-a="copylink" title="Copiar link" style="position:absolute;right:11px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;color:' + (S.copied ? '#6AFF2A' : '#9A9AA3') + ';transition:color .2s ease">' + svg(S.copied ? 'check2' : 'copy', 17, 2) + '</span>' : '') + '</div><span data-a="lerlink" style="height:56px;display:flex;align-items:center;padding:0 24px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;letter-spacing:.06em;font-size:13px;text-transform:uppercase;cursor:pointer;flex:none">Ler</span></div>'
       + '<div style="font-size:12.5px;color:#9A9AA3;line-height:1.4">O QR Code da nota abre uma página com os itens. Copie o endereço dela e cole aqui.</div>'
       + '<div style="margin-top:6px;font-size:16px;font-weight:700;color:#F2F0EB">Ou cole o texto da página</div><textarea data-in="texto" placeholder="Abra o link, selecione tudo, copie e cole aqui" style="' + fieldCss + 'flex:1;min-height:0;resize:none"></textarea></div>'
-      + (S.err ? '<div data-up style="display:flex;align-items:center;justify-content:center;border:2px dashed #5A4A1E;border-radius:28px;margin-bottom:4px;padding:0 34px"><div style="display:flex;flex-direction:column;gap:22px;max-width:520px"><div style="display:flex;align-items:flex-start;gap:20px"><span style="flex:none;display:flex;color:#FFC24A">' + warnIco(56) + '</span><div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase;color:#FFC24A">' + esc(S.err.t) + '</span><span style="font-size:13.5px;color:#C9C9D0;line-height:1.45">' + esc(S.err.d) + '</span>' + (S.err.x ? '<span style="font-size:11px;color:#6A6A74;line-height:1.4;word-break:break-word">' + esc(S.err.x) + '</span>' : '') + '</div></div><span data-a="retry" style="align-self:flex-start;margin-left:76px;height:38px;display:flex;align-items:center;gap:8px;padding:0 18px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;letter-spacing:.06em;font-size:12px;text-transform:uppercase;cursor:pointer">Tente novamente</span></div><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif" style="display:none"></div>' : '<label data-up style="display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px dashed #3A3A40;border-radius:28px;cursor:pointer;margin-bottom:4px"><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif" style="display:none"><div style="display:flex;align-items:center;gap:22px"><span style="color:#F2F0EB;display:flex">' + svg('qr', 64, 1.4) + '</span><div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase">Enviar foto ou print</span><span style="font-size:12.5px;color:#9A9AA3">Arraste a imagem aqui ou clique pra escolher</span><span style="font-size:11px;color:#51515C;font-weight:700;letter-spacing:.08em">PNG · JPG · HEIC · DNG · WEBP</span></div></div></label>') + '</div>';
+      + (S.cam && !S.err ? camView() : S.err ? '<div data-up style="display:flex;align-items:center;justify-content:center;border:2px dashed #5A4A1E;border-radius:28px;margin-bottom:4px;padding:0 34px"><div style="display:flex;flex-direction:column;gap:22px;max-width:520px"><div style="display:flex;align-items:flex-start;gap:20px"><span style="flex:none;display:flex;color:#FFC24A">' + warnIco(56) + '</span><div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase;color:#FFC24A">' + esc(S.err.t) + '</span><span style="font-size:13.5px;color:#C9C9D0;line-height:1.45">' + esc(S.err.d) + '</span>' + (S.err.x ? '<span style="font-size:11px;color:#6A6A74;line-height:1.4;word-break:break-word">' + esc(S.err.x) + '</span>' : '') + '</div></div><span data-a="retry" style="align-self:flex-start;margin-left:76px;height:38px;display:flex;align-items:center;gap:8px;padding:0 18px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;letter-spacing:.06em;font-size:12px;text-transform:uppercase;cursor:pointer">Tente novamente</span></div><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif" style="display:none"></div>' : '<label data-up style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;border:2px dashed #3A3A40;border-radius:28px;cursor:pointer;margin-bottom:4px"><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif" style="display:none"><div style="display:flex;align-items:center;gap:22px"><span style="color:#F2F0EB;display:flex">' + svg('qr', 64, 1.4) + '</span><div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase">Enviar foto ou print</span><span style="font-size:12.5px;color:#9A9AA3">Arraste a imagem aqui ou clique pra escolher</span><span style="font-size:11px;color:#51515C;font-weight:700;letter-spacing:.08em">PNG · JPG · HEIC · DNG · WEBP</span></div></div>' + camBtn() + '</label>') + '</div>';
     return '<div style="flex:1;min-width:0;padding:26px 34px 24px 30px;display:flex;flex-direction:column;gap:22px;box-sizing:border-box">' + header('Ler nota fiscal') + body + footer(primaryBtn('lertexto', 'Ler nota', false)) + '</div>';
   }
 
@@ -1944,6 +1944,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       S._hadP = hasP;
     } else S._hadP = undefined;
     if (S.mode === 'dados') ticket();
+    camEncaixa(pn);
     const ta = pn.querySelector('[data-in="obs"]'); if (ta) ta.value = S.obs;
     const tt = pn.querySelector('[data-in="texto"]'); if (tt) tt.value = S.texto;
     if (keep.k) { const el = [...pn.querySelectorAll('[data-in]')].find(i => i.getAttribute('data-in') + (i.getAttribute('data-k') || '') === keep.k); if (el) { el.focus(); try { const l = el.value.length; el.setSelectionRange(l, l); } catch (e) { } } }
@@ -2072,6 +2073,117 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     return null;
   }
+
+  /* ---------------- ler a nota pela câmera (01/12/2026, mockups/nota-camera.html)
+     A câmera só liga no botão "Usar a câmera". O <video> vive fora do render (que troca o HTML do painel inteiro)
+     e é recolocado no [data-camslot] a cada render; sem o slot (outra tela, painel fechado, ✕) a câmera desliga.
+     Procura o QR ~6x por segundo: BarcodeDetector quando o navegador tem, senão o mesmo leitor das fotos (KDQR),
+     alternando o quadro inteiro e o recorte do centro em resolução cheia (QR pequeno de cupom). Nada é gravado. */
+  const CAM = { stream: null, video: null, timer: 0, devs: [], dev: '', t0: 0, det: null, n: 0, cv: null };
+  const camOk = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  function camBtn() {
+    if (!camOk()) return '';
+    return '<div style="display:flex;align-items:center;gap:12px;width:280px;color:#51515C;font-size:11px;font-weight:800;letter-spacing:.12em"><i style="flex:1;height:1px;background:#2A2A2F"></i>OU<i style="flex:1;height:1px;background:#2A2A2F"></i></div>'
+      + '<span data-a="camon" role="button" style="height:46px;display:flex;align-items:center;gap:10px;padding:0 22px 0 16px;border-radius:9999px;border:2px solid #F2F0EB;font-weight:900;letter-spacing:.06em;font-size:13px;text-transform:uppercase;cursor:pointer;color:#F2F0EB;transition:background .25s ease,color .25s ease" onmouseover="this.style.background=\'#F2F0EB\';this.style.color=\'#0A0A0A\'" onmouseout="this.style.background=\'transparent\';this.style.color=\'#F2F0EB\'">' + svg('cam', 20, 2) + 'Usar a câmera</span>';
+  }
+  function camView() {
+    const ok = S.cam === 'found', liga = S.cam === 'start';
+    const cor = ok ? '#6AFF2A' : '#F2F0EB', c = (pos, br) => '<i style="position:absolute;' + pos + ';width:34px;height:34px;border:4px solid ' + cor + ';' + br + ';transition:border-color .2s ease"></i>';
+    const guia = '<div style="position:absolute;left:50%;top:47%;height:66%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:18px;box-shadow:0 0 0 2000px rgba(0,0,0,.45);pointer-events:none">'
+      + c('left:0;top:0', 'border-right:0;border-bottom:0;border-radius:18px 0 0 0') + c('right:0;top:0', 'border-left:0;border-bottom:0;border-radius:0 18px 0 0')
+      + c('left:0;bottom:0', 'border-right:0;border-top:0;border-radius:0 0 0 18px') + c('right:0;bottom:0', 'border-left:0;border-top:0;border-radius:0 0 18px 0') + '</div>';
+    const dica = liga ? 'Ligando a câmera…' : S.camDica ? 'Aproxime ou afaste até o QR ficar nítido' : 'Aponte para o QR Code da nota';
+    const pill = 'height:38px;display:flex;align-items:center;border-radius:9999px;background:rgba(10,10,12,.78);border:1px solid #3A3A40;box-sizing:border-box';
+    const sel = CAM.devs.length > 1 ? '<label style="' + pill + ';gap:8px;padding:0 14px 0 12px;max-width:46%;position:relative;cursor:pointer;font-size:12.5px;font-weight:700;color:#F2F0EB"><span style="display:flex;flex:none">' + svg('cam', 16, 2) + '</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(camNome(CAM.devs.find(d => d.deviceId === CAM.dev) || CAM.devs[0])) + '</span><span style="flex:none">▾</span>'
+      + '<select data-in="camdev" aria-label="Escolher câmera" style="position:absolute;inset:0;opacity:0;cursor:pointer;font-size:14px">' + CAM.devs.map(d => '<option value="' + esc(d.deviceId) + '"' + (d.deviceId === CAM.dev ? ' selected' : '') + '>' + esc(camNome(d)) + '</option>').join('') + '</select></label>' : '<span></span>';
+    const barra = ok ? '<div style="position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;animation:txfade .25s ease"><span style="height:38px;display:flex;align-items:center;gap:10px;padding:0 18px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;font-size:12px;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap">' + svg('check2', 16, 3) + 'QR lido · buscando a nota…</span></div>'
+      : '<div style="position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;justify-content:space-between">' + sel + '<span data-a="camoff" role="button" aria-label="Desligar a câmera" title="Desligar a câmera" style="' + pill + ';width:38px;justify-content:center;cursor:pointer;color:#F2F0EB">' + svg('x', 14, 2.6) + '</span></div>';
+    return '<div data-camslot style="position:relative;border:2px solid #2A2A2F;border-radius:28px;overflow:hidden;background:#0B0B0D;margin-bottom:4px' + (S.camAnim ? ';animation:txfade .25s ease' : '') + '">'
+      + '<div data-camlayer style="position:absolute;inset:0;pointer-events:none">' + (liga ? '' : guia) + '</div>'
+      + '<div style="position:absolute;left:0;right:0;top:12px;text-align:center;font-size:13px;font-weight:700;color:#F2F0EB;text-shadow:0 1px 6px rgba(0,0,0,.7);pointer-events:none">' + dica + '</div>' + barra + '</div>';
+  }
+  const camNome = d => (d && d.label ? d.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '') : 'Câmera');
+  function camStop() {
+    clearInterval(CAM.timer); CAM.timer = 0;
+    if (CAM.stream) CAM.stream.getTracks().forEach(t => t.stop());
+    CAM.stream = null; if (CAM.video) { CAM.video.srcObject = null; CAM.video.remove(); }
+  }
+  // recoloca o vídeo no slot depois de cada render; sem slot, desliga (saiu da tela "Ler nota" ou fechou)
+  function camEncaixa(pn) {
+    if (S) S.camAnim = false;
+    const slot = pn && pn.querySelector('[data-camslot]');
+    if (!slot) { if (CAM.stream) camStop(); return; }
+    if (CAM.video) { slot.insertBefore(CAM.video, slot.firstChild); if (CAM.stream && CAM.video.paused) CAM.video.play().catch(() => { }); }
+  }
+  async function camStart() {
+    if (!S || !camOk()) return;
+    camStop(); S.err = null; S.msg = ''; S.cam = 'start'; S.camDica = false; S.camAnim = true; render();
+    const meu = S;
+    const v = CAM.dev ? { deviceId: { exact: CAM.dev }, width: { ideal: 1920 }, height: { ideal: 1080 } } : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+    let st;
+    try { st = await navigator.mediaDevices.getUserMedia({ video: v, audio: false }); }
+    catch (e) {
+      if (S !== meu || S.cam !== 'start') return;
+      const n = e && e.name;
+      S.cam = null;
+      S.err = n === 'NotAllowedError' || n === 'SecurityError' ? { cam: 1, t: 'Câmera bloqueada', d: 'O navegador não deixou o Kontar usar a câmera. Clique no ícone da câmera na barra de endereço, permita e tente de novo. Enviar foto continua funcionando.' }
+        : n === 'NotFoundError' || n === 'OverconstrainedError' ? { cam: 1, t: 'Nenhuma câmera encontrada', d: 'Não achei uma câmera ligada a este computador. Você pode enviar uma foto ou um print do QR.' }
+        : n === 'NotReadableError' ? { cam: 1, t: 'Câmera em uso', d: 'Outro aplicativo está usando a câmera (FaceTime, Zoom, Meet…). Feche ele e tente de novo.' }
+        : { cam: 1, t: 'A câmera não abriu', d: 'Não consegui ligar a câmera. Tente de novo ou envie uma foto do QR.' };
+      if (CAM.dev) CAM.dev = '';
+      render(); return;
+    }
+    if (S !== meu || S.cam !== 'start' || S.mode !== 'ler') { st.getTracks().forEach(t => t.stop()); return; }
+    CAM.stream = st;
+    const tr = st.getVideoTracks()[0];
+    try { await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) { }
+    CAM.dev = (tr.getSettings && tr.getSettings().deviceId) || CAM.dev;
+    try { CAM.devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) { CAM.devs = []; }
+    if (!CAM.video) {
+      CAM.video = document.createElement('video');
+      CAM.video.setAttribute('playsinline', ''); CAM.video.muted = true;
+      CAM.video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s ease';
+      CAM.video.addEventListener('playing', () => { CAM.video.style.opacity = '1'; });
+    }
+    CAM.video.style.opacity = '0'; CAM.video.srcObject = st;
+    if (!CAM.det && 'BarcodeDetector' in window) { try { if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) CAM.det = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { } }
+    if (S !== meu || !CAM.stream) return;
+    S.cam = 'on'; CAM.t0 = Date.now(); render();
+    try { await CAM.video.play(); } catch (e) { }
+    let ocupado = false;
+    CAM.timer = setInterval(async () => {
+      if (!S || S !== meu || S.mode !== 'ler' || S.cam !== 'on' || !CAM.stream) { if (!S || S !== meu || S.mode !== 'ler') camStop(); return; }
+      if (ocupado || CAM.video.readyState < 2) return;
+      if (!S.camDica && Date.now() - CAM.t0 > 8000) { S.camDica = true; render(); }
+      ocupado = true;
+      try { const txt = await camLe(); if (txt && S === meu && S.cam === 'on') camAchou(txt); } catch (e) { }
+      ocupado = false;
+    }, 160);
+  }
+  async function camLe() {
+    const vd = CAM.video, w = vd.videoWidth, h = vd.videoHeight; if (!w || !h) return null;
+    if (CAM.det) { const r = await CAM.det.detect(vd); return r && r[0] ? r[0].rawValue : null; }
+    // sem BarcodeDetector (Safari): alterna o quadro inteiro reduzido e o centro em resolução cheia
+    const cv = CAM.cv || (CAM.cv = document.createElement('canvas')), cx = cv.getContext('2d', { willReadFrequently: true });
+    CAM.n++;
+    let sx = 0, sy = 0, sw = w, sh = h, k = Math.min(1, 900 / Math.max(w, h));
+    if (CAM.n % 2) { const lado = Math.round(Math.min(w, h) * .7); sx = Math.round((w - lado) / 2); sy = Math.round((h - lado) / 2); sw = sh = lado; k = Math.min(1, 720 / lado); }
+    cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+    cx.filter = CAM.n % 4 > 1 ? 'grayscale(1) contrast(1.6)' : 'none';
+    cx.drawImage(vd, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+    const d = cx.getImageData(0, 0, cv.width, cv.height), f = window.KDQR && window.KDQR(d.data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+    return f ? f.data : null;
+  }
+  function camAchou(txt) {
+    clearInterval(CAM.timer); CAM.timer = 0; S.cam = 'found'; render();
+    const meu = S;
+    setTimeout(() => {
+      if (S !== meu) return;
+      camStop(); S.cam = null; S.link = txt;
+      if (/^https?:\/\//i.test(txt)) { render(); lerLink(); }
+      else { S.err = { t: 'QR não é de nota', d: 'O QR foi lido, mas não é um link de nota fiscal.', x: txt.slice(0, 80) }; render(); }
+    }, 650);
+  }
   async function lerImagem(file) {
     const ext = extOf(file);
     if (file.type === 'application/pdf' || ext === 'pdf') { S.msg = ''; S.err = { t: 'PDF não dá pra ler', d: 'Tire um print da nota (ou da tela com o QR) e envie a imagem.' }; render(); return; }
@@ -2168,6 +2280,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (a === 'close') TX.requestClose();
       else if (a === 'estpick' || a === 'estnew') { S.nome = v; S.pop = null; render(); if (S.inline && !S.cheio) salvarReduzido(); }
       else if (a === 'mode') goMode(v);
+      else if (a === 'retry' && S.err && S.err.cam) { S.err = null; S.msg = ''; camStart(); }
       else if (a === 'retry') { S.err = null; S.msg = ''; render(); const fi = pn.querySelector('[data-in="foto"]'); if (fi) { fi.value = ''; fi.click(); } }
       else if (a === 'discard') { if (S.askClose) { TX.close(); return; } restoreSnap(); S.askBack = false; S.mode = 'dados'; render(); }
       else if (a === 'keep') { if (S.busy) return; fecharModal(); }
@@ -2195,6 +2308,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'save') salvar();
       else if (a === 'confirm') { if (somaPartes() <= total() + 0.005) { S.partesDirty = true; salvar(true); } }
       else if (a === 'lerlink') lerLink();
+      else if (a === 'camon') { ev.preventDefault(); camStart(); }
+      else if (a === 'camoff') { camStop(); S.cam = null; render(); }
       else if (a === 'copylink') { ev.stopPropagation(); navigator.clipboard?.writeText(S.link || '').then(() => { S.copied = true; render(); clearTimeout(S._copyT); S._copyT = setTimeout(() => { if (S) { S.copied = false; render(); } }, 1600); }); }
       else if (a === 'lertexto') { const its = parseTexto(S.texto || ''); if (its.length) S.nota = Object.assign({}, S.nota || {}, parseTexto.meta); aceitarItens(its, S.link); }
       else if (a === 'padd') { const used = new Set(S.partes.map(p => p.catId)), n = cats().find(c => !used.has(catId(c))) || 'Outros'; S.partes.push({ catId: catId(n), valor: Math.max(0, Math.round((total() - somaPartes()) * 100) / 100) || 0.01, rotulo: '', itens: [] }); S.sel = S.partes.length - 1; S.partesDirty = true; render(); }
@@ -2233,7 +2348,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (k === 'pv') { const kk = el.getAttribute('data-k'); if (kk != null) S.sel = +kk; const p = S.partes[S.sel]; if (p) { p.valor = num(el.value); S.partesDirty = true; } }
       else if (k === 'ptit') { const p = S.partes[S.sel]; if (p) { p.rotulo = el.value; S.partesDirty = true; const lbl = pn.querySelector('[data-drop="' + S.sel + '"] span:nth-of-type(1)'); if (lbl) lbl.textContent = p.rotulo || catName(p.catId); } }
     });
-    pn.addEventListener('change', ev => { const el = ev.target; if (el.getAttribute('data-in') === 'pv') { if (S.pd) S.dirty = true; else render(); } if (el.getAttribute('data-in') === 'foto' && el.files && el.files[0]) lerImagem(el.files[0]); });
+    pn.addEventListener('change', ev => { const el = ev.target; if (el.getAttribute('data-in') === 'pv') { if (S.pd) S.dirty = true; else render(); } if (el.getAttribute('data-in') === 'foto' && el.files && el.files[0]) lerImagem(el.files[0]); if (el.getAttribute('data-in') === 'camdev') { CAM.dev = el.value; camStart(); } });
     pn.addEventListener('dragstart', ev => { const pd = ev.target.closest && ev.target.closest('[data-pdrag]'); if (pd && !ev.target.closest('[data-drag]')) { ev.dataTransfer.setData('application/x-kd-part', pd.getAttribute('data-pdrag')); ev.dataTransfer.effectAllowed = 'move'; return; } const d = ev.target.closest && ev.target.closest('[data-drag]'); if (d) { ev.dataTransfer.setData('text/plain', d.getAttribute('data-drag')); ev.dataTransfer.effectAllowed = 'move'; } });
     pn.addEventListener('dragover', ev => { if (ev.target.closest && (ev.target.closest('[data-drop]') || ev.target.closest('[data-up]'))) ev.preventDefault(); });
     pn.addEventListener('drop', ev => { const up = ev.target.closest && ev.target.closest('[data-up]'); if (up && ev.dataTransfer.files && ev.dataTransfer.files[0]) { ev.preventDefault(); lerImagem(ev.dataTransfer.files[0]); return; } const t = ev.target.closest && ev.target.closest('[data-drop]'); if (!t) return; ev.preventDefault(); const pf = ev.dataTransfer.getData('application/x-kd-part'); if (pf !== '') { const a = +pf, b = +t.getAttribute('data-drop'); if (a !== b) { S.merge = { from: a, to: b }; render(); } return; } assign(+ev.dataTransfer.getData('text/plain'), +t.getAttribute('data-drop')); });
