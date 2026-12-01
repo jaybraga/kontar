@@ -110,6 +110,7 @@
     const leve = KD.leve(), vazio = Promise.resolve([]);
     /* resumo do mês atual calculado no servidor: vem junto com as tabelas */
     const pS = KD.calcSrv() ? Promise.all([KD.srv.buscaGeral(), KD.srv.buscaMes(mIdx(KD.today)), leve ? KD.srv.buscaEst() : null]).catch(e => console.error(e)) : null;
+    const pSob = KD.srv.buscaSobra().catch(e => console.error(e));   // sobra até o próximo salário (card Saldo)
     const [lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas] = await Promise.all([
       leve ? vazio : all(sb, 'v_lancamento'), leve ? vazio : all(sb, 'transactions', 'id,card_id,account_id,category_id,categoria_origem,fora_do_comum,chave,created_at,transfer_id,mesclada_em,mescla_origem,of_status,of_vence,parcela_n,parcela_de,compra_valor,compra_data,compra_chave'),
       leve ? vazio : all(sb, 'installments', 'transaction_id,numero,valor,data_caixa'), all(sb, 'cards'), all(sb, 'card_cycles'), all(sb, 'accounts'),
@@ -118,7 +119,7 @@
     ]);
     KD.raw = { lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas };
     build();
-    if (pS) await pS;
+    if (pS) await pS; await pSob;
     if (leve) aplicaLeve();
   };
   /* no modo leve, o que build() tiraria da lista de lançamentos vem do servidor */
@@ -147,6 +148,17 @@
   /* histórico inteiro (importador, mescla, CSV): liga o modo completo nesta sessão e recarrega */
   KD.tudo = () => { if (!KD.leve()) return Promise.resolve(KD.M.rows); if (!KD._tudoP) KD._tudoP = (async () => { KD._tudo = true; if (KD.refresh && KD.comp) await KD.refresh(KD.comp); else { await KD.load(KD.sb, KD.user); KD._ver = (KD._ver || 0) + 1; } return KD.M.rows; })(); return KD._tudoP; };
   /* últimos lançamentos de um estabelecimento (vista expandida). Devolve o que já tem e redesenha quando chega. */
+  /* sobra até o próximo salário (kontar_sobra, mockups/sobra-salario.png): com salário cadastrado, o card Sobra do mês atual mostra
+     dinheiro nas contas + salário (se ainda não caiu) − faturas até o próximo salário − contas da casa que ainda não chegaram */
+  KD.srv.buscaSobra = async () => { const r = await KD.sb.rpc('kontar_sobra', { p_hoje: iso(KD.today) }); if (r.error) throw new Error('kontar_sobra: ' + r.error.message); return (KD.srv.sobra = r.data); };
+  const curto = d => { const x = pd(String(d).slice(0, 10)); return x.getDate() + '/' + MES[x.getMonth()]; };
+  function aplicaSobra(out, isCur) {
+    const S = KD.srv.sobra; out.sCap = 'Sobra se parar de gastar agora';
+    if (!isCur || !S || !S.sal) return;
+    const n = x => Number(x) || 0, rec = n(S.recebido) > 0;
+    out.SVAL.sobra = Math.round(n(S.sobra)); out.sCap = 'Sobra até o próximo salário · ~' + curto(S.en);
+    out.sSub.sobra = (rec ? 'salário ✓' : 'salário ' + brl0(n(S.sal.valor)) + ' previsto') + ' · faturas ' + brl0(n(S.tfat)) + ' · contas ' + brl0(n(S.tcasa));
+  }
   const estCache = {};
   KD.estRows = nome => {
     if (!KD.leve()) return KD.M.rows.filter(r => r.e === nome);
@@ -232,7 +244,9 @@
     M.rowsAll = M.rows; M.rows = M.rowsAll.filter(r => !KD.isRendimento(r));
     M.rowById = Object.fromEntries(M.rowsAll.map(r => [r.id, r]));
     // regra única (igual às visões do banco): meio transferência, vínculo de transferência ou categoria Transferência
-    const isTransf = (KD.isTransf = r => r.c === 'Transferência' || r.meio === 'transferencia' || !!r.xfer);
+    // o salário (prefs.salario.chaves) é renda, mesmo vindo como transferência com o nome do titular (igual a v_kontar_mov.sal)
+    KD.isSal = r => !!(r && r.amt > 0 && r.chave && ((KD.M.prefs && KD.M.prefs.salario && KD.M.prefs.salario.chaves) || []).includes(r.chave));
+    const isTransf = (KD.isTransf = r => (r.c === 'Transferência' || r.meio === 'transferencia' || !!r.xfer) && !KD.isSal(r));
     /* estorno no cartão: crédito que não é pagamento de fatura abate o gasto (fica como saída negativa na categoria da compra), não é ganho */
     M.rowsAll.forEach(aplicaEstorno);
     /* compras parceladas: as parcelas de cada compra (painel) e a competência (a 1ª parcela presente leva o valor cheio pra data da compra) */
@@ -410,6 +424,7 @@
     const resAcc = M.accs.find(a => a.tipo === 'investimento');
     out.reserva = { v: res.reduce((a, c) => a + c.v, 0), desde: resAcc ? ddmm(resAcc.em) : '' };
     out.sSub = { sobra: 'entrou ' + brl0(compIn) + ' · saiu ' + brl0(compOut), saldo: '+ ' + brl0(out.reserva.v) + ' em reserva' + (out.reserva.desde ? ' · desde ' + out.reserva.desde : '') };
+    aplicaSobra(out, isCur);
     const ev6 = f => Array.from({ length: 6 }, (_, k) => { const m = mi - 5 + k; return [MES[m % 12], f(m)]; });
     out.SOBEV = ev6(m => { const rr = M.rows.filter(r => r.mi === m && !isTransf(r) && (m !== M.CUR || r.dt <= T)); return Math.round(rr.reduce((a, r) => a + r.inn - r.out, 0)); });
     const accStart = Math.min(...M.rows.filter(r => r.accId && !r.card).map(r => r.mi), M.CUR);
@@ -524,6 +539,7 @@
     const resAcc = M.accs.find(a => a.tipo === 'investimento');
     out.reserva = { v: res.reduce((a, c) => a + c.v, 0), desde: resAcc ? ddmm(resAcc.em) : '' };
     out.sSub = { sobra: 'entrou ' + brl0(compIn) + ' · saiu ' + brl0(compOut), saldo: '+ ' + brl0(out.reserva.v) + ' em reserva' + (out.reserva.desde ? ' · desde ' + out.reserva.desde : '') };
+    aplicaSobra(out, isCur);
     const ev6 = f => Array.from({ length: 6 }, (_, k) => { const m = mi - 5 + k; return [MES[m % 12], f(m, k)]; });
     out.SOBEV = ev6((m, k) => Math.round(n(S.sob[k])));
     out.PATEV = ev6((m, k) => m < S.accStart ? 0 : Math.round(n(S.pat[k])));

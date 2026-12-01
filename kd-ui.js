@@ -5090,3 +5090,210 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   // a barra de cima fica parada: a rodinha (ou o gesto do trackpad) em cima dela não rola nada
   document.addEventListener('wheel', e => { if (e.target.closest && e.target.closest('[data-nav-wrap]')) e.preventDefault(); }, { passive: false, capture: true });
 })();
+
+/* Kontar · sobra até o próximo salário (30/11/2026, mockups/sobra-salario.png).
+   - Card Saldo (home), modo Sobra: clicar no número abre o detalhe (dinheiro nas contas, salário, faturas e contas da casa).
+   - Salário: cadastro (valor, dia de costume, quantos dias pode adiantar, de onde vem) no detalhe e em Preferências (seção 04).
+     Alerta quando os 3 últimos salários vieram mais de 5% diferentes do cadastrado.
+   - Conta da casa (fixa / variável) na vista expandida do estabelecimento ([data-casa-host]).
+   O cálculo é do servidor (kontar_sobra, migrations/kontar_33_sobra.sql); aqui é só tela. */
+(function () {
+  'use strict';
+  const KD = window.KD;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const num = x => Number(x) || 0;
+  const brl = v => 'R$ ' + (Math.round(num(v) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const dm = iso => { const p = String(iso || '').slice(0, 10).split('-'); return p.length === 3 ? +p[2] + '/' + MES[+p[1] - 1] : '—'; };
+  const ddmm = iso => { const p = String(iso || '').slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] : '—'; };
+  const E = 'cubic-bezier(.2,.7,.2,1)';
+
+  if (!document.getElementById('kd-sobra-css')) {
+    const st = document.createElement('style'); st.id = 'kd-sobra-css';
+    st.textContent = '[data-k="saldo"] [data-sv]{cursor:pointer}'
+      + '@keyframes kdSobIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}'
+      + '[data-sob] [data-sb-btn]{transition:background .2s ease,filter .2s ease}[data-sob] [data-sb-btn]:hover{filter:brightness(1.15)}'
+      + '[data-sob] input{background:#000;border:2px solid #2A2A2F;border-radius:9999px;height:44px;padding:0 16px;color:#F2F0EB;font:600 15px Helvetica,Arial,sans-serif;outline:0;width:100%;box-sizing:border-box;transition:border-color .2s ease}'
+      + '[data-sob] input:focus{border-color:#6A6A72}[data-sob-sc]{scrollbar-width:none}[data-sob-sc]::-webkit-scrollbar{display:none}'
+      + '[data-casa-seg] span{transition:background .25s ' + E + ',color .25s ease}';
+    document.head.appendChild(st);
+  }
+
+  /* ---------------- salário: salvar ---------------- */
+  KD.salvaSalario = async sal => {
+    const P = Object.assign({}, KD.M.prefs); if (sal) P.salario = sal; else delete P.salario; KD.M.prefs = P;
+    if (KD.isDemo && KD.isDemo()) return;
+    const r = await KD.sb.from('user_prefs').upsert({ user_id: KD.user && KD.user.id, prefs: P, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (r.error) throw r.error;
+    if (KD.comp && KD.refresh) await KD.refresh(KD.comp); else await KD.srv.buscaSobra();
+  };
+  // os 3 últimos salários vieram mais de 5% diferentes do cadastrado (para o mesmo lado ou não): sugere a média
+  const diverge = S => {
+    const v = num(S && S.sal && S.sal.valor), u = ((S && S.ult) || []).slice(0, 3).map(x => num(x[1]));
+    if (!v || u.length < 3 || !u.every(x => Math.abs(x - v) / v > 0.05)) return null;
+    return { u, media: Math.round(u.reduce((a, x) => a + x, 0) / u.length) };
+  };
+
+  /* ---------------- pedaços de tela ---------------- */
+  const btn = (a, t, kind) => '<span data-sb-btn data-a="' + a + '" role="button" style="height:38px;display:inline-flex;align-items:center;padding:0 16px;border-radius:9999px;font-size:13.5px;font-weight:700;white-space:nowrap;cursor:pointer;'
+    + (kind === 'pri' ? 'background:#F2F0EB;color:#000' : kind === 'dark' ? 'background:#140A00;color:#fff' : kind === 'ghost-dark' ? 'border:1.5px solid #140A00;color:#140A00' : 'border:1px solid #3A3A40;color:#C9C7C2') + '">' + t + '</span>';
+  const sec = (t, v) => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:16px 0 6px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#9A9AA3"><span>' + t + '</span><b style="font-size:15px;letter-spacing:0;color:#F2F0EB;white-space:nowrap;font-variant-numeric:tabular-nums">' + v + '</b></div>';
+  const li = (n, q, v, tag) => '<div style="display:flex;align-items:center;gap:10px;font-size:14px;padding:7px 0;border-bottom:1px dashed #23232A">'
+    + '<span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + n + '</span>' + (tag || '')
+    + '<span style="color:#8A8A93;font-size:12.5px;white-space:nowrap">' + q + '</span><span style="width:104px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap">' + v + '</span></div>';
+  const tag = t => t === 'variavel' ? '<span style="display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:9999px;font-size:10.5px;font-weight:800;letter-spacing:.05em;background:#2A1E05;color:#FFC24A">VARIÁVEL</span>'
+    : '<span style="display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:9999px;font-size:10.5px;font-weight:800;letter-spacing:.05em;background:#1C1C20;color:#C9C7C2">FIXA</span>';
+
+  // cadastro do salário (formulário); "fontes" = de onde vieram as maiores entradas dos últimos 6 meses
+  function formSal(S, st) {
+    const sal = (S && S.sal) || {}, cur = (KD.M.prefs && KD.M.prefs.salario) || {}, chs = st.chs || cur.chaves || [];
+    const fontes = (S && S.fontes) || [];
+    const chip = (f, i) => { const on = (f[1] || []).length && f[1].every(k => chs.includes(k));
+      return '<span data-a="fonte" data-v="' + i + '" role="checkbox" aria-checked="' + on + '" style="display:inline-flex;align-items:center;gap:8px;max-width:100%;height:34px;padding:0 14px;border-radius:9999px;cursor:pointer;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;'
+        + (on ? 'background:#F2F0EB;color:#000' : 'border:1px solid #3A3A40;color:#C9C7C2') + '"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(f[0]) + '</span><span style="flex:none;opacity:.6;font-variant-numeric:tabular-nums">' + brl(f[2]).replace(/,\d\d$/, '') + '</span></span>'; };
+    const lab = t => '<small style="display:block;font-size:12px;font-weight:700;color:#9A9AA3;margin-bottom:7px;white-space:nowrap">' + t + '</small>';
+    return '<div style="display:grid;grid-template-columns:minmax(0,1.2fr) 110px 110px;gap:12px">'
+      + '<div>' + lab('Valor por mês') + '<input data-in="valor" inputmode="decimal" placeholder="14.700,00" value="' + esc(st.valor != null ? st.valor : (cur.valor ? String(cur.valor).replace('.', ',') : '')) + '"></div>'
+      + '<div>' + lab('Dia de costume') + '<input data-in="dia" inputmode="numeric" value="' + esc(st.dia != null ? st.dia : (cur.dia || 1)) + '"></div>'
+      + '<div>' + lab('Adianta até (dias)') + '<input data-in="adianta" inputmode="numeric" value="' + esc(st.adianta != null ? st.adianta : (cur.adianta != null ? cur.adianta : 3)) + '"></div></div>'
+      + '<div style="margin-top:12px">' + lab('Nome') + '<input data-in="nome" placeholder="Ex.: Empresa" value="' + esc(st.nome != null ? st.nome : (cur.nome || '')) + '"></div>'
+      + '<div style="margin-top:12px">' + lab('Vem de (marque as entradas que são o salário)') + '<div style="display:flex;flex-wrap:wrap;gap:8px">' + (fontes.length ? fontes.map(chip).join('') : '<span style="font-size:13px;color:#8A8A93">Nenhuma entrada nos últimos 6 meses.</span>') + '</div></div>'
+      + (st.err ? '<div style="margin-top:10px;font-size:13px;color:#FF6B5A">' + esc(st.err) + '</div>' : '')
+      + '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">' + btn('salvar', st.salvando ? 'Salvando…' : 'Salvar', 'pri') + (sal.valor ? btn('cancelar', 'Cancelar') + btn('remover', 'Remover salário') : '') + '</div>';
+  }
+  // resumo do salário (com o alerta de divergência)
+  function blocoSal(S, st) {
+    if (st.edit || !S || !S.sal) return '<div style="border:1px solid #2A2A2F;border-radius:22px;padding:16px 18px;background:#0D0D10">'
+      + (!S || !S.sal ? '<div style="font-size:14px;color:#C9C7C2;line-height:1.45;margin-bottom:14px">Cadastre o salário pra ver quanto sobra até ele cair de novo, depois de pagar as faturas e as contas da casa.</div>' : '') + formSal(S, st) + '</div>';
+    const s = S.sal, rec = num(S.recebido) > 0, d = diverge(S);
+    return '<div style="border:1px solid #2A2A2F;border-radius:22px;padding:14px 18px;background:#0D0D10">'
+      + '<div style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Salário' + (s.nome ? ' · ' + esc(s.nome) : '') + '</div>'
+      + '<div style="font-size:12.5px;color:#8A8A93;margin-top:3px">' + brl(s.valor) + ' · dia ' + s.dia + (num(s.adianta) ? ' (pode vir até ' + s.adianta + (s.adianta == 1 ? ' dia' : ' dias') + ' antes)' : '') + '</div></div>'
+      + btn('editar', 'Editar') + '</div>'
+      + '<div style="margin-top:10px;font-size:13px;font-weight:600;color:' + (rec ? '#6AFF2A' : '#C9C7C2') + '">' + (rec ? '✓ Caiu em ' + ddmm(S.recebido_em) + ': ' + brl(S.recebido) : 'Previsto pra ~' + dm(S.e)) + '</div>'
+      + (d && !st.semAlerta ? '<div style="margin-top:12px;border-radius:18px;background:linear-gradient(100deg,#FFC24A,#FFB01F);color:#140A00;padding:12px 14px">'
+        + '<div style="font-size:13.5px;line-height:1.4"><b>Os 3 últimos salários vieram diferentes do cadastrado:</b> ' + d.u.map(x => brl(x).replace(/,\d\d$/, '')).join(' · ') + ' (média ' + brl(d.media).replace(/,\d\d$/, '') + ').</div>'
+        + '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' + btn('usarmedia', 'Usar ' + brl(d.media).replace(/,\d\d$/, ''), 'dark') + btn('fechaalerta', 'Manter ' + brl(s.valor).replace(/,\d\d$/, ''), 'ghost-dark') + '</div></div>' : '')
+      + '</div>';
+  }
+  function detalhe(S, st) {
+    let h = '<div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><span style="font-size:22px;font-weight:700;letter-spacing:-.02em">Sobra até o próximo salário</span>'
+      + (S && S.sal ? '<span style="font-size:13px;color:#8A8A93;white-space:nowrap">até ~' + dm(S.en) + '</span>' : '') + '</div><div style="margin-top:14px">' + blocoSal(S, st) + '</div>';
+    if (!S || !S.sal || st.edit) return h;
+    const rec = num(S.recebido) > 0, fats = S.faturas || [], casas = S.casas || [];
+    h += sec('+ Dinheiro nas contas agora', brl(S.contas));
+    if (rec) h += li('Salário' + (S.sal.nome ? ' · ' + esc(S.sal.nome) : ''), 'caiu em ' + ddmm(S.recebido_em) + ', já está nas contas', '<span style="color:#6AFF2A">✓</span>');
+    else h += sec('+ Salário previsto', brl(S.sal.valor)) + li(esc(S.sal.nome || 'Salário'), 'por volta de ' + dm(S.e), brl(S.sal.valor));
+    h += sec('− Faturas até o próximo salário', brl(S.tfat));
+    h += fats.length ? fats.map(f => li(esc(f[0]), 'vence ' + ddmm(f[1]), brl(f[2]))).join('') : '<div style="font-size:13px;color:#8A8A93;padding:4px 0">Nenhuma fatura vence antes do próximo salário.</div>';
+    h += sec('− Contas da casa que ainda não chegaram', brl(S.tcasa));
+    h += casas.length ? casas.map(c => li(esc(c[0]), num(c[3]) > 0 ? 'já chegou: ' + brl(c[3]) : c[1] === 'variavel' ? 'maior dos 3 meses' : 'último valor', num(c[3]) > 0 ? '<span style="color:#6AFF2A">✓</span>' : brl(c[2]), tag(c[1]))).join('')
+      : '<div style="font-size:13px;color:#8A8A93;padding:4px 0;line-height:1.45">Nenhuma ainda. Marque aluguel, internet, luz, água e gás como <b style="color:#F2F0EB">conta da casa</b> na vista do estabelecimento (fixa ou variável).</div>';
+    const sb = num(S.sobra);
+    h += '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:16px;padding-top:14px;border-top:1px solid #2A2A2F;font-size:15px;font-weight:700"><span>= Sobra até ~' + dm(S.en) + '</span><span style="font-size:28px;letter-spacing:-.03em;color:' + (sb < 0 ? '#FF6B5A' : '#6AFF2A') + ';font-variant-numeric:tabular-nums">' + (sb < 0 ? '−' : '') + brl(Math.abs(sb)) + '</span></div>';
+    return h;
+  }
+
+  /* ---------------- interação (um estado por lugar: o balão e a seção das Preferências) ---------------- */
+  const lerForm = (root, st) => { root.querySelectorAll('input[data-in]').forEach(i => { st[i.getAttribute('data-in')] = i.value; }); };
+  async function acao(a, el, root, st, redesenha) {
+    const S = KD.srv.sobra;
+    if (a === 'editar') { st.edit = true; st.chs = null; redesenha(); return; }
+    if (a === 'cancelar') { Object.assign(st, { edit: false, err: '', valor: null, dia: null, adianta: null, nome: null, chs: null }); redesenha(); return; }
+    if (a === 'fonte') { lerForm(root, st); const f = (S.fontes || [])[+el.getAttribute('data-v')]; if (!f) return;
+      const cur = st.chs || ((KD.M.prefs && KD.M.prefs.salario && KD.M.prefs.salario.chaves) || []), ks = f[1] || [], on = ks.every(k => cur.includes(k));
+      st.chs = on ? cur.filter(k => !ks.includes(k)) : cur.concat(ks.filter(k => !cur.includes(k)));
+      if (!on && !st.nome && !(KD.M.prefs.salario && KD.M.prefs.salario.nome)) st.nome = f[0]; redesenha(); return; }
+    if (a === 'fechaalerta') { st.semAlerta = true; el.closest('div[style*="linear-gradient"]').remove(); return; }
+    if (a === 'usarmedia') { const d = diverge(S); if (!d) return; const cur = Object.assign({}, KD.M.prefs.salario, { valor: d.media }); await KD.salvaSalario(cur); redesenha(); return; }
+    if (a === 'remover') { await KD.salvaSalario(null); Object.assign(st, { edit: false }); redesenha(); return; }
+    if (a === 'salvar') {
+      lerForm(root, st); const cur = (KD.M.prefs && KD.M.prefs.salario) || {};
+      const t = String(st.valor || '').trim(), v = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t.replace(/[^\d.]/g, ''));
+      const dia = Math.round(Number(st.dia)), adi = Math.round(Number(st.adianta)), chs = st.chs || cur.chaves || [];
+      if (!(v > 0)) { st.err = 'Informe o valor do salário.'; redesenha(); return; }
+      if (!(dia >= 1 && dia <= 31)) { st.err = 'O dia de costume vai de 1 a 31.'; redesenha(); return; }
+      if (!(adi >= 0 && adi <= 10)) { st.err = 'Adianta de 0 a 10 dias.'; redesenha(); return; }
+      if (!chs.length) { st.err = 'Marque de onde o salário vem.'; redesenha(); return; }
+      st.err = ''; st.salvando = true; redesenha();
+      try { await KD.salvaSalario({ valor: Math.round(v * 100) / 100, dia, adianta: adi, nome: String(st.nome || '').trim(), chaves: chs });
+        Object.assign(st, { edit: false, salvando: false, valor: null, dia: null, adianta: null, nome: null, chs: null }); }
+      catch (e) { console.error(e); st.salvando = false; st.err = 'Não deu pra salvar. Tente de novo.'; }
+      redesenha();
+    }
+  }
+  function liga(root, st, redesenha) {
+    root.addEventListener('click', ev => { const el = ev.target.closest('[data-a]'); if (!el || !root.contains(el)) return; ev.stopPropagation(); acao(el.getAttribute('data-a'), el, root, st, redesenha); });
+    root.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('input[data-in]')) acao('salvar', ev.target, root, st, redesenha); });
+  }
+
+  /* ---------------- balão do card Saldo ---------------- */
+  let B = null;
+  function fecha() { const b = B; if (!b) return; B = null; b.el.style.transition = 'opacity .16s ease'; b.el.style.opacity = '0'; b.el.style.pointerEvents = 'none'; setTimeout(() => b.el.remove(), 180); }
+  function posiciona() {
+    if (!B) return; const r = B.anchor.getBoundingClientRect(), w = B.el.offsetWidth, h = B.el.offsetHeight, M = 12;
+    let left = Math.min(Math.max(r.left, M), innerWidth - M - w), top = r.bottom + 12;
+    if (top + h > innerHeight - M) top = Math.max(M, r.top - 12 - h);
+    if (top + h > innerHeight - M) top = Math.max(M, innerHeight - M - h);
+    B.el.style.left = left + 'px'; B.el.style.top = top + 'px';
+  }
+  function abre(anchor) {
+    if (B) { fecha(); return; }
+    const el = document.createElement('div'); el.setAttribute('data-sob', '1');
+    el.style.cssText = 'position:fixed;left:0;top:0;z-index:100000;width:540px;max-width:calc(100vw - 24px);font-family:Helvetica,Arial,sans-serif;color:#F2F0EB;animation:kdSobIn .26s ' + E + ' both';
+    document.body.appendChild(el);
+    const st = {}; B = { el, anchor, st };
+    const desenha = () => { if (!B || B.el !== el) return;
+      el.innerHTML = '<div data-sob-sc style="max-height:calc(100vh - 24px);overflow-y:auto;box-sizing:border-box;padding:22px 24px;border-radius:30px;background:#151518;border:1px solid #2A2A2F;box-shadow:0 24px 48px rgba(0,0,0,.6)">' + detalhe(KD.srv.sobra, st) + '</div>';
+      posiciona(); };
+    liga(el, st, desenha); desenha();
+    if (!KD.srv.sobra) KD.srv.buscaSobra().then(desenha).catch(e => console.error(e));
+  }
+  document.addEventListener('click', ev => {
+    const sv = ev.target.closest && ev.target.closest('[data-k="saldo"] [data-sv]'); if (!sv) return;
+    const c = KD.comp; if (c && c.state && c.state.s === 'saldo') return;   // só no modo Sobra
+    if (c && c.state && KD.M && c.state.mes !== KD.M.CUR) return;           // só no mês atual
+    abre(sv);
+  });
+  document.addEventListener('pointerdown', ev => { if (B && !B.el.contains(ev.target) && !(ev.target.closest && ev.target.closest('[data-k="saldo"] [data-sv]'))) fecha(); }, true);
+  window.addEventListener('keydown', ev => { if (ev.key === 'Escape' && B) { ev.stopImmediatePropagation(); fecha(); } }, true);
+  window.addEventListener('resize', () => { if (B) posiciona(); });
+  document.addEventListener('scroll', ev => { if (B && !(ev.target && ev.target.nodeType === 1 && B.el.contains(ev.target))) fecha(); }, true);
+
+  /* ---------------- hosts: seção Salário (Preferências) e Conta da casa (estabelecimento) ---------------- */
+  const salSt = {};
+  function hostSal(h) {
+    const S = KD.srv.sobra, sig = JSON.stringify([S && S.sal, S && S.ult, S && S.recebido, salSt]);
+    if (h._sig === sig) return; h._sig = sig;
+    h.setAttribute('data-sob', '1');
+    h.innerHTML = '<div style="font-size:14px;color:#9A9AA3;line-height:1.45;margin-bottom:14px;max-width:640px">O Kontar conta com o salário na <b style="color:#F2F0EB">sobra até o próximo salário</b> (card Saldo, na Visão geral): dinheiro nas contas + salário − faturas − contas da casa.</div>' + blocoSal(S, salSt);
+    if (!h._ok) { h._ok = 1; liga(h, salSt, () => { h._sig = null; hostSal(h); }); }
+  }
+  const casaDe = nome => { const e = KD.M && KD.M.estByName && KD.M.estByName[nome], ks = (e && e.chaves) || [];
+    const t = ks.map(k => (KD.M.maByChave[k] || {}).conta_casa).find(Boolean) || null; return { ks, t }; };
+  async function salvaCasa(nome, tipo) {
+    const { ks } = casaDe(nome); if (!ks.length) return;
+    ks.forEach(k => { const m = KD.M.maByChave[k] || (KD.M.maByChave[k] = { chave: k, amostra: nome }); m.conta_casa = tipo; m.casa_grupo = tipo ? nome : null; });
+    if (KD.isDemo && KD.isDemo()) return;
+    const r = await KD.sb.from('merchant_aliases').upsert(ks.map(k => ({ user_id: KD.user.id, chave: k, amostra: (KD.M.maByChave[k] || {}).amostra || nome, conta_casa: tipo, casa_grupo: tipo ? nome : null })), { onConflict: 'user_id,chave' });
+    if (r.error) { console.error('[kontar] conta da casa', r.error); return; }
+    await KD.srv.buscaSobra().catch(e => console.error(e)); if (KD.comp) KD.comp.setState({});
+  }
+  function hostCasa(h) {
+    const nome = h.getAttribute('data-casa-host'), { ks, t } = casaDe(nome), sig = nome + '|' + t + '|' + ks.length;
+    if (h._sig === sig) return; h._sig = sig;
+    if (!ks.length) { h.innerHTML = ''; return; }
+    const op = (v, l) => '<span data-casa="' + v + '" role="radio" aria-checked="' + ((t || '') === v) + '" style="height:32px;padding:0 14px;border-radius:9999px;display:flex;align-items:center;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;'
+      + ((t || '') === v ? 'background:#F2F0EB;color:#000' : 'color:#8A8A93') + '">' + l + '</span>';
+    h.innerHTML = '<span style="display:flex;align-items:center;gap:12px"><span style="font-size:14px;font-weight:700;white-space:nowrap">Conta da casa</span>'
+      + '<span data-casa-seg style="display:inline-flex;padding:3px;gap:3px;border-radius:9999px;border:1px solid #3A3A40;background:#000">' + op('', 'Não') + op('fixa', 'Fixa') + op('variavel', 'Variável') + '</span></span>';
+    if (!h._ok) { h._ok = 1; h.addEventListener('click', ev => { const o = ev.target.closest('[data-casa]'); if (!o) return; ev.stopPropagation(); const v = o.getAttribute('data-casa') || null;
+      if (v === (casaDe(h.getAttribute('data-casa-host')).t || null)) return; salvaCasa(h.getAttribute('data-casa-host'), v).then(() => { h._sig = null; hostCasa(h); }); h._sig = null;
+      const ks2 = casaDe(h.getAttribute('data-casa-host')).ks; ks2.forEach(k => { (KD.M.maByChave[k] || {}).conta_casa = v; }); hostCasa(h); }); }
+  }
+  let pend = 0;
+  const varre = () => { pend = 0; if (!KD.M) return;
+    document.querySelectorAll('[data-sal-host]').forEach(hostSal);
+    document.querySelectorAll('[data-casa-host]').forEach(hostCasa); };
+  new MutationObserver(() => { if (!pend) pend = requestAnimationFrame(varre); }).observe(document.documentElement, { childList: true, subtree: true });
+})();
