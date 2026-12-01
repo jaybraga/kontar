@@ -1559,6 +1559,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }, true);
   TX.requestClose = function () { if (!S || S.busy) return; S.askDel = false; if (isDirty()) { S.askClose = true; S.askBack = false; render(); return; } TX.close(); };
   TX.isOpen = function (id) { return !!(S && S.row && S.row.id === id); };
+  TX.atual = function () { return S && S.row && S.row.id && !S.isNew ? S.row.id : null; };   // id da transação aberta (src/link.js)
   let pendingDone = null;
   TX.close = function (quick) {
     if (pendingDone) { const f = pendingDone; pendingDone = null; clearTimers(); f(); }   // fecha de vez o painel que ainda estava animando saída
@@ -2445,33 +2446,53 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const q = nz(S.q), L = S.todos.filter(e => !q || nz(e.nome).includes(q) || (e.orig || []).some(o => nz(o).includes(q)));
     if (!L.length) return '<div style="padding:34px 8px;text-align:center;font-size:13.5px;color:#6E6E78">Nenhum estabelecimento com esse nome.</div>';
     return L.map((e, i) => { const on = S.sel.has(e.nome);
-      return '<div data-ej-pick="' + esc(e.nome) + '" role="checkbox" aria-checked="' + on + '" style="flex:none;display:grid;grid-template-columns:38px minmax(0,1fr) 22px;align-items:center;gap:14px;padding:10px 16px 10px 10px;border-radius:20px;border:1px solid ' + (on ? ROXO : '#2A2A2F') + ';background:' + (on ? 'rgba(91,61,245,.12)' : '#1C1C20') + ';cursor:pointer;transition:border-color .25s ease,background .25s ease' + (anim ? ';animation:kRowIn .4s ' + EE + ' ' + Math.min(i, 10) * 30 + 'ms both' : '') + '">'
+      return '<div data-ej-pick="' + esc(e.nome) + '" role="checkbox" aria-checked="' + on + '" style="flex:none;display:grid;grid-template-columns:38px minmax(0,1fr) auto 22px;align-items:center;gap:14px;padding:10px 16px 10px 10px;border-radius:20px;border:1px solid ' + (on ? ROXO : '#2A2A2F') + ';background:' + (on ? 'rgba(91,61,245,.12)' : '#1C1C20') + ';cursor:pointer;transition:border-color .25s ease,background .25s ease' + (anim ? ';animation:kRowIn .4s ' + EE + ' ' + Math.min(i, 10) * 30 + 'ms both' : '') + '">'
         + av(e.nome, e.cat, 38)
         + '<span style="min-width:0"><b style="display:block;font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(e.nome) + '</b><small style="display:block;margin-top:2px;font-size:12.5px;color:#9A9AA3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + plural(e.n, 'compra', 'compras') + ' · ' + esc(e.cat) + '</small></span>'
+        + (on ? estrela(e.nome) : '<span></span>')
         + '<span style="width:22px;height:22px;box-sizing:border-box;border-radius:7px;border:1.5px solid ' + (on ? ROXO : '#4A4A52') + ';background:' + (on ? ROXO : 'transparent') + ';display:flex;align-items:center;justify-content:center;transition:background .25s ease,border-color .25s ease">' + (on ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' : '') + '</span></div>'; }).join('');
   }
+  /* principal (01/12, mockups/juntar-principal.html, opção A): a estrela num marcado escolhe quem fica (nome, logo, categoria e "Pode ser trabalho?") */
+  const AMAR = '#FFC24A', IC_STAR = f => '<svg width="22" height="22" viewBox="0 0 24 24" fill="' + (f ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" style="display:block;flex:none;pointer-events:none"><path d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>';
+  const idDe = n => { if (!n || n === S.orig) return S.id; const e = KD.M.estByName[n] || {}; return { name: n, cat: e.cat || 'Outros', alt: !!e.alterna, logo: (KD.M.LOGO && KD.M.LOGO[n]) || '', dom: (KD.M.DOM && KD.M.DOM[n]) || '' }; };
+  function estrela(n) {
+    const p = S.prin === n, anim = S.prinAnim === n;
+    return '<span style="display:flex;align-items:center;gap:8px">' + (p ? '<span style="font-size:12.5px;font-weight:700;color:' + AMAR + ';white-space:nowrap' + (anim ? ';animation:kEjPrin .38s cubic-bezier(.2,.7,.2,1) both' : '') + '">Principal</span>' : '')
+      + '<span data-ej-star="' + esc(n) + '" role="button" aria-pressed="' + p + '" aria-label="' + (p ? 'Principal' : 'Tornar este o principal') + '" style="position:relative;width:22px;height:22px;display:flex;align-items:center;justify-content:center;color:' + (p ? AMAR : '#6E6E78') + ';cursor:' + (p ? 'default' : 'pointer') + ';transition:color .25s ease">'
+      + IC_STAR(p) + (p ? '' : '<span data-ej-tip>Tornar este o principal</span>') + '</span></span>';
+  }
+  function chip() { const id = idDe(S.prin || S.orig); return av(id.name, id.cat, 30, id.logo || undefined) + '<span>' + (S.prin ? 'Principal: <b style="color:#fff">' + esc(id.name) + '</b>. Nome, logo e regras vêm dele.' : 'Marque a estrela de quem deve ficar.') + '</span>'; }
+  function titulo() {
+    const id = idDe(S.prin || S.orig);
+    const desc = 'As compras de quem você marcar passam a aparecer como <b style="color:#fff">' + esc(id.name) + '</b>, com o mesmo logo e o mesmo “Pode ser trabalho?”. '
+      + (id.alt ? 'Como ele pode ser trabalho, as compras não revisadas continuam esperando sua escolha.' : 'Só as compras ainda não revisadas passam para <b style="color:#fff">' + esc(id.cat) + '</b>; as que você já classificou ficam como estão.');
+    return '<div style="font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#8F7BFF">Juntar estabelecimentos</div>'
+      + '<div style="margin-top:10px;font-size:clamp(34px,3.2vw,50px);font-weight:700;letter-spacing:-.06em;line-height:.92;text-transform:uppercase;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word">Juntar com ' + esc(id.name) + '</div>'
+      + '<p style="margin:16px 0 0;font-size:15px;font-weight:500;line-height:1.45;letter-spacing:-.01em;color:#9A9AA3;text-wrap:pretty">' + desc + '</p>';
+  }
+  const CSS_EJ = '<style>@keyframes kEjPrin{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}'
+    + '[data-ej-star][aria-pressed="false"]:hover{color:#C9C7C2!important}'
+    + '[data-ej-tip]{position:absolute;right:calc(100% + 12px);top:50%;display:flex;align-items:center;height:32px;box-sizing:border-box;padding:0 14px;border-radius:9999px;background:#6A4BFF;color:#fff;font-size:12.5px;font-weight:700;letter-spacing:0;white-space:nowrap;pointer-events:none;box-shadow:0 12px 28px rgba(0,0,0,.45);opacity:0;transform:translate(6px,-50%);transition:opacity .2s ease,transform .25s cubic-bezier(.2,.7,.2,1);z-index:5}'
+    + '[data-ej-tip]:after{content:"";position:absolute;right:-5px;top:50%;width:10px;height:10px;border-radius:2px;background:#6A4BFF;transform:translateY(-50%) rotate(45deg)}'
+    + '[data-ej-star]:hover [data-ej-tip]{opacity:1;transform:translate(0,-50%)}</style>';
   function rodape() {
-    const sel = S.todos.filter(e => S.sel.has(e.nome)), n = sel.length, nc = sel.reduce((a, e) => a + e.n, 0), ok = n > 0 && !S.busy;
-    const resumo = n ? plural(n, 'escolhido', 'escolhidos') + ' · +' + plural(nc, 'compra', 'compras') : 'Nenhum escolhido ainda';
+    const sel = S.todos.filter(e => S.sel.has(e.nome)), n = sel.length, nc = sel.filter(e => e.nome !== S.prin).reduce((a, e) => a + e.n, 0), ok = !!S.prin && n >= 2 && !S.busy;
+    const resumo = n ? plural(n, 'marcado', 'marcados') + (S.prin ? ' · ' + S.prin + ' fica' : ' · escolha o principal') + (nc ? ' · +' + plural(nc, 'compra', 'compras') : '') : 'Nenhum escolhido ainda';
     return '<div style="font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:' + (n ? '#fff' : '#6A6A72') + ';transition:color .25s ease">' + resumo + '</div>'
       + '<div style="min-height:18px;margin-top:8px;font-size:12.5px;color:#FF6A5C">' + esc(S.msg || '') + '</div>'
       + '<div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span data-ej-x role="button" style="height:48px;display:flex;align-items:center;padding:0 20px;border-radius:9999px;border:1px solid #3A3A40;font-size:14px;font-weight:600;cursor:pointer;transition:background .25s ease" onmouseover="this.style.background=\'#1C1C20\'" onmouseout="this.style.background=\'transparent\'">Cancelar</span>'
-      + '<span data-ej-ok role="button" style="margin-left:auto;height:48px;display:inline-flex;align-items:center;gap:16px;padding:0 6px 0 22px;border-radius:9999px;background:#F2F0EB;color:#000;font-size:15px;font-weight:700;white-space:nowrap;cursor:' + (ok ? 'pointer' : 'default') + ';opacity:' + (ok || S.busy ? 1 : .3) + ';transition:opacity .25s ease,filter .25s ease">' + (S.busy ? 'Juntando…' : n ? 'Juntar ' + n : 'Juntar') + '<span style="width:36px;height:36px;border-radius:50%;background:#000;display:grid;place-items:center">' + IC_SETA + '</span></span></div>';
+      + '<span data-ej-ok role="button" style="margin-left:auto;height:48px;display:inline-flex;align-items:center;gap:16px;padding:0 6px 0 22px;border-radius:9999px;background:#F2F0EB;color:#000;font-size:15px;font-weight:700;white-space:nowrap;cursor:' + (ok ? 'pointer' : 'default') + ';opacity:' + (ok || S.busy ? 1 : .3) + ';transition:opacity .25s ease,filter .25s ease">' + (S.busy ? 'Juntando…' : 'Juntar') + '<span style="width:36px;height:36px;border-radius:50%;background:#000;display:grid;place-items:center">' + IC_SETA + '</span></span></div>';
   }
   function pinta() {
-    const NT = KD.notch.corner(...NB), EDGE = KD.notch.edge(...NB), MASK = KD.notch.mask(...NB) + ', linear-gradient(#000 0 0)', id = S.id;
-    const desc = 'As compras de quem você marcar passam a aparecer como <b style="color:#fff">' + esc(id.name) + '</b>, com o mesmo logo e o mesmo “Pode ser trabalho?”. '
-      + (id.alt ? 'Como ele pode ser trabalho, as compras não revisadas continuam esperando sua escolha.' : 'Só as compras ainda não revisadas passam para <b style="color:#fff">' + esc(id.cat) + '</b>; as que você já classificou ficam como estão.');
-    el.innerHTML = '<div aria-hidden="true" style="position:absolute;inset:0;z-index:-1;box-sizing:border-box;border-radius:30px;pointer-events:none;background:#111114;border:1px solid #2A2A2F;-webkit-mask:' + MASK + ';-webkit-mask-composite:xor;mask:' + MASK + ';mask-composite:exclude"></div>'
+    const NT = KD.notch.corner(...NB), EDGE = KD.notch.edge(...NB), MASK = KD.notch.mask(...NB) + ', linear-gradient(#000 0 0)';
+    el.innerHTML = CSS_EJ + '<div aria-hidden="true" style="position:absolute;inset:0;z-index:-1;box-sizing:border-box;border-radius:30px;pointer-events:none;background:#111114;border:1px solid #2A2A2F;-webkit-mask:' + MASK + ';-webkit-mask-composite:xor;mask:' + MASK + ';mask-composite:exclude"></div>'
       + '<svg aria-hidden="true" width="' + NT.w + '" height="' + NT.h + '" style="position:absolute;right:0;top:0;z-index:-1;pointer-events:none;overflow:visible"><path d="' + EDGE + '" fill="none" stroke="#2A2A2F" stroke-width="1"/></svg>'
       + '<span data-ej-x role="button" aria-label="Fechar" style="position:absolute;right:0;top:0;width:32px;height:32px;box-sizing:border-box;border-radius:50%;border:1px solid #3A3A40;background:#1C1C20;display:flex;align-items:center;justify-content:center;color:#B4B4BA;cursor:pointer;transition:color .25s ease,border-color .25s ease" onmouseover="this.style.color=\'#F2F0EB\';this.style.borderColor=\'#55555C\'" onmouseout="this.style.color=\'#B4B4BA\';this.style.borderColor=\'#3A3A40\'">' + IC_X + '</span>'
       // coluna esquerda: ícone, título grande, descrição, resumo e botões
       + '<div style="min-width:0;min-height:0;padding:30px;border-right:1px solid #2A2A2F;display:flex;flex-direction:column;gap:22px">'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px"><span style="width:88px;height:88px;border-radius:50%;flex:none;background:' + ROXO + ';color:#fff;display:flex;align-items:center;justify-content:center">' + IC_JUNTAR(40) + '</span>'
-      + '<span style="display:flex;align-items:center;gap:10px;max-width:210px;font-size:12.5px;line-height:1.45;color:#9A9AA3">' + av(id.name, id.cat, 30, id.logo || undefined) + '<span>Você começou por aqui, então ele é o principal: nome, logo e regras vêm dele.</span></span></div>'
-      + '<div style="min-width:0"><div style="font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#8F7BFF">Juntar estabelecimentos</div>'
-      + '<div style="margin-top:10px;font-size:clamp(34px,3.2vw,50px);font-weight:700;letter-spacing:-.06em;line-height:.92;text-transform:uppercase;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word">Juntar com ' + esc(id.name) + '</div>'
-      + '<p style="margin:16px 0 0;font-size:15px;font-weight:500;line-height:1.45;letter-spacing:-.01em;color:#9A9AA3;text-wrap:pretty">' + desc + '</p></div>'
+      + '<span data-ej-chip style="display:flex;align-items:center;gap:10px;max-width:230px;font-size:12.5px;line-height:1.45;color:#9A9AA3">' + chip() + '</span></div>'
+      + '<div data-ej-tit style="min-width:0">' + titulo() + '</div>'
       + '<div data-ej-rodape style="margin-top:auto">' + rodape() + '</div></div>'
       // coluna direita: busca e lista com checkbox
       + '<div style="min-width:0;min-height:0;display:flex;flex-direction:column;padding:22px 24px 0">'
@@ -2482,7 +2503,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     q.addEventListener('input', () => { S.q = q.value; el.querySelector('[data-ej-list]').innerHTML = lista(true); });
     q.addEventListener('focus', () => { fld.style.borderColor = ROXO; }); q.addEventListener('blur', () => { fld.style.borderColor = '#3A3A40'; });
   }
-  const redesenha = () => { if (!el) return; el.querySelector('[data-ej-list]').innerHTML = lista(false); el.querySelector('[data-ej-rodape]').innerHTML = rodape(); };
+  const redesenha = () => { if (!el) return; el.querySelector('[data-ej-list]').innerHTML = lista(false); el.querySelector('[data-ej-rodape]').innerHTML = rodape(); el.querySelector('[data-ej-chip]').innerHTML = chip(); el.querySelector('[data-ej-tit]').innerHTML = titulo(); S.prinAnim = null; };
   function fecha(rapido) {
     if (!el) return; const e0 = el, s0 = S; el = null; S = null; document.removeEventListener('keydown', tecla, true);
     const velhas = (s0 && s0.anims) || [];
@@ -2498,10 +2519,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
   function tecla(e) { if (e.key === 'Escape' && S && !S.busy) { e.stopPropagation(); fecha(); } }
   async function junta() {
-    if (!S || S.busy || !S.sel.size) return;
+    if (!S || S.busy || S.sel.size < 2 || !S.prin) return;
     if (KD.isDemo()) { S.msg = 'Conta de demonstração: juntar fica travado.'; redesenha(); return; }
     S.busy = true; S.msg = ''; redesenha();
-    try { await KD.estMerge(S.orig, [...S.sel], S.id); }
+    if (!S.prin || S.sel.size < 2) return;
+    try { await KD.estMerge(S.prin, [...S.sel].filter(n => n !== S.prin), idDe(S.prin)); }
     catch (e) { console.error('[kontar] juntar', e); if (!S) return; S.busy = false; S.msg = 'Não consegui juntar: ' + (e.message || 'erro'); redesenha(); return; }
     fecha(); const C = KD.comp; if (C && C.closeEst) C.closeEst(); try { await KD.refresh(C); } catch (e) { console.error(e); }
   }
@@ -2509,15 +2531,20 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     abrir(orig, from, id) {
       const host = from && from.closest('[data-es-ed]'); if (!host || !KD.M.estByName[orig]) return;
       if (el) fecha(true);
-      S = { orig, id, q: '', sel: new Set(), busy: false, msg: '', todos: candidatos(orig) };
+      // quem você abriu entra no topo, já marcado e como principal; a estrela troca
+      S = { orig, id, q: '', sel: new Set([orig]), prin: orig, prinAnim: null, busy: false, msg: '', todos: [KD.M.estByName[orig]].concat(candidatos(orig)) };
       el = document.createElement('div'); el.setAttribute('data-ej', '1');
       el.style.cssText = 'position:absolute;left:0;right:8px;top:0;bottom:0;z-index:30;isolation:isolate;display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1fr);color:#fff;opacity:0;transform:translateY(10px);transition:opacity .35s ease .2s,transform .5s ' + EE + ' .2s';
       el.addEventListener('click', e => {
         e.stopPropagation(); if (!S) return;
+        const st = e.target.closest('[data-ej-star]'); if (st && !S.busy) { const n = st.getAttribute('data-ej-star'); if (S.prin !== n) { S.prin = n; S.prinAnim = n; S.msg = ''; redesenha(); } return; }
         const t = e.target.closest('[data-ej-pick],[data-ej-x],[data-ej-ok]'); if (!t || S.busy) return;
         if (t.hasAttribute('data-ej-x')) return fecha();
         if (t.hasAttribute('data-ej-ok')) return junta();
-        const n = t.getAttribute('data-ej-pick'); S.sel.has(n) ? S.sel.delete(n) : S.sel.add(n); S.msg = ''; redesenha();
+        const n = t.getAttribute('data-ej-pick');
+        if (S.sel.has(n)) { S.sel.delete(n); if (S.prin === n) { S.prin = (S.todos.find(x => S.sel.has(x.nome)) || {}).nome || null; S.prinAnim = S.prin; } }
+        else { S.sel.add(n); if (!S.prin) { S.prin = n; S.prinAnim = n; } }
+        S.msg = ''; redesenha();
       });
       // o card cresce (empurrando a lista) e o conteúdo dele some, sobrando só o fundo; tudo via WAAPI pra não brigar com o estilo do React
       const h0 = host.offsetHeight, h1 = Math.max(h0, 520), kids = [...host.children];
@@ -5351,4 +5378,51 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     document.querySelectorAll('[data-sal-host]').forEach(hostSal);
     document.querySelectorAll('[data-casa-host]').forEach(hostCasa); };
   new MutationObserver(() => { if (!pend) pend = requestAnimationFrame(varre); }).observe(document.documentElement, { childList: true, subtree: true });
+})();
+
+/* Kontar · link próprio pra transação e estabelecimento (01/12/2026)
+   O endereço acompanha o que está aberto, sem criar entrada nova no histórico:
+     #/estabelecimentos/<nome>   → vista expandida do estabelecimento
+     #/<página>/t/<id>           → painel da transação
+   F5 (ou abrir o link) volta pra página, rola até o item e abre de novo. */
+(function () {
+  'use strict';
+  const KD = window.KD; if (!KD) return;
+  const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  // o que está aberto agora → endereço
+  const alvo = c => {
+    const base = KD.urlFor(c.state.page), txId = KD.tx && KD.tx.atual && KD.tx.atual();
+    if (txId) return base + (base.includes('#') ? '' : '#') + '/t/' + txId;
+    const es = c.state.es; if (c.state.page === 'estab' && es && es.nome && es.ph !== 'closing') return base + '/' + encodeURIComponent(es.nome);
+    return base;
+  };
+  KD.linkSync = () => {
+    const c = KD.comp; if (!c || KD._linkRest) return;
+    const u = alvo(c), atual = location.pathname + location.search + location.hash;
+    if (u !== atual) try { history.replaceState(history.state, '', u); } catch (e) {}
+  };
+  // depois de cada render (vista do estabelecimento) e quando o painel da transação abre ou fecha
+  const rs = KD.routeSync; KD.routeSync = c => { rs(c); KD.linkSync(); };
+  const espera = (ok, fim, n) => { n = n || 0; const v = ok(); if (v) return fim(v); if (n < 60) setTimeout(() => espera(ok, fim, n + 1), 150); else KD._linkRest = false; };
+  const amarra = () => {
+    if (!KD.tx || KD.tx._link) return; KD.tx._link = 1;
+    const o = KD.tx.open, f = KD.tx.openFull, x = KD.tx.close;
+    KD.tx.open = function () { const r = o.apply(this, arguments); setTimeout(KD.linkSync, 0); return r; };
+    if (f) KD.tx.openFull = function () { const r = f.apply(this, arguments); setTimeout(KD.linkSync, 0); return r; };
+    KD.tx.close = function () { const r = x.apply(this, arguments); setTimeout(KD.linkSync, 0); return r; };
+  };
+  // ao abrir o site: lê o resto do endereço e reabre o item
+  const rs0 = KD.routeStart; KD.routeStart = c => {
+    const h = String(location.hash || '').replace(/^#\/?/, ''), partes = h.split('/'), t = partes.indexOf('t');
+    rs0(c); amarra();
+    if (t >= 0 && partes[t + 1]) {   // transação: goTx limpa os filtros, vai pro Extrato, carrega até achar a linha e abre o painel
+      const id = dec(partes[t + 1]); KD._linkRest = true;
+      setTimeout(() => { try { c.goTx(id); } catch (e) { console.error(e); } setTimeout(() => { KD._linkRest = false; KD.linkSync(); }, 4000); }, 900);
+    } else if (partes[0] === 'estabelecimentos' && partes[1]) {
+      const nome = dec(partes.slice(1).join('/')); KD._linkRest = true;
+      espera(() => [...document.querySelectorAll('tr[data-est-n]')].find(tr => tr.getAttribute('data-est-n') === nome), tr => {
+        tr.scrollIntoView({ block: 'center' }); setTimeout(() => { tr.click(); KD._linkRest = false; }, 350);
+      });
+    }
+  };
 })();
