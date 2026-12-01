@@ -112,7 +112,7 @@
     const pS = KD.calcSrv() ? Promise.all([KD.srv.buscaGeral(), KD.srv.buscaMes(mIdx(KD.today)), leve ? KD.srv.buscaEst() : null]).catch(e => console.error(e)) : null;
     const pSob = KD.srv.buscaSobra().catch(e => console.error(e));   // sobra até o próximo salário (card Saldo)
     const [lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas] = await Promise.all([
-      leve ? vazio : all(sb, 'v_lancamento'), leve ? vazio : all(sb, 'transactions', 'id,card_id,account_id,category_id,categoria_origem,fora_do_comum,chave,created_at,transfer_id,mesclada_em,mescla_origem,of_status,of_vence,parcela_n,parcela_de,compra_valor,compra_data,compra_chave'),
+      leve ? vazio : all(sb, 'v_lancamento'), leve ? vazio : all(sb, 'transactions', 'id,card_id,account_id,category_id,categoria_origem,fora_do_comum,chave,created_at,transfer_id,mesclada_em,mescla_origem,mescla_antes,of_status,of_vence,parcela_n,parcela_de,compra_valor,compra_data,compra_chave'),
       leve ? vazio : all(sb, 'installments', 'transaction_id,numero,valor,data_caixa'), all(sb, 'cards'), all(sb, 'card_cycles'), all(sb, 'accounts'),
       all(sb, 'categories'), all(sb, 'merchant_aliases'), all(sb, 'goals'), all(sb, 'user_prefs'), all(sb, 'profiles'),
       leve ? vazio : all(sb, 'transaction_parts').catch(() => []), leve ? vazio : all(sb, 'transaction_items').catch(() => []), leve ? vazio : all(sb, 'transaction_notas').catch(() => [])
@@ -175,8 +175,15 @@
     return { n: Number(t.parcela_n) || 1, de, val: Number(t.compra_valor) || 0, iso: t.compra_data ? String(t.compra_data).slice(0, 10) : null, chave: t.compra_chave,
       serie: Array.isArray(t.serie) ? t.serie.map(x => ({ id: x[0], n: Number(x[1]) || 0, iso: String(x[2]).slice(0, 10), v: Number(x[3]) || 0, proc: x[4] === 'PENDING', vence: x[5] ? String(x[5]).slice(0, 10) : null })) : null }; };
   /* o que a tela mostra de uma parcela: selo "2/3", nome sem o "02/03" do banco e a linha de baixo com a compra */
+  /* ícone de mescla (do Jay, 01/12): três caminhos que viram uma seta pra direita */
+  KD.MESCLA_SVG = (sz, st) => '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 261.55 273.81" fill="currentColor" aria-hidden="true" style="display:block;flex:none' + (st ? ';' + st : '') + '"><path d="M101.35,64.91c-16.43-3.88-27.24-19.34-25.31-35.86S91.82.34,108,0s30.78,11.73,33.18,27.96-7.65,32.13-23.94,36.68c1.42,19.95,10.56,39.15,26.45,50.97,9.26,6.89,20.24,11.04,31.61,12.6l6.03.52h49.81s-25.64-25.73-25.64-25.73c-2.95-2.96-2.27-7.8.41-10.57s7.78-3.55,10.78-.55l44.86,44.79-44.85,44.74c-3.09,3.08-8.33,2.14-10.93-.71-2.9-3.19-2.91-7.94.26-11.11l24.98-24.99-34.19.16-11.26-.03c-12.06-.03-23.63-2.12-34.71-6.81-12.43-5.27-23.23-13.28-31.45-24.05C108.48,99.95,102.41,82.86,101.35,64.91ZM108.69,49.78c9.34,0,16.91-7.57,16.91-16.91s-7.57-16.91-16.91-16.91-16.9,7.57-16.9,16.91S99.36,49.78,108.69,49.78Z"/><path d="M141.06,236.93c2.45,19.73-13.19,37-32.81,36.88-16.67-.1-30.92-12.84-32.51-29.73v-6c1.14-14.33,11.68-26.09,25.61-29.26,1.62-27.6,15.46-53.46,39.34-67.82,6.51,3.41,12.99,5.89,20.27,8-5.34,2.09-10.09,4.32-14.79,7.38-17.67,12.15-27.37,31.61-28.93,52.89C130.08,212.89,139.43,223.8,141.06,236.93ZM108.43,257.84c9.33,0,16.9-7.57,16.9-16.91s-7.57-16.9-16.9-16.9-16.9,7.57-16.9,16.9S99.09,257.84,108.43,257.84Z"/><path d="M.4,143.05l-.4-2.78.06-6.8c1.78-15.6,14.36-27.68,29.66-29.05s30.31,8.51,34.67,23.91h58.47s8.38,6.88,8.38,6.88c.91.42,1.59.94,2.44,1.75l-4.56,3.25-3.5,2.75-2.1,2.08h-58.88c-3.8,15.23-17.63,25.44-32.97,24.96C16.42,169.52,3.23,158.46.4,143.05ZM32.73,154.06c9.34,0,16.91-7.57,16.91-16.91s-7.57-16.91-16.91-16.91-16.91,7.57-16.91,16.91S23.39,154.06,32.73,154.06Z"/></svg>';
   KD.parc = r => {
-    const p = r && r.pc; if (!p) return { on: false, lbl: '', sub: '', nome: r ? r.e : '' };
+    const p = r && r.pc;
+    if (!p && r && r.cardId && (r.x || 1) >= 2 && r.out > 0) {   // compra cheia marcada em N vezes (lançada à mão ou "processando"): até o banco lançar as parcelas
+      const cd = (KD.M.cardById || {})[r.cardId] || {}, of = cd.of || cd.fonte_modo === 'open_finance' || r.origem === 'open_finance';
+      return { on: true, lbl: r.x + 'x', nome: r.e, sub: r.x + 'x de ' + brl2(Math.round(r.total / r.x * 100) / 100) + (of ? ' · aguardando o banco' : '') };
+    }
+    if (!p) return { on: false, lbl: '', sub: '', nome: r ? r.e : '' };
     const nome = String(r.e || '').replace(/\s*\d{1,2}\s*\/\s*\d{1,2}\s*$/, '').trim() || r.e, falta = p.de - p.n;
     const quando = p.iso ? ' em ' + ddmm(pd(p.iso)) : '';
     return { on: true, lbl: p.n + '/' + p.de, nome, sub: 'Compra de ' + brl2(p.val || p.de * Math.abs(r.amt)) + quando + (falta > 0 ? ' · ' + (falta === 1 ? 'falta 1' : 'faltam ' + falta) : ' · última parcela') };
@@ -190,7 +197,7 @@
     return { id: l.id, dt, d: ddmm(dt), y: dt.getFullYear(), mi: mIdx(dt), t: METH[l.meio] || 'Pix', meio: l.meio, e: l.nome || l.apelido_global || l.nome_fatura || '—', chave: l.chave,
       sub: !!l.assinatura, atyp: !!t.fora_do_comum, c: (t.category_id && M.catById[t.category_id] ? M.catById[t.category_id].nome : l.categoria) || 'Outros', catId: t.category_id || null, k, card, cardId: t.card_id || null, accId: t.account_id || null,
       v: signed(amt), amt, out: amt < 0 ? -amt : 0, inn: amt > 0 ? amt : 0, pend: l.status === 'pendente_revisao', proc: t.of_status === 'PENDING', trab: !!l.trabalho, x: Number(l.parcelas_total) || 1,
-      obs: l.observacao || '', dom: l.dominio || null, logo: l.logo_url || null, created: t.created_at || '', iso: String(l.data_compra).slice(0, 10), xfer: t.transfer_id || null, total: Number(l.valor_total), origem: l.origem || '', mescla: t.mesclada_em && t.mescla_origem ? t.mescla_origem : null,
+      obs: l.observacao || '', dom: l.dominio || null, logo: l.logo_url || null, created: t.created_at || '', iso: String(l.data_compra).slice(0, 10), xfer: t.transfer_id || null, total: Number(l.valor_total), origem: l.origem || '', mescla: t.mesclada_em && t.mescla_origem ? t.mescla_origem : null, mconf: !!(t.mesclada_em && (t.mescla_conferir || (t.mescla_antes && t.mescla_antes.conferir))), mbanco: t.mescla_banco || '',
       parts: (parts || []).sort((a, b) => a.ordem - b.ordem).map(p => ({ id: p.id, catId: p.category_id, valor: Number(p.valor), auto: !!p.automatica, rotulo: p.rotulo || '' })),
       items: (items || []).sort((a, b) => a.ordem - b.ordem).map(i => ({ id: i.id, nome: i.nome, qtd: Number(i.quantidade) || 1, un: i.unidade || '', valor: Number(i.valor), catId: i.category_id, partId: i.part_id })),
       nota: nota || null, pc: pcDe(t) };

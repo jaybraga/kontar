@@ -802,7 +802,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (d.totalV > 0 && Math.round(d.totalV * 100) !== Math.round(r.total * 100)) p.valor_total = Math.round(d.totalV * 100) / 100;
       if (d.dir && d.dir !== dirAtual) p.direcao = d.dir;
     }
+    if (d.parcAd && d.parcAd !== (r.x || 1)) p.parcelas_total = d.parcAd;   // compra parcelada adiantada (o gatilho refaz as parcelas)
     if (Object.keys(p).length) ck(await c.from('transactions').update(p).eq('id', id));
+    if (p.parcelas_total) { try { await c.rpc('kontar_parcelas_substitui', { p_user: uid() }); } catch (e) { console.error(e); } }   // as parcelas do banco já chegaram? trocam na hora
     }
     /* "sempre que vier deste lugar, é trabalho" (merchant_aliases.sempre_trabalho, em todas as chaves do estabelecimento) */
     if (d.sempre != null && !!d.sempre !== !!d.sempre0) {
@@ -1358,7 +1360,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     stagger(bl, b, 45); rollValue(pn, b + 60);
     if (bar) anim(bar, [{ opacity: 0, clipPath: 'inset(0 100% 0 0 round 9999px)' }, { opacity: 1, clipPath: 'inset(0 0 0 0 round 9999px)' }], { delay: b, duration: 1500, easing: LONG });
   }
-  const dirtyKey = () => JSON.stringify([S.nome, S.obs, S.iso, S.cardId, S.accId, S.catId, S.totalV, S.dir, S.meio, S.parc || 1, S.itens, S.partes, S.nota && S.nota.url, !!S.trab, !!S.sempre]);
+  const dirtyKey = () => JSON.stringify([S.nome, S.obs, S.iso, S.cardId, S.accId, S.catId, S.totalV, S.dir, S.meio, S.parc || 1, S.parcAd || 1, S.itens, S.partes, S.nota && S.nota.url, !!S.trab, !!S.sempre]);
   /* "sempre que vier deste lugar, é trabalho": vale pra todas as chaves do estabelecimento (merchant_aliases.sempre_trabalho) */
   const chavesDe = row => { const e = row && KD.M.estByName && KD.M.estByName[row.e]; return [...new Set([].concat(e && e.chaves || [], row && row.chave ? [row.chave] : []).filter(Boolean))]; };
   const sempreDe = row => chavesDe(row).some(k => (KD.M.maByChave[k] || {}).sempre_trabalho);
@@ -1366,7 +1368,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   function init(row) {
     const S = { row, mode: 'dados', nome: row.e, obs: row.obs || '', iso: row.iso, cardId: row.cardId, accId: row.accId, catId: row.catId || catId(row.c), pop: null,
       link: row.nota && row.nota.url || '', texto: '', nota: row.nota ? { url: row.nota.url, chave_acesso: row.nota.chave_acesso, emitente: row.nota.emitente, cnpj: row.nota.cnpj, emitida_em: row.nota.emitida_em, total: row.nota.total } : null,
-      itens: row.items.map(i => Object.assign({}, i)), partes: [], notaDirty: false, partesDirty: false, msg: '', alertField: null, busy: false, sel: 0 };
+      itens: row.items.map(i => Object.assign({}, i)), partes: [], notaDirty: false, partesDirty: false, msg: '', alertField: null, busy: false, sel: 0, parcAd: row.x || 1 };
     const idx = {}; row.items.forEach((i, k) => { idx[i.id] = k; });
     S.partes = row.parts.filter(p => !p.auto).map(p => ({ catId: p.catId, valor: p.valor, rotulo: p.rotulo, itens: row.items.filter(i => i.partId === p.id).map(i => idx[i.id]) }));
     // valor/direção de um lançamento existente: totalV é sempre o módulo (valor_total), dir vem do sinal
@@ -1621,9 +1623,23 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + svg('card', 16, 2.2) + p.n + '/' + p.de + '<span data-parct style="color:#8F83D6;font-weight:700">· R$ ' + brl(total) + '</span></span>'
       + '<div data-parcpop style="position:absolute;left:0;top:100%;padding-top:10px;width:460px;z-index:8">' + parcBlock() + '</div></span>';
   }
+  /* compra parcelada adiantada (mockups/parcela-adiantada.html): compra cheia no cartão (processando ou lançada à mão) marcada em N vezes;
+     quando o banco lançar as parcelas, elas tomam o lugar desta (kontar_parcelas_substitui) */
+  const adiantavel = () => { const r = S && S.row; return !!(r && !S.isNew && !r.pc && S.cardId && r.out > 0 && (r.proc || r.origem === 'manual' || (r.x || 1) >= 2)); };
+  function adSelo() {
+    if (!adiantavel()) return '';
+    const n = S.parcAd || 1, tot = S.row.total || 0, vp = n > 1 ? Math.round(tot / n * 100) / 100 : tot, on = n > 1;
+    const bt = (d, t) => '<span data-a="parcad" data-v="' + d + '" role="button" style="width:32px;height:32px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:1px solid #3B2F80;color:#B9A8FF;font-size:18px;font-weight:800;cursor:pointer;user-select:none">' + t + '</span>';
+    return '<span data-parcw style="position:absolute;left:100%;bottom:9px;margin-left:18px;display:flex">'
+      + '<span style="display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;box-sizing:border-box;border-radius:9999px;' + (on ? 'background:#1D1840;border:1px solid #3B2F80;color:#B9A8FF' : 'border:1.5px dashed #51515C;color:#C9C7C2') + ';font-size:15px;font-weight:800;letter-spacing:0;white-space:nowrap;cursor:default;font-variant-numeric:tabular-nums">'
+      + svg('card', 16, 2.2) + (on ? n + 'x<span data-parct style="color:#8F83D6;font-weight:700">· R$ ' + brl(vp) + '</span>' : 'Parcelada?') + '</span>'
+      + '<div data-parcpop style="position:absolute;left:0;top:100%;padding-top:10px;width:420px;z-index:8"><div style="background:#151518;border:1.5px solid ' + (on ? '#6A4BFF' : '#2A2A2F') + ';border-radius:' + PR + 'px;padding:14px 16px;box-sizing:border-box;box-shadow:0 24px 48px rgba(0,0,0,.6);font-size:16px;font-weight:500;letter-spacing:0;line-height:1.3;color:#F2F0EB;text-align:left">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><b style="font-size:15px;white-space:nowrap">Compra parcelada?</b><span style="display:flex;align-items:center;gap:8px">' + bt(-1, '−') + '<b style="min-width:46px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums">' + n + 'x</b>' + bt(1, '+') + '</span></div>'
+      + '<div style="margin-top:10px;font-size:13px;line-height:1.45;color:#C9C7C2">' + (on ? '<b style="color:#fff">' + n + 'x de R$ ' + brl(vp) + '</b> · conta só a parcela de cada mês. Quando o banco lançar as parcelas, elas tomam o lugar desta compra e herdam nome e categoria. Salve pra valer.' : 'Se o banco mostra o valor cheio mas a compra foi parcelada, escolha em quantas vezes e salve.') + '</div></div></div></span>';
+  }
   function header(eyebrow) {
     const cor = S.catId ? catCor(catAtual()) : '#F2F0EB';
-    return '<div style="display:flex;justify-content:space-between;align-items:flex-end;height:92px;flex:none"><div style="min-width:0;overflow:visible;position:relative;z-index:1"><div style="font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#9A9AA3">' + eyebrow + '</div><div data-ttl style="font-size:64px;font-weight:700;letter-spacing:-.06em;line-height:1;padding:.14em .08em .22em 0;margin:calc(6px - .14em) -.08em calc(-6px - .22em) 0;white-space:nowrap;overflow:visible">' + esc(S.nome || (S.isNew ? 'Nova transação' : '—')) + '</div>' + parcSelo() + '</div>'
+    return '<div style="display:flex;justify-content:space-between;align-items:flex-end;height:92px;flex:none"><div style="min-width:0;overflow:visible;position:relative;z-index:1"><div style="font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#9A9AA3">' + eyebrow + '</div><div data-ttl style="font-size:64px;font-weight:700;letter-spacing:-.06em;line-height:1;padding:.14em .08em .22em 0;margin:calc(6px - .14em) -.08em calc(-6px - .22em) 0;white-space:nowrap;overflow:visible">' + esc(S.nome || (S.isNew ? 'Nova transação' : '—')) + '</div>' + (parcSelo() || adSelo()) + '</div>'
       + (editavelValor() ? '<div data-tot style="display:flex;align-items:flex-end;gap:18px">' + dirToggle() + '<div style="display:flex;align-items:flex-end;gap:8px"><span data-in="total" data-alert-target="total" class="txtot ' + (S.alertField === 'total' ? 'txalert-text' : '') + '" contenteditable="plaintext-only" inputmode="decimal" spellcheck="false" style="display:block;min-width:150px;outline:0;text-align:right;font-family:inherit;font-size:96px;font-weight:700;letter-spacing:-.065em;line-height:.8;height:78px;white-space:nowrap;cursor:text;color:' + cor + '">' + (S.totalV ? brl(S.totalV) : '') + '</span><small style="font-size:20px;color:#F2F0EB;margin-bottom:2px">R$</small></div></div>'
       : '<div data-tot style="text-align:right;padding-right:' + 0 + 'px"><div style="font-size:76px;font-weight:700;letter-spacing:-.065em;line-height:.8;margin-top:12px;color:' + cor + ';transition:color .3s ease">' + brl(total()) + '<small style="font-size:20px;color:#F2F0EB;letter-spacing:0;margin-left:8px">R$</small></div></div>') + '</div>';
   }
@@ -1751,7 +1767,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const delLink = podeExcluir ? '<span data-a="askdel" style="position:absolute;left:' + (!S.isNew && S.row && S.row.id ? 62 : 26) + 'px;top:26px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#FF6B5A;cursor:pointer;opacity:.85;transition:opacity .25s ease" onmouseover="this.style.opacity=\'1\'" onmouseout="this.style.opacity=\'.85\'">' + svg('trash', 13, 2.2) + 'Excluir transação</span>' : '';
     // mesclar: junta este lançamento com outro que é o mesmo gasto (src/mescla.js); se já foi mesclado, mostra a marca e o Desfazer
     const mesclado = S.row && S.row.mescla;
-    const mesIc = '<svg width="17" height="17" viewBox="0 0 257 257" fill="currentColor" aria-hidden="true"><path d="M194.578 78.0376C196.42 78.2436 206.831 89.5561 209.086 91.6219C200.033 100.822 190.924 109.968 181.761 119.059C185.316 118.554 189.35 118.663 192.972 118.665L207.656 118.68C223.753 118.681 240.051 118.554 256.131 118.749C256.058 124.193 255.818 133.28 256.213 138.583L206.383 138.616L192.254 138.611C189.03 138.607 184.613 138.773 181.553 138.137C184.347 141.26 187.91 144.703 190.885 147.694C196.24 153.486 203.389 160.301 209.021 165.99C207.911 167.449 205.348 169.856 203.942 171.246C200.96 174.212 197.953 177.153 194.921 180.068C187.217 171.776 177.964 162.843 169.924 154.693C161.793 146.452 152.396 136.379 144.087 128.673C160.456 111.591 178.122 95.0729 194.578 78.0376Z"/> <path d="M60.8315 78.0394C61.3323 78.0701 61.6315 78.1809 61.9903 78.5359C67.438 83.9251 72.9103 89.4431 78.3188 94.8606L112.119 128.614C111.084 129.456 108.787 131.922 107.749 132.977L99.9405 140.87L72.6443 168.537C70.6163 170.593 63.129 178.45 61.3038 179.694C60.172 179.344 49.0213 168.011 47.1108 166.121L64.8093 148.158C68.0535 144.918 71.2765 141.657 74.4778 138.375C68.3945 138.99 57.6535 138.515 51.1135 138.605C34.2018 138.838 16.9803 138.379 0.0842819 138.591C0.173282 131.97 0.173032 125.348 0.0837822 118.726L63.5938 118.654C67.0418 118.652 71.068 118.516 74.4275 119.056C66.2755 110.237 55.7575 100.317 47.1073 91.7059C48.4585 90.5524 50.719 88.1259 52.0328 86.8064L60.8315 78.0394Z"/> <path d="M156.78 0.178609L218.778 0.159859C222.246 0.159359 226.166 0.0628606 229.576 0.501611C233.451 0.970111 237.198 2.17561 240.618 4.05336C247.471 7.79411 252.548 14.1164 254.721 21.6159C256.776 28.7131 256.091 39.9534 256.078 47.6274L256.076 78.9881C256.081 84.5279 256.091 92.2571 256.086 98.0286C255.981 98.2176 255.876 98.4066 255.771 98.5959C250.446 98.3689 241.396 98.4226 236.063 98.5881C236.303 88.6701 236.141 78.1699 236.136 68.1946L236.171 32.9361C236.068 20.0316 229.956 20.1271 219.323 20.1631L205.062 20.2116C188.914 20.1031 172.766 20.1159 156.619 20.2496C156.921 15.3776 156.15 4.20811 156.78 0.178609Z"/> <path d="M29.0048 0.240607C52.0145 -0.286393 76.4375 0.226608 99.595 0.159858C99.4228 3.15661 99.554 6.95386 99.5293 10.0154C99.504 13.1394 99.3018 17.2576 99.5595 20.2939C98.3203 20.1976 96.8098 20.1804 95.5618 20.1759C80.6873 20.1221 65.8028 20.1641 50.9285 20.1551L37.1263 20.1476C30.6585 20.1489 21.8158 19.4919 20.4618 27.7359C19.582 33.0926 20.079 42.0996 20.1005 47.7656L20.096 81.3156C20.0958 85.6726 19.8428 94.5841 20.2818 98.6199C14.5383 98.3844 5.80203 98.4339 0.0830345 98.5906C0.363034 82.5066 0.000782177 66.2469 0.146282 50.1754C0.208532 43.3254 -0.295466 29.8711 0.941784 23.7744C1.95203 18.9109 4.18978 14.3866 7.44178 10.6319C13.088 4.07086 20.4963 0.880857 29.0048 0.240607Z"/> <path d="M236.333 158.698C242.078 158.947 250.226 158.691 256.148 158.734C255.933 165.543 256.073 173.055 256.073 179.912L256.088 218.821C256.088 229.921 255.658 238.938 247.223 247.321C243.466 251.048 238.786 253.716 233.663 255.048C227.408 256.633 215.231 256.186 208.368 256.186L176.221 256.188C169.678 256.163 163.136 256.183 156.593 256.248C156.97 251.376 156.663 241.466 156.668 236.181L218.711 236.193C221.691 236.193 225.146 236.293 227.998 235.993C230.731 235.921 235.283 232.001 235.643 229.253C236.528 222.461 236.148 213.522 236.141 206.691L236.133 170.159C236.131 168.329 235.906 159.919 236.333 158.698Z"/> <path d="M0.359533 158.69C2.31153 158.839 5.58454 158.715 7.61754 158.704L20.1718 158.724C20.1473 159.279 20.131 159.835 20.1235 160.391C19.9573 175.519 20.12 190.861 20.1048 206.008L20.0853 219.513C20.0828 222.108 19.8215 226.458 20.433 228.871C22.5288 237.138 30.9255 236.218 36.9988 236.201L51.0523 236.166C67.1655 236.153 83.4763 236.328 99.5688 236.156C99.4415 239.853 99.043 253.263 99.6655 256.196C95.754 256.311 91.1688 256.171 87.195 256.176L58.6195 256.196L40.2615 256.181C33.377 256.168 26.3513 256.566 19.7818 254.166C12.319 251.423 6.25979 245.816 2.94929 238.588C-1.91121 228.053 0.879534 205.616 0.145784 193.573C-0.0147157 190.939 -0.0257168 159.732 0.359533 158.69Z"/></svg>';   // vetor do Jay (figma/icones/mesclar.svg)
+    const mesIc = KD.MESCLA_SVG(17);   // vetor do Jay (figma/icones/mesclar.svg)
     const mesLink = !S.isNew && S.row && S.row.id ? '<span data-a="' + (mesclado ? 'desmescla' : 'mescla') + '" role="button" aria-label="' + (mesclado ? 'Desfazer mescla' : 'Mesclar com outro lançamento') + '" class="txmes" style="position:absolute;left:22px;top:21px;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:' + (mesclado ? '#F0C24B' : '#7C7C85') + ';cursor:pointer;transition:color .25s ease,background .25s ease" onmouseover="this.style.color=\'' + (mesclado ? '#F6D472' : '#B4B4BA') + '\';this.style.background=\'rgba(255,255,255,.06)\'" onmouseout="this.style.color=\'' + (mesclado ? '#F0C24B' : '#7C7C85') + '\';this.style.background=\'transparent\'">' + mesIc + '</span>' : '';
     // balão do Mesclar: fica fora da coluna (que tem máscara), centralizado em cima do botão (30/11)
     const mesTip = mesLink ? '<span data-mestip>' + mesIc.replace('width="17" height="17"', 'width="15" height="15"') + (mesclado ? 'Mesclado ' + (S.row.mescla === 'auto' ? 'automaticamente' : 'por você') + '. Clique para desfazer.' : 'Mesclar com outro lançamento (é o mesmo gasto)') + '</span>' : '';
@@ -2073,7 +2089,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     S.busy = true; S.msg = ''; render();
     S.partes = S.partes.filter(p => p.valor > 0);
-    const d = { parc: S.parc || 1, isNew: !!S.isNew, totalV: S.totalV, dir: S.dir, meio: S.meio, id: S.row.id, nome: S.nome, obs: S.obs, iso: S.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, notaDirty: S.notaDirty, partesDirty: S.partesDirty, nota: S.nota, itens: S.itens, partes: S.partes, trab: !!S.trab, sempre: !!S.sempre, sempre0: !!S.sempre0, chaves: chavesDe(S.row) };
+    const d = { parc: S.parc || 1, parcAd: adiantavel() ? (S.parcAd || 1) : null, isNew: !!S.isNew, totalV: S.totalV, dir: S.dir, meio: S.meio, id: S.row.id, nome: S.nome, obs: S.obs, iso: S.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, notaDirty: S.notaDirty, partesDirty: S.partesDirty, nota: S.nota, itens: S.itens, partes: S.partes, trab: !!S.trab, sempre: !!S.sempre, sempre0: !!S.sempre0, chaves: chavesDe(S.row) };
     try { await KD.txSave(comp, d); if (stay && S) { const r = KD.M.rowById[S.row.id]; if (r) { const inl = S.inline; S = init(r); S.inline = inl; S.mode = 'dados'; S.base = dirtyKey(); render(); } else TX.close(); } else TX.close(); }
     catch (e) { console.error('[kontar] salvar transação', e); S.busy = false; S.msg = 'Não consegui salvar: ' + ((e && e.message) || 'erro'); render(); }
   }
@@ -2163,7 +2179,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'anotar') anotar();
       else if (a === 'goest') { const n = S.row.e; TX.close(true); comp.goEst(n); }
       else if (a === 'full') { const r = S.row; TX.openFull(comp, r); }
-      else if (a === 'parc') { S.parc = (S.parc || 1) % 12 + 1; render(); }
+      else if (a === 'parc') { S.parc = (S.parc || 1) % 24 + 1; render(); }
+      else if (a === 'parcad') { S.parcAd = Math.max(1, Math.min(24, (S.parcAd || 1) + Number(v || 0))); render(); }
       else if (a === 'trab') { S.trab = !S.trab; if (!S.trab) S.sempre = false; render(); }
       else if (a === 'sempre') { if (S.trab) { S.sempre = !S.sempre; render(); } }
       else if (a === 'dir') { S.dir = v; render(); if (S.inline && !S.cheio) salvarReduzido(); }
@@ -2290,6 +2307,20 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     });
     window.addEventListener('keydown', function esc1(e) { if (e.key === 'Escape') { window.removeEventListener('keydown', esc1); if (layer && S && !S.busy) fecha(); } });
     requestAnimationFrame(() => { layer.style.opacity = '1'; layer.firstElementChild.style.transform = 'none'; });
+  };
+  /* Pra revisar (mescla com nomes diferentes): "É a mesma" tira a marca; "Separar" desfaz e a mescla automática não junta de novo (kontar_mescla_confere) */
+  MS.confere = async (row, ok, ev) => {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    if (!row || !row.id || MS._conf) return;
+    if (KD.isDemo()) { alert('Conta de demonstração: conferir mescla fica travado.'); return; }
+    const alvo = ev && ev.currentTarget; if (alvo) { alvo.style.opacity = '.5'; alvo.style.pointerEvents = 'none'; }
+    MS._conf = true;
+    try {
+      const r = await KD.sb.rpc('kontar_mescla_confere', { p_id: row.id, p_ok: !!ok });
+      if (r.error) { alert('Não consegui ' + (ok ? 'confirmar' : 'separar') + ': ' + (r.error.message || 'erro')); return; }
+      if (KD.tx && KD.tx.isOpen && KD.tx.isOpen(row.id)) KD.tx.close(true);
+      await atualiza();
+    } finally { MS._conf = false; if (alvo && alvo.isConnected) { alvo.style.opacity = ''; alvo.style.pointerEvents = ''; } }
   };
   MS.desfazer = async row => {
     if (!row || !row.id) return;
