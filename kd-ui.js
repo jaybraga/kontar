@@ -880,7 +880,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   };
 
   /* o que a tela do Extrato lê */
-  X.lista = comp => { X.atual(comp); const cats = comp.state.cats || {}; return X.pend.filter(r => !cats[r.id]).concat(X.rows); };
+  X.lista = comp => { X.atual(comp); const cats = comp.state.cats || {}; return X.pend.filter(r => !cats[r.id] || r.mconf).concat(X.rows); };   // mescla pra conferir fica até É a mesma / Separar
   X.dia = r => r && X.porDia[r.iso];
   X.resumo = () => { const d = X.dados; if (!d) return { tot: 0, top: null, n: 0, at: [] };
     return { tot: Number(d.tot) || 0, top: d.top ? [d.top[0], Number(d.top[1]) || 0] : null, n: d.n || 0, at: Array.from({ length: d.a || 0 }, (_, i) => i ? {} : { e: d.aName || '' }) }; };
@@ -2180,8 +2180,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'anotar') anotar();
       else if (a === 'goest') { const n = S.row.e; TX.close(true); comp.goEst(n); }
       else if (a === 'full') { const r = S.row; TX.openFull(comp, r); }
-      else if (a === 'parc') { S.parc = (S.parc || 1) % 24 + 1; render(); }
-      else if (a === 'parcad') { S.parcAd = Math.max(1, Math.min(24, (S.parcAd || 1) + Number(v || 0))); KD._adFix = true; render(); }
+      else if (a === 'parc') { S.parc = (S.parc || 1) % 48 + 1; render(); }
+      else if (a === 'parcad') { S.parcAd = Math.max(1, Math.min(48, (S.parcAd || 1) + Number(v || 0))); KD._adFix = true; render(); }
       else if (a === 'trab') { S.trab = !S.trab; if (!S.trab) S.sempre = false; render(); }
       else if (a === 'sempre') { if (S.trab) { S.sempre = !S.sempre; render(); } }
       else if (a === 'dir') { S.dir = v; render(); if (S.inline && !S.cheio) salvarReduzido(); }
@@ -2401,6 +2401,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (chave) (res || []).forEach(b => { if (b && b.domain && (nz(b.name).replace(/ /g, '') + '|' + nz(b.domain.split('.')[0]).replace(/[^a-z0-9]/g, '')).includes(chave)) add(b.domain); });
     return (opCache[k] = doms.slice(0, 6).map(d => ({ dom: d, url: doG.has(d) ? 'https://www.google.com/s2/favicons?domain=' + d + '&sz=128' : 'https://cdn.brandfetch.io/domain/' + d + '/w/128/h/128/icon?c=' + CID })));
   };
+
+  /* menu do ícone aberto: ⌘V cola a imagem copiada (ou um link de imagem) — o componente expõe _esPaste (build.py, "icone: colar") */
+  document.addEventListener('paste', e => { const c = KD.comp; if (c && c.state && c.state.es && c.state.es.lgm && c._esPaste) c._esPaste(e); });
 
   /* ---------- gravação do merge ---------- */
   KD.estMerge = async (orig, nomes, id) => {
