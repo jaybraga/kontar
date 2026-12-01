@@ -111,13 +111,14 @@
     /* resumo do mês atual calculado no servidor: vem junto com as tabelas */
     const pS = KD.calcSrv() ? Promise.all([KD.srv.buscaGeral(), KD.srv.buscaMes(mIdx(KD.today)), leve ? KD.srv.buscaEst() : null]).catch(e => console.error(e)) : null;
     const pSob = KD.srv.buscaSobra().catch(e => console.error(e));   // sobra até o próximo salário (card Saldo)
-    const [lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas] = await Promise.all([
+    const [lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas, estabs] = await Promise.all([
       leve ? vazio : all(sb, 'v_lancamento'), leve ? vazio : all(sb, 'transactions', 'id,card_id,account_id,category_id,categoria_origem,fora_do_comum,chave,created_at,transfer_id,mesclada_em,mescla_origem,mescla_antes,of_status,of_vence,parcela_n,parcela_de,compra_valor,compra_data,compra_chave'),
       leve ? vazio : all(sb, 'installments', 'transaction_id,numero,valor,data_caixa'), all(sb, 'cards'), all(sb, 'card_cycles'), all(sb, 'accounts'),
       all(sb, 'categories'), all(sb, 'merchant_aliases'), all(sb, 'goals'), all(sb, 'user_prefs'), all(sb, 'profiles'),
-      leve ? vazio : all(sb, 'transaction_parts').catch(() => []), leve ? vazio : all(sb, 'transaction_items').catch(() => []), leve ? vazio : all(sb, 'transaction_notas').catch(() => [])
+      leve ? vazio : all(sb, 'transaction_parts').catch(() => []), leve ? vazio : all(sb, 'transaction_items').catch(() => []), leve ? vazio : all(sb, 'transaction_notas').catch(() => []),
+      all(sb, 'estabelecimentos', 'id,nome,juntado_em').catch(() => [])   // cadastro com código fixo (kontar_37)
     ]);
-    KD.raw = { lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas };
+    KD.raw = { lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas, estabs };
     build();
     if (pS) await pS; await pSob;
     if (leve) aplicaLeve();
@@ -177,6 +178,15 @@
   /* o que a tela mostra de uma parcela: selo "2/3", nome sem o "02/03" do banco e a linha de baixo com a compra */
   /* ícone de mescla (do Jay, 01/12): três caminhos que viram uma seta pra direita */
   KD.MESCLA_SVG = (sz, st) => '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 261.55 273.81" fill="currentColor" aria-hidden="true" style="display:block;flex:none' + (st ? ';' + st : '') + '"><path d="M101.35,64.91c-16.43-3.88-27.24-19.34-25.31-35.86S91.82.34,108,0s30.78,11.73,33.18,27.96-7.65,32.13-23.94,36.68c1.42,19.95,10.56,39.15,26.45,50.97,9.26,6.89,20.24,11.04,31.61,12.6l6.03.52h49.81s-25.64-25.73-25.64-25.73c-2.95-2.96-2.27-7.8.41-10.57s7.78-3.55,10.78-.55l44.86,44.79-44.85,44.74c-3.09,3.08-8.33,2.14-10.93-.71-2.9-3.19-2.91-7.94.26-11.11l24.98-24.99-34.19.16-11.26-.03c-12.06-.03-23.63-2.12-34.71-6.81-12.43-5.27-23.23-13.28-31.45-24.05C108.48,99.95,102.41,82.86,101.35,64.91ZM108.69,49.78c9.34,0,16.91-7.57,16.91-16.91s-7.57-16.91-16.91-16.91-16.9,7.57-16.9,16.91S99.36,49.78,108.69,49.78Z"/><path d="M141.06,236.93c2.45,19.73-13.19,37-32.81,36.88-16.67-.1-30.92-12.84-32.51-29.73v-6c1.14-14.33,11.68-26.09,25.61-29.26,1.62-27.6,15.46-53.46,39.34-67.82,6.51,3.41,12.99,5.89,20.27,8-5.34,2.09-10.09,4.32-14.79,7.38-17.67,12.15-27.37,31.61-28.93,52.89C130.08,212.89,139.43,223.8,141.06,236.93ZM108.43,257.84c9.33,0,16.9-7.57,16.9-16.91s-7.57-16.9-16.9-16.9-16.9,7.57-16.9,16.9S99.09,257.84,108.43,257.84Z"/><path d="M.4,143.05l-.4-2.78.06-6.8c1.78-15.6,14.36-27.68,29.66-29.05s30.31,8.51,34.67,23.91h58.47s8.38,6.88,8.38,6.88c.91.42,1.59.94,2.44,1.75l-4.56,3.25-3.5,2.75-2.1,2.08h-58.88c-3.8,15.23-17.63,25.44-32.97,24.96C16.42,169.52,3.23,158.46.4,143.05ZM32.73,154.06c9.34,0,16.91-7.57,16.91-16.91s-7.57-16.91-16.91-16.91-16.91,7.57-16.91,16.91S23.39,154.06,32.73,154.06Z"/></svg>';
+  /* estabelecimento com código fixo (kontar_37/38): cada chave do banco pertence a um lugar (merchant_aliases.estab_id).
+     KD.estId(nome) → código do lugar; KD.estPorId(código) → o item da lista (segue "juntado em" até o lugar ativo). */
+  KD.estId = nome => { const M = KD.M || {}, e = (M.estByName || {})[nome]; if (!e) return null; for (const k of e.chaves || []) { const m = (M.maByChave || {})[k]; if (m && m.estab_id) return m.estab_id; } return null; };
+  KD.estPorId = id => {
+    const M = KD.M || {}, L = (KD.raw && KD.raw.estabs) || [], by = Object.fromEntries(L.map(x => [x.id, x]));
+    let cur = id; for (let i = 0; i < 20 && by[cur] && by[cur].juntado_em; i++) cur = by[cur].juntado_em;   // juntado: leva pro principal
+    const ks = new Set(Object.values(M.maByChave || {}).filter(m => m.estab_id === cur).map(m => m.chave));
+    return (M.est || []).find(e => (e.chaves || []).some(k => ks.has(k))) || null;
+  };
   KD.parc = r => {
     const p = r && r.pc;
     if (!p && r && r.cardId && (r.x || 1) >= 2 && r.out > 0) {   // compra cheia marcada em N vezes (lançada à mão ou "processando"): até o banco lançar as parcelas

@@ -5382,23 +5382,24 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 
 /* Kontar · link próprio pra transação e estabelecimento (01/12/2026)
    O endereço acompanha o que está aberto, sem criar entrada nova no histórico:
-     #/estabelecimentos/<chave>  → vista expandida do estabelecimento (chave do banco: não muda ao renomear)
+     #/estabelecimentos/<código> → vista expandida do estabelecimento (código fixo: não muda ao renomear nem ao juntar)
      #/<página>/t/<id>           → painel da transação
    F5 (ou abrir o link) volta pra página, rola até o item e abre de novo. */
 (function () {
   'use strict';
   const KD = window.KD; if (!KD) return;
   const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
-  /* estabelecimento: o link leva uma CHAVE do banco (o nome que vem na fatura, ex.: "VIVOEASY"), não o nome que aparece.
-     Renomear não muda a chave, e juntar leva a chave junto pro principal: o link continua achando o lugar.
-     A escolhida é a menor em ordem alfabética, pra ser sempre a mesma. Sem chave, vai o nome. */
+  /* estabelecimento: o link leva o CÓDIGO fixo do lugar (tabela estabelecimentos, uuid gerado pelo banco).
+     Não muda ao renomear; se o lugar for juntado a outro, o link leva pro principal. Links antigos (pela chave do banco ou pelo nome) continuam abrindo. */
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const chaveDe = nome => { const e = KD.M && KD.M.estByName && KD.M.estByName[nome], ks = ((e && e.chaves) || []).filter(Boolean).slice().sort(); return ks[0] || nome; };
-  const estDe = k => { const M = KD.M || {}; return (M.est || []).find(e => (e.chaves || []).includes(k)) || (M.estByName || {})[k] || null; };   // links antigos (pelo nome) continuam valendo
+  const codDe = nome => (KD.estId && KD.estId(nome)) || chaveDe(nome);
+  const estDe = k => { const M = KD.M || {}; if (UUID.test(k) && KD.estPorId) return KD.estPorId(k); return (M.est || []).find(e => (e.chaves || []).includes(k)) || (M.estByName || {})[k] || null; };
   // o que está aberto agora → endereço
   const alvo = c => {
     const base = KD.urlFor(c.state.page), txId = KD.tx && KD.tx.atual && KD.tx.atual();
     if (txId) return base + (base.includes('#') ? '' : '#') + '/t/' + txId;
-    const es = c.state.es; if (c.state.page === 'estab' && es && es.nome && es.ph !== 'closing') return base + '/' + encodeURIComponent(chaveDe(es.nome));
+    const es = c.state.es; if (c.state.page === 'estab' && es && es.nome && es.ph !== 'closing') return base + '/' + encodeURIComponent(codDe(es.nome));
     return base;
   };
   KD.linkSync = () => {
