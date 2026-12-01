@@ -539,7 +539,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (KD.xt && KD.xt.on()) KD.xt.garante(L.n);
     }
     if (Array.isArray(o.estRowsF)) {
-      const L = lim('estab', JSON.stringify([st.ef, st.eq, st.mes])); KD._more.estab = o.estRowsF.length > L.n;
+      const L = lim('estab', JSON.stringify([st.ef, st.edf, st.eq, st.mes])); KD._more.estab = o.estRowsF.length > L.n;
       KD._estNomes = o.estRowsF.map(r => r.nome0);   // goEst acha a posição do lugar e aumenta o limite até ele
       o.estRowsF = o.estRowsF.slice(0, L.n).map((r, i) => Object.assign({}, r, { an: AN(i, L) }));
     }
@@ -1592,6 +1592,15 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const nextRow = rw.nextElementSibling && rw.nextElementSibling.hasAttribute('data-x-e');
     return { mt: prevRow ? '0px' : '16px', mb: nextRow ? '0px' : '16px' };
   }
+  // observação da compra, só leitura: aparece abaixo da linha (recuada, como as partes) quando a linha abre
+  function obsReveal(rw) {
+    const o = S && S.row && (S.row.obs || '').trim(); if (!o || !rw || rw.querySelector('[data-obsrev]')) return;
+    const d = document.createElement('div'); d.setAttribute('data-obsrev', '1');
+    d.style.cssText = 'display:grid;grid-template-columns:72px minmax(0,1fr) 190px 150px 130px;padding:2px 0 12px;opacity:0;transition:opacity .35s ease';
+    d.innerHTML = '<span></span><div style="grid-column:2/-1;margin-left:18px;padding-top:10px;border-top:1px dashed #2A2A2F;display:flex;gap:10px;align-items:flex-start;color:#9A9AA3;font-size:13px;line-height:1.45"><span style="flex:none;display:flex;margin-top:2px">' + svg('lines', 14, 2.2) + '</span><span style="white-space:pre-wrap;min-width:0;overflow-wrap:anywhere">' + esc(o) + '</span></div>';
+    rw.appendChild(d); void d.offsetHeight; d.style.opacity = '1';
+  }
+  function obsSome() { document.querySelectorAll('[data-obsrev]').forEach(e => { e.style.opacity = '0'; setTimeout(() => e.remove(), 180); }); }
   function inlineReset(h) {
     const { rw, kids } = kidsOf(h);
     if (rw) {
@@ -1701,6 +1710,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       rw.style.height = ''; rw.style.transition = ''; rw.style.clipPath = '';
       host.style.transition = ''; host.style.clipPath = '';
       kids.forEach(k => { kidT0(k); k.style.transform = ''; });
+      obsReveal(rw);
     }, 520);
   };
   TX.openNew = function (c) {
@@ -1729,7 +1739,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   let pendingDone = null;
   TX.close = function (quick) {
     if (pendingDone) { const f = pendingDone; pendingDone = null; clearTimers(); f(); }   // fecha de vez o painel que ainda estava animando saída
-    clearTimers(); camStop();
+    clearTimers(); camStop(); obsSome();
     if (!host) { S = null; return; }
     const inl = S && S.inline, cheio = S && S.cheio, h = host;
     const pn = h.querySelector('[data-pw]'), bd = h.querySelector('[data-bd]'), xi = h.querySelector('[data-xi]');
@@ -1961,7 +1971,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + '<div style="display:flex;gap:10px"><div style="position:relative;flex:1;min-width:0"><input data-in="link" value="' + esc(S.link) + '" placeholder="Cole o link do QR da nota" style="' + fieldCss + 'width:100%;padding-right:46px">' + (S.link ? '<span style="position:absolute;right:48px;top:1px;bottom:1px;width:34px;border-radius:0 26px 26px 0;background:linear-gradient(90deg,transparent,#000 60%);pointer-events:none"></span><span data-a="copylink" title="Copiar link" style="position:absolute;right:11px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;color:' + (S.copied ? '#6AFF2A' : '#9A9AA3') + ';transition:color .2s ease">' + svg(S.copied ? 'check2' : 'copy', 17, 2) + '</span>' : '') + '</div><span data-a="lerlink" style="height:56px;display:flex;align-items:center;padding:0 24px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;letter-spacing:.06em;font-size:13px;text-transform:uppercase;cursor:pointer;flex:none">Ler</span></div>'
       + '<div style="font-size:12.5px;color:#9A9AA3;line-height:1.4">O QR Code da nota abre uma página com os itens. Copie o endereço dela e cole aqui.</div>'
       + '<div style="margin-top:6px;font-size:16px;font-weight:700;color:#F2F0EB">Ou cole o texto da página</div><textarea data-in="texto" placeholder="Abra o link, selecione tudo, copie e cole aqui" style="' + fieldCss + 'flex:1;min-height:0;resize:none"></textarea></div>'
-      + (S.lendo && !S.err ? lendoView() : S.cam && !S.err ? camView() : S.err ? '<div data-up style="display:flex;align-items:center;justify-content:center;border:2px dashed #5A4A1E;border-radius:28px;margin-bottom:4px;padding:0 34px"><div style="display:flex;flex-direction:column;gap:22px;max-width:520px"><div style="display:flex;align-items:flex-start;gap:20px"><span style="flex:none;display:flex;color:#FFC24A">' + warnIco(56) + '</span><div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase;color:#FFC24A">' + esc(S.err.t) + '</span><span style="font-size:13.5px;color:#C9C9D0;line-height:1.45">' + esc(S.err.d) + '</span>' + (S.err.x ? '<span style="font-size:11px;color:#6A6A74;line-height:1.4;word-break:break-word">' + esc(S.err.x) + '</span>' : '') + '</div></div><span data-a="retry" style="align-self:flex-start;margin-left:76px;height:38px;display:flex;align-items:center;gap:8px;padding:0 18px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;letter-spacing:.06em;font-size:12px;text-transform:uppercase;cursor:pointer">' + esc(S.err.btn || 'Tente novamente') + '</span></div><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif,.xml,.pdf,text/xml,application/xml,application/pdf" style="display:none"></div>' : '<label data-up style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;border:2px dashed #3A3A40;border-radius:28px;cursor:pointer;margin-bottom:4px"><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif,.xml,.pdf,text/xml,application/xml,application/pdf" style="display:none"><div style="display:flex;align-items:center;gap:22px"><span style="color:#F2F0EB;display:flex">' + svg('qr', 64, 1.4) + '</span><div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase">Enviar arquivo da nota</span><span style="font-size:12.5px;color:#9A9AA3">Arraste o arquivo aqui ou clique pra escolher</span><span style="font-size:11px;color:#51515C;font-weight:700;letter-spacing:.08em"><b style="color:#9A9AA3">XML · PDF</b> · PNG · JPG · HEIC · DNG</span></div></div>' + camBtn() + '</label>') + '</div>';
+      + (S.lendo && !S.err ? lendoView() : S.cam && !S.err ? camView() : S.err ? '<div data-up style="display:flex;align-items:center;justify-content:center;border:2px dashed #5A4A1E;border-radius:28px;margin-bottom:4px;padding:0 34px"><div style="display:flex;flex-direction:column;gap:22px;max-width:520px"><div style="display:flex;align-items:flex-start;gap:20px"><span style="flex:none;display:flex;color:#FFC24A">' + warnIco(56) + '</span><div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase;color:#FFC24A">' + esc(S.err.t) + '</span><span style="font-size:13.5px;color:#C9C9D0;line-height:1.45">' + esc(S.err.d) + '</span>' + (S.err.x ? '<span style="font-size:11px;color:#6A6A74;line-height:1.4;word-break:break-word">' + esc(S.err.x) + '</span>' : '') + '</div></div><span data-a="retry" style="align-self:flex-start;margin-left:76px;height:38px;display:flex;align-items:center;gap:8px;padding:0 18px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;letter-spacing:.06em;font-size:12px;text-transform:uppercase;cursor:pointer">' + esc(S.err.btn || 'Tente novamente') + '</span></div><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif,.xml,.pdf,text/xml,application/xml,application/pdf" style="display:none"></div>' : '<label data-up style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;border:2px dashed #3A3A40;border-radius:28px;cursor:pointer;margin-bottom:4px"><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif,.xml,.pdf,text/xml,application/xml,application/pdf" style="display:none"><div style="display:flex;align-items:center;gap:22px"><span style="color:#F2F0EB;display:flex">' + svg('qr', 64, 1.4) + '</span><div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase">Enviar arquivo da nota</span><span style="font-size:12.5px;color:#9A9AA3">Arraste o arquivo aqui, clique pra escolher ou cole com ⌘V</span><span style="font-size:11px;color:#51515C;font-weight:700;letter-spacing:.08em"><b style="color:#9A9AA3">XML · PDF</b> · PNG · JPG · HEIC · DNG</span></div></div>' + camBtn() + '</label>') + '</div>';
     return '<div style="flex:1;min-width:0;padding:26px 34px 24px 30px;display:flex;flex-direction:column;gap:22px;box-sizing:border-box">' + header('Ler nota fiscal') + body + footer(primaryBtn('lertexto', 'Ler nota', false)) + '</div>';
   }
 
@@ -2036,8 +2046,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const closeBtn = '<span data-a="close" title="Fechar" style="flex:none;width:44px;height:44px;border-radius:9999px;background:#1C1C20;color:#F2F0EB;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:inset 0 0 0 1px #3A3A40;transition:box-shadow .3s cubic-bezier(.45,0,.55,1)" onmouseover="this.style.boxShadow=\'inset 0 0 0 1px #6A6A72\'" onmouseout="this.style.boxShadow=\'inset 0 0 0 1px #3A3A40\'">' + svg('x', 18, 2.4) + '</span>';
     // padding de baixo (12) + linha + padding de cima da própria linha da transação (12, do template) =
     // o mesmo respiro dos dois lados da linha divisória.
-    const obsBox = '<div style="flex:0 0 100%;min-width:0"><input data-in="obs" value="' + esc(S.obs || '') + '" placeholder="Adicionar observação" autocomplete="off" style="' + fieldCss + 'border-radius:' + PR + 'px;height:46px;padding:0 20px;font-size:14.5px"></div>';   // 1º clique já mostra o campo de observação
-    host.innerHTML = REDUCED_CSS + '<div data-pw style="position:relative;display:flex;flex-wrap:wrap;row-gap:12px;align-items:center;gap:12px;padding:16px ' + PADX + 'px 12px;font-family:Helvetica,Arial,sans-serif;color:#F2F0EB">' + estBit + origemTag + notaInd + catChip + cardChip + editBtn + closeBtn + obsBox + '</div>'
+    host.innerHTML = REDUCED_CSS + '<div data-pw style="position:relative;display:flex;align-items:center;gap:12px;padding:16px ' + PADX + 'px 12px;font-family:Helvetica,Arial,sans-serif;color:#F2F0EB">' + estBit + origemTag + notaInd + catChip + cardChip + editBtn + closeBtn + '</div>'
       + '<div data-sep style="height:1px;margin:0 ' + PADX + 'px;background:#2A2A2F"></div>';
     const pw = host.querySelector('[data-pw]');
     if (first) { stagger([...pw.children], 90, 40, 380); stagger([host.querySelector('[data-sep]')], 90 + 40 * pw.children.length, 0, 380); }
@@ -2417,6 +2426,19 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (S === meu) erroArq('Não consegui abrir o arquivo', 'Tente de novo ou envie outro formato (o XML da nota é o mais certo).');
     }
   }
+  // ⌘V na tela Ler nota fiscal: imagem/arquivo copiado (print, PDF, XML), link do QR ou texto da página (como no menu do ícone)
+  document.addEventListener('paste', ev => {
+    if (!S || S.mode !== 'ler' || S.lendo) return;
+    const cd = ev.clipboardData; if (!cd) return;
+    const it = [...(cd.items || [])].find(i => i.kind === 'file'), f = (cd.files && cd.files[0]) || (it && it.getAsFile());
+    if (f) { ev.preventDefault(); lerArquivo(f); return; }
+    if (ev.target && /^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;   // colando texto num campo: deixa
+    const t = (cd.getData('text/plain') || '').trim(); if (!t) return;
+    ev.preventDefault(); S.err = null;
+    if (/^https?:\/\//i.test(t)) { S.link = t; render(); lerLink(); return; }
+    const its = parseTexto(t);
+    if (its.length) { S.nota = Object.assign({}, S.nota || {}, parseTexto.meta); aceitarItens(its, S.link); } else { S.texto = t; S.msg = 'Não achei itens nesse texto. Confira se copiou a página inteira.'; render(); }
+  });
   async function lerImagem(file) {
     const ext = extOf(file);
     if (file.type === 'application/pdf' || ext === 'pdf') { S.msg = ''; S.err = { t: 'PDF não dá pra ler', d: 'Tire um print da nota (ou da tela com o QR) e envie a imagem.' }; render(); return; }

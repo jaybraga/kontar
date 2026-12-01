@@ -193,6 +193,8 @@
     ((KD.raw && KD.raw.estabs) || []).forEach(e => { if (ids.includes(e.id)) Object.assign(e, patch); });
     ks.forEach(k => { const m = KD.M && KD.M.maByChave && KD.M.maByChave[k]; if (m) Object.assign(m, patch); });
   };
+  // "editado" = você mexeu em algo do lugar (nome, categoria, logo, domínio, sempre pergunta/trabalho, conta da casa, assinatura); senão é "novo", cru como veio do banco
+  KD.estEditado = e => { const M = KD.M || {}; return (e.chaves || []).some(k => { const m = (M.maByChave || {})[k]; return !!(m && (m.apelido || m.category_id || m.sempre_perguntar || m.sempre_trabalho || m.conta_casa || m.assinatura || m.logo_url || m.dominio)); }); };
   KD.estId = nome => { const M = KD.M || {}, e = (M.estByName || {})[nome]; if (!e) return null; for (const k of e.chaves || []) { const m = (M.maByChave || {})[k]; if (m && m.estab_id) return m.estab_id; } return null; };
   KD.estPorId = id => {
     const M = KD.M || {}, L = (KD.raw && KD.raw.estabs) || [], by = Object.fromEntries(L.map(x => [x.id, x]));
