@@ -1205,6 +1205,148 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   document.addEventListener('pointercancel', solta, true);
 })();
 
+/* Kontar · ler a nota a partir do ARQUIVO (01/12/2026, mockups/nota-arquivos.html)
+   - XML da NF-e / NFC-e (o que a Amazon e outras lojas mandam por e-mail): leitura exata.
+   - PDF do DANFE: lê a tabela "Dados dos produtos" pelas posições do texto (o QR, quando há, é tentado antes em txpanel.js).
+   Funções puras (sem DOM): window.KDNOTA.xml(texto) e window.KDNOTA.danfe(paginas). Testáveis no node.
+   Resultado: { itens: [{ nome, qtd, un, valor }], meta: { emitente, cnpj, chave_acesso, emitida_em (AAAA-MM-DD), total } } ou null. */
+(function (g) {
+  'use strict';
+  const r2 = v => Math.round(v * 100) / 100;
+  const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const N = s => semAcento(s).toUpperCase().replace(/\s+/g, ' ').trim();
+  const dec = s => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  const fmtCnpj = d => d && d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (d || null);
+
+  // fecha a conta: frete e impostos/despesas viram linhas próprias; desconto que não veio por item é rateado nos itens.
+  function finaliza(itens, t) {
+    itens = itens.filter(i => i.valor > 0.004);
+    if (!itens.length) return [];
+    const out = itens.map(i => Object.assign({}, i, { valor: r2(i.valor), catId: null }));
+    const soma = () => r2(out.reduce((a, i) => a + i.valor, 0));
+    if (t.frete > 0.004) out.push({ nome: 'Frete', qtd: 1, un: '', valor: r2(t.frete), catId: null });
+    if (t.total > 0) {
+      const dif = r2(t.total - soma());
+      if (dif > 0.009) {
+        const nomes = [t.ipi > 0.004 && 'IPI', t.st > 0.004 && 'ICMS ST', t.seguro > 0.004 && 'Seguro', t.outras > 0.004 && 'Outras despesas'].filter(Boolean);
+        out.push({ nome: nomes.length ? nomes.join(' + ') : 'Outros valores da nota', qtd: 1, un: '', valor: dif, catId: null });
+      } else if (dif < -0.009) {
+        // desconto geral: tira proporcionalmente de cada produto (o frete fica como está)
+        const prods = out.filter(i => i.nome !== 'Frete'), base = prods.reduce((a, i) => a + i.valor, 0);
+        if (base > -dif) { let resto = -dif; prods.forEach((i, k) => { const d = k === prods.length - 1 ? r2(resto) : r2(-dif * i.valor / base); i.valor = r2(i.valor - d); resto = r2(resto - d); }); }
+      }
+    }
+    return out;
+  }
+
+  /* ---------- XML ---------- */
+  function tag(s, nome) { const m = new RegExp('<(?:[\\w-]+:)?' + nome + '(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w-]+:)?' + nome + '>').exec(s); return m ? m[1] : ''; }
+  function tags(s, nome) { const re = new RegExp('<(?:[\\w-]+:)?' + nome + '(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w-]+:)?' + nome + '>', 'g'), out = []; let m; while ((m = re.exec(s))) out.push(m[1]); return out; }
+  const nv = (s, nome) => { const v = parseFloat(tag(s, nome)); return isFinite(v) ? v : 0; };
+  function xml(texto) {
+    const s = String(texto || '');
+    const inf = tag(s, 'infNFe');
+    if (!inf) return null;
+    const dets = tags(inf, 'det');
+    const itens = dets.map(d => {
+      const p = tag(d, 'prod');
+      return { nome: dec(tag(p, 'xProd')).slice(0, 120), qtd: nv(p, 'qCom') || 1, un: dec(tag(p, 'uCom')).toUpperCase().slice(0, 6), valor: nv(p, 'vProd') - nv(p, 'vDesc') };
+    }).filter(i => i.nome);
+    const tot = tag(inf, 'ICMSTot'), emit = tag(inf, 'emit'), ide = tag(inf, 'ide');
+    const chave = ((/Id="NFe(\d{44})"/.exec(s) || [])[1]) || ((/<(?:[\w-]+:)?chNFe>(\d{44})</.exec(s) || [])[1]) || null;
+    const quando = (tag(ide, 'dhEmi') || tag(ide, 'dEmi') || '').slice(0, 10);
+    const total = nv(tot, 'vNF');
+    const lista = finaliza(itens, { total, frete: nv(tot, 'vFrete'), ipi: nv(tot, 'vIPI') + nv(tot, 'vIPIDevol'), st: nv(tot, 'vST') + nv(tot, 'vFCPST'), seguro: nv(tot, 'vSeg'), outras: nv(tot, 'vOutro') });
+    if (!lista.length) return null;
+    const cnpj = tag(emit, 'CNPJ') || tag(emit, 'CPF');
+    return { itens: lista, meta: { emitente: dec(tag(emit, 'xFant') || tag(emit, 'xNome')) || null, cnpj: fmtCnpj(cnpj), chave_acesso: chave, emitida_em: /^\d{4}-\d{2}-\d{2}$/.test(quando) ? quando : null, total: total || r2(lista.reduce((a, i) => a + i.valor, 0)), modelo: tag(ide, 'mod') || null } };
+  }
+  // XML que não é de NF-e: diz o que é, pra mensagem de erro
+  const xmlTipo = texto => /<(?:[\w-]+:)?(CompNfse|Nfse|NFSe|infNFSe|DPS)\b/i.test(texto) ? 'nfse' : /<(?:[\w-]+:)?(infCte|CTe)\b/.test(texto) ? 'cte' : /<(?:[\w-]+:)?(procEventoNFe|evento)\b/.test(texto) ? 'evento' : 'outro';
+
+  /* ---------- PDF (DANFE) ----------
+     paginas: [{ itens: [{ s, x, y, w }] }] com y de cima pra baixo (em pontos do PDF). */
+  const ehNum = s => /^-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/.test(String(s).replace(/^R\$\s*/, '').trim());
+  const num = s => { const t = String(s).replace(/^R\$\s*/, '').trim(); return Number(t.replace(/\./g, '').replace(',', '.')) || 0; };
+  function linhas(its, tol) {
+    const ord = its.slice().sort((a, b) => a.y - b.y || a.x - b.x), out = [];
+    ord.forEach(i => { const l = out.length && Math.abs(out[out.length - 1].y - i.y) <= tol ? out[out.length - 1] : null; if (l) l.its.push(i); else out.push({ y: i.y, its: [i] }); });
+    out.forEach(l => l.its.sort((a, b) => a.x - b.x));
+    return out;
+  }
+  function colunasDoCabecalho(its, hy) {
+    const nucleo = its.filter(i => Math.abs(i.y - hy) <= 3 && !ehNum(i.s)).sort((a, b) => a.x - b.x);
+    const cols = [];
+    nucleo.forEach(i => { const c = cols.length && i.x <= cols[cols.length - 1].x1 + 1.5 ? cols[cols.length - 1] : null; if (c) { c.t += ' ' + i.s; c.x1 = Math.max(c.x1, i.x + i.w); } else cols.push({ t: i.s, x0: i.x, x1: i.x + i.w }); });
+    // rótulos em duas linhas ("VALOR" / "UNIT."): o pedaço de cima/baixo entra na coluna que ele cobre
+    its.filter(i => Math.abs(i.y - hy) > 3 && Math.abs(i.y - hy) <= 10 && !ehNum(i.s)).forEach(i => { const cx = i.x + i.w / 2, c = cols.find(c => cx >= c.x0 - 4 && cx <= c.x1 + 4); if (c) c.t += ' ' + i.s; });
+    cols.forEach((c, k) => { c.b0 = k ? (cols[k - 1].x1 + c.x0) / 2 : -1e9; });
+    cols.forEach((c, k) => { c.b1 = k + 1 < cols.length ? cols[k + 1].b0 : 1e9; const t = N(c.t);
+      c.k = /DESCRI/.test(t) ? 'desc' : /QUANT|QTD|QTDE/.test(t) ? 'qtd' : /UNIT/.test(t) ? 'vunit' : /TOTAL/.test(t) && !/TRIB|BASE|B\.?\s?C/.test(t) ? 'vtot' : /\bDESC/.test(t) ? 'vdesc' : /(^|\s)UN(\.|ID|\s|$)|UNIDADE/.test(t) ? 'un' : /NCM/.test(t) ? 'ncm' : /COD/.test(t) ? 'cod' : 'x'; });
+    return cols;
+  }
+  const MARCA = /HOMOLOGA|SEM VALOR FISCAL|CANCELADA/;   // marcas d'água que caem no meio da tabela
+  const FIM = /DADOS ADICIONAIS|CALCULO DO ISSQN|INFORMACOES COMPLEMENTARES|RESERVADO AO FISCO|DADOS DO RECEBEDOR/;
+  function limpaNome(s) {
+    return s.replace(/\[\s*NCM[^\]]*\]/gi, ' ').replace(/\s+/g, ' ').trim()
+      .replace(/^(?=[\w.\-\/]*\d)[\w.\-\/]{3,}\s+-\s+/, '')   // "B17025056 - PAPEL…" → "PAPEL…"
+      .replace(/\s*-\s*$/, '').trim();
+  }
+  function itensDaPagina(pg) {
+    const its = pg.itens.filter(i => i.s && i.s.trim());
+    const ls = linhas(its, 2.5);
+    const hl = ls.find(l => { const t = N(l.its.map(i => i.s).join(' ')); return /DESCRI/.test(t) && /UNIT/.test(t) && /TOTAL/.test(t); });
+    if (!hl) return [];
+    const cols = colunasDoCabecalho(its, hl.y), tem = k => cols.some(c => c.k === k);
+    if (!tem('desc') || !tem('vtot')) return [];
+    const fim = (ls.find(l => l.y > hl.y + 3 && FIM.test(N(l.its.map(i => i.s).join(' ')))) || { y: 1e9 }).y;
+    const colDe = i => { const p = ehNum(i.s) ? i.x + i.w / 2 : i.x + 1; return cols.find(c => p >= c.b0 && p < c.b1); };
+    const out = []; let cur = null;
+    ls.filter(l => l.y > hl.y + 3 && l.y < fim && !l.its.every(i => Math.abs(i.y - hl.y) <= 10)).forEach(l => {
+      const por = {}; l.its.forEach(i => { const c = colDe(i); if (c) (por[c.k] = por[c.k] || []).push(i.s.trim()); });
+      const vt = (por.vtot || []).find(ehNum);
+      if (vt) {
+        const q = (por.qtd || []).find(ehNum), vu = (por.vunit || []).find(ehNum), vd = (por.vdesc || []).find(ehNum);
+        const ehUn = s => /^\[?[A-Za-z]{1,4}\]?$/.test(s);
+        const un = (por.un || []).find(ehUn) || (por.qtd || []).find(ehUn) || '';
+        cur = { nome: (por.desc || []).join(' '), qtd: q ? num(q) : 1, un: un.replace(/[\[\]]/g, '').toUpperCase().slice(0, 6), valor: num(vt) - (vd ? num(vd) : 0), vu: vu ? num(vu) : 0 };
+        out.push(cur);
+      } else if (cur) {
+        if (por.desc) cur.nome += ' ' + por.desc.filter(t => !MARCA.test(N(t))).join(' ');
+        if (!cur.un) { const u = (por.un || por.qtd || []).find(s => /^\[?[A-Za-z]{1,4}\]?$/.test(s)); if (u) cur.un = u.replace(/[\[\]]/g, '').toUpperCase().slice(0, 6); }
+      }
+    });
+    return out.map(i => ({ nome: limpaNome(i.nome).slice(0, 120), qtd: i.qtd || 1, un: i.un, valor: i.valor })).filter(i => i.nome && i.valor > 0);
+  }
+  // valor que fica logo abaixo de um rótulo ("VALOR TOTAL DA NOTA", "DATA DA EMISSÃO")
+  function abaixoDe(its, re, tipo) {
+    const lab = its.find(i => re.test(N(i.s))); if (!lab) return null;
+    const mesma = its.filter(i => Math.abs(i.y - lab.y) <= 2 && i.x > lab.x + 1).sort((a, b) => a.x - b.x);
+    const x0 = lab.x - 6, x1 = mesma.length ? mesma[0].x - 1 : lab.x + Math.max(lab.w, 120);
+    const ok = tipo === 'data' ? (s => /\d{2}\/\d{2}\/\d{4}/.test(s)) : ehNum;
+    const c = its.filter(i => i.y > lab.y + 1 && i.y <= lab.y + 24 && ok(i.s.trim()) && i.x + i.w / 2 >= x0 && i.x + i.w / 2 <= x1).sort((a, b) => a.y - b.y)[0];
+    if (!c) return null;
+    if (tipo === 'data') { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(c.s); return m[3] + '-' + m[2] + '-' + m[1]; }
+    return num(c.s);
+  }
+  function danfe(paginas) {
+    const brutos = [].concat(...paginas.map(itensDaPagina));
+    if (!brutos.length) return null;
+    const p1 = paginas[0].itens, texto = paginas.map(p => linhas(p.itens, 2.5).map(l => l.its.map(i => i.s).join(' ')).join('\n')).join('\n');
+    const ch = (/(?:\d{4}\s?){10}\d{4}/.exec(texto) || [''])[0].replace(/\s/g, '');
+    const chave = ch.length === 44 ? ch : null;
+    const em = /RECEBEMOS DE\s+(.+?)\s+OS PRODUTOS/i.exec(texto.replace(/\n/g, ' '));
+    const v = re => abaixoDe(p1, re) || 0;
+    const total = v(/^VALOR TOTAL DA NOTA/);
+    const itens = finaliza(brutos, { total, frete: v(/^VALOR DO FRETE/), ipi: v(/^VALOR (TOTAL )?DO IPI$/), st: v(/^VALOR DO ICMS (ST|SUBST)/), seguro: v(/^VALOR DO SEGURO/), outras: v(/^OUTRAS DESPESAS/) });
+    if (!itens.length) return null;
+    return { itens, meta: { emitente: em ? em[1].trim() : null, cnpj: chave ? fmtCnpj(chave.slice(6, 20)) : null, chave_acesso: chave, emitida_em: abaixoDe(p1, /^DATA (DA|DE) EMISSAO/, 'data'), total: total || r2(itens.reduce((a, i) => a + i.valor, 0)) } };
+  }
+
+  const api = { xml, xmlTipo, danfe, finaliza };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.KDNOTA = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
 /* Kontar · painel de edição da transação (Dados · Ler nota · Dividir)
    Desenhado direto no DOM (fora do template) para não depender do re-render do protótipo. */
 (function () {
@@ -1819,7 +1961,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + '<div style="display:flex;gap:10px"><div style="position:relative;flex:1;min-width:0"><input data-in="link" value="' + esc(S.link) + '" placeholder="Cole o link do QR da nota" style="' + fieldCss + 'width:100%;padding-right:46px">' + (S.link ? '<span style="position:absolute;right:48px;top:1px;bottom:1px;width:34px;border-radius:0 26px 26px 0;background:linear-gradient(90deg,transparent,#000 60%);pointer-events:none"></span><span data-a="copylink" title="Copiar link" style="position:absolute;right:11px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;color:' + (S.copied ? '#6AFF2A' : '#9A9AA3') + ';transition:color .2s ease">' + svg(S.copied ? 'check2' : 'copy', 17, 2) + '</span>' : '') + '</div><span data-a="lerlink" style="height:56px;display:flex;align-items:center;padding:0 24px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;letter-spacing:.06em;font-size:13px;text-transform:uppercase;cursor:pointer;flex:none">Ler</span></div>'
       + '<div style="font-size:12.5px;color:#9A9AA3;line-height:1.4">O QR Code da nota abre uma página com os itens. Copie o endereço dela e cole aqui.</div>'
       + '<div style="margin-top:6px;font-size:16px;font-weight:700;color:#F2F0EB">Ou cole o texto da página</div><textarea data-in="texto" placeholder="Abra o link, selecione tudo, copie e cole aqui" style="' + fieldCss + 'flex:1;min-height:0;resize:none"></textarea></div>'
-      + (S.cam && !S.err ? camView() : S.err ? '<div data-up style="display:flex;align-items:center;justify-content:center;border:2px dashed #5A4A1E;border-radius:28px;margin-bottom:4px;padding:0 34px"><div style="display:flex;flex-direction:column;gap:22px;max-width:520px"><div style="display:flex;align-items:flex-start;gap:20px"><span style="flex:none;display:flex;color:#FFC24A">' + warnIco(56) + '</span><div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase;color:#FFC24A">' + esc(S.err.t) + '</span><span style="font-size:13.5px;color:#C9C9D0;line-height:1.45">' + esc(S.err.d) + '</span>' + (S.err.x ? '<span style="font-size:11px;color:#6A6A74;line-height:1.4;word-break:break-word">' + esc(S.err.x) + '</span>' : '') + '</div></div><span data-a="retry" style="align-self:flex-start;margin-left:76px;height:38px;display:flex;align-items:center;gap:8px;padding:0 18px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;letter-spacing:.06em;font-size:12px;text-transform:uppercase;cursor:pointer">Tente novamente</span></div><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif" style="display:none"></div>' : '<label data-up style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;border:2px dashed #3A3A40;border-radius:28px;cursor:pointer;margin-bottom:4px"><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif" style="display:none"><div style="display:flex;align-items:center;gap:22px"><span style="color:#F2F0EB;display:flex">' + svg('qr', 64, 1.4) + '</span><div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase">Enviar foto ou print</span><span style="font-size:12.5px;color:#9A9AA3">Arraste a imagem aqui ou clique pra escolher</span><span style="font-size:11px;color:#51515C;font-weight:700;letter-spacing:.08em">PNG · JPG · HEIC · DNG · WEBP</span></div></div>' + camBtn() + '</label>') + '</div>';
+      + (S.lendo && !S.err ? lendoView() : S.cam && !S.err ? camView() : S.err ? '<div data-up style="display:flex;align-items:center;justify-content:center;border:2px dashed #5A4A1E;border-radius:28px;margin-bottom:4px;padding:0 34px"><div style="display:flex;flex-direction:column;gap:22px;max-width:520px"><div style="display:flex;align-items:flex-start;gap:20px"><span style="flex:none;display:flex;color:#FFC24A">' + warnIco(56) + '</span><div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase;color:#FFC24A">' + esc(S.err.t) + '</span><span style="font-size:13.5px;color:#C9C9D0;line-height:1.45">' + esc(S.err.d) + '</span>' + (S.err.x ? '<span style="font-size:11px;color:#6A6A74;line-height:1.4;word-break:break-word">' + esc(S.err.x) + '</span>' : '') + '</div></div><span data-a="retry" style="align-self:flex-start;margin-left:76px;height:38px;display:flex;align-items:center;gap:8px;padding:0 18px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;letter-spacing:.06em;font-size:12px;text-transform:uppercase;cursor:pointer">' + esc(S.err.btn || 'Tente novamente') + '</span></div><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif,.xml,.pdf,text/xml,application/xml,application/pdf" style="display:none"></div>' : '<label data-up style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;border:2px dashed #3A3A40;border-radius:28px;cursor:pointer;margin-bottom:4px"><input data-in="foto" type="file" accept="image/*,.heic,.heif,.dng,.tif,.tiff,.webp,.avif,.xml,.pdf,text/xml,application/xml,application/pdf" style="display:none"><div style="display:flex;align-items:center;gap:22px"><span style="color:#F2F0EB;display:flex">' + svg('qr', 64, 1.4) + '</span><div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:900;letter-spacing:.06em;font-size:14px;text-transform:uppercase">Enviar arquivo da nota</span><span style="font-size:12.5px;color:#9A9AA3">Arraste a imagem aqui ou clique pra escolher</span><span style="font-size:11px;color:#51515C;font-weight:700;letter-spacing:.08em"><b style="color:#9A9AA3">XML · PDF</b> · PNG · JPG · HEIC · DNG</span></div></div>' + camBtn() + '</label>') + '</div>';
     return '<div style="flex:1;min-width:0;padding:26px 34px 24px 30px;display:flex;flex-direction:column;gap:22px;box-sizing:border-box">' + header('Ler nota fiscal') + body + footer(primaryBtn('lertexto', 'Ler nota', false)) + '</div>';
   }
 
@@ -2206,6 +2348,75 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else { S.err = { cam: 1, t: 'QR não é de nota', d: 'O QR foi lido, mas não é um link de nota fiscal. Aponte pro QR Code impresso no fim da nota.', x: txt.slice(0, 80) }; render(); }
     }, 650);
   }
+
+  /* ---------------- ler a nota por arquivo: XML e PDF (01/12/2026, src/nota-arquivo.js, mockups/nota-arquivos.html) ---------------- */
+  function lendoView() {
+    const L = S.lendo;
+    return '<div data-up style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;border:2px dashed #F2F0EB;background:#1C1C20;border-radius:28px;margin-bottom:4px;padding:0 24px;animation:txfade .25s ease"><style>@keyframes txbar{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}</style>'
+      + '<div style="display:flex;align-items:center;gap:12px;padding:10px 16px 10px 12px;border-radius:16px;background:#151518;border:1px solid #2A2A2F;max-width:100%;box-sizing:border-box"><span style="flex:none;width:34px;height:42px;border-radius:6px;background:#2A2A2F;display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;font-size:9px;font-weight:900;letter-spacing:.04em">' + esc(L.ext) + '</span><b style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">' + esc(L.nome) + '</b></div>'
+      + '<div style="width:280px;max-width:100%;height:6px;border-radius:9px;background:#2A2A2F;overflow:hidden"><i style="display:block;height:100%;width:40%;background:#F2F0EB;border-radius:9px;animation:txbar 1.1s ease-in-out infinite"></i></div><span style="font-size:12.5px;color:#9A9AA3">' + esc(L.txt) + '</span></div>';
+  }
+  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+  async function pdfLib() {
+    if (!window.pdfjsLib) {
+      await loadScript(PDFJS + 'pdf.min.js');
+      const w = await (await fetch(PDFJS + 'pdf.worker.min.js')).text();   // worker de outro domínio não abre direto: vai por um blob
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([w], { type: 'text/javascript' }));
+    }
+    return window.pdfjsLib;
+  }
+  function notaLida(r) {   // XML ou PDF deu certo: segue como a nota lida pelo link
+    const m = r.meta || {};
+    S.lendo = null;
+    S.nota = { url: null, chave_acesso: m.chave_acesso || null, emitente: m.emitente || null, cnpj: m.cnpj || null, emitida_em: m.emitida_em || null, total: m.total || null };
+    aceitarItens(r.itens.map(i => ({ nome: i.nome, qtd: i.qtd || 1, un: i.un || '', valor: i.valor, catId: null })), null);
+  }
+  const erroArq = (t, d) => { S.lendo = null; S.msg = ''; S.err = { t, d, btn: 'Enviar outro arquivo' }; render(); };
+  async function lerArquivo(file) {
+    const ext = extOf(file), tp = (file.type || '').toLowerCase(), eXml = ext === 'xml' || /xml/.test(tp), ePdf = ext === 'pdf' || tp === 'application/pdf';
+    if (!eXml && !ePdf) return lerImagem(file);
+    camStop(); S.cam = null; S.err = null; S.msg = '';
+    S.lendo = { nome: file.name || (ePdf ? 'nota.pdf' : 'nota.xml'), ext: ePdf ? 'PDF' : 'XML', txt: ePdf ? 'Lendo o PDF…' : 'Lendo os itens da nota…' }; render();
+    const meu = S;
+    try {
+      if (eXml) {
+        const txt = await file.text();
+        if (S !== meu) return;
+        const r = window.KDNOTA.xml(txt);
+        if (r) return notaLida(r);
+        const k = window.KDNOTA.xmlTipo(txt);
+        return erroArq(k === 'nfse' ? 'Nota de serviço (NFS-e)' : 'Não achei uma nota nesse XML',
+          k === 'nfse' ? 'Esse XML é de nota fiscal de serviço, que ainda não sei ler. Se a loja mandou também a NF-e de produto, envie ela.' : 'Esse XML não parece ser de NF-e ou NFC-e. Confira se enviou o arquivo da nota (não o de cancelamento ou de evento).');
+      }
+      const lib = await pdfLib();
+      const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      if (S !== meu) return;
+      const pgs = [], textos = [];
+      for (let p = 1; p <= Math.min(doc.numPages, 8); p++) {
+        const pg = await doc.getPage(p), vp = pg.getViewport({ scale: 1 }), tc = await pg.getTextContent();
+        const its = tc.items.filter(i => i.str && i.str.trim()).map(i => ({ s: i.str, x: i.transform[4], y: vp.height - i.transform[5], w: i.width }));
+        pgs.push({ itens: its, pg }); textos.push(its.map(i => i.s).join(' '));
+      }
+      // 1) tabela de produtos do DANFE (NF-e)
+      const r = window.KDNOTA.danfe(pgs);
+      if (r) return notaLida(r);
+      // 2) QR Code (cupom de mercado, NFC-e)
+      for (const { pg } of pgs.slice(0, 2)) {
+        const vp = pg.getViewport({ scale: 2.5 }), cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+        await pg.render({ canvasContext: cv.getContext('2d', { willReadFrequently: true }), viewport: vp }).promise;
+        await new Promise(r2 => setTimeout(r2, 20));
+        const f = acharQR(cv);
+        if (f && /^https?:\/\//i.test(f.data)) { if (S !== meu) return; S.lendo = null; S.link = f.data; render(); lerLink(); return; }
+      }
+      // 3) texto da página da consulta impressa em PDF
+      const its = parseTexto(textos.join(' '));
+      if (its.length) { S.lendo = null; S.nota = Object.assign({}, S.nota || {}, parseTexto.meta); return aceitarItens(its, null); }
+      erroArq('Não achei os itens nesse PDF', 'Esse PDF não tem QR Code e a tabela de produtos não deu pra ler. Se a loja mandou também o arquivo .xml, envie ele: é o jeito mais certo.');
+    } catch (e) {
+      console.error('[kontar] ler arquivo', e);
+      if (S === meu) erroArq('Não consegui abrir o arquivo', 'Tente de novo ou envie outro formato (o XML da nota é o mais certo).');
+    }
+  }
   async function lerImagem(file) {
     const ext = extOf(file);
     if (file.type === 'application/pdf' || ext === 'pdf') { S.msg = ''; S.err = { t: 'PDF não dá pra ler', d: 'Tire um print da nota (ou da tela com o QR) e envie a imagem.' }; render(); return; }
@@ -2371,10 +2582,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (k === 'pv') { const kk = el.getAttribute('data-k'); if (kk != null) S.sel = +kk; const p = S.partes[S.sel]; if (p) { p.valor = num(el.value); S.partesDirty = true; } }
       else if (k === 'ptit') { const p = S.partes[S.sel]; if (p) { p.rotulo = el.value; S.partesDirty = true; const lbl = pn.querySelector('[data-drop="' + S.sel + '"] span:nth-of-type(1)'); if (lbl) lbl.textContent = p.rotulo || catName(p.catId); } }
     });
-    pn.addEventListener('change', ev => { const el = ev.target; if (el.getAttribute('data-in') === 'pv') { if (S.pd) S.dirty = true; else render(); } if (el.getAttribute('data-in') === 'foto' && el.files && el.files[0]) lerImagem(el.files[0]); if (el.getAttribute('data-in') === 'camdev') { CAM.dev = el.value; camStart(); } });
+    pn.addEventListener('change', ev => { const el = ev.target; if (el.getAttribute('data-in') === 'pv') { if (S.pd) S.dirty = true; else render(); } if (el.getAttribute('data-in') === 'foto' && el.files && el.files[0]) lerArquivo(el.files[0]); if (el.getAttribute('data-in') === 'camdev') { CAM.dev = el.value; camStart(); } });
     pn.addEventListener('dragstart', ev => { const pd = ev.target.closest && ev.target.closest('[data-pdrag]'); if (pd && !ev.target.closest('[data-drag]')) { ev.dataTransfer.setData('application/x-kd-part', pd.getAttribute('data-pdrag')); ev.dataTransfer.effectAllowed = 'move'; return; } const d = ev.target.closest && ev.target.closest('[data-drag]'); if (d) { ev.dataTransfer.setData('text/plain', d.getAttribute('data-drag')); ev.dataTransfer.effectAllowed = 'move'; } });
     pn.addEventListener('dragover', ev => { if (ev.target.closest && (ev.target.closest('[data-drop]') || ev.target.closest('[data-up]'))) ev.preventDefault(); });
-    pn.addEventListener('drop', ev => { const up = ev.target.closest && ev.target.closest('[data-up]'); if (up && ev.dataTransfer.files && ev.dataTransfer.files[0]) { ev.preventDefault(); lerImagem(ev.dataTransfer.files[0]); return; } const t = ev.target.closest && ev.target.closest('[data-drop]'); if (!t) return; ev.preventDefault(); const pf = ev.dataTransfer.getData('application/x-kd-part'); if (pf !== '') { const a = +pf, b = +t.getAttribute('data-drop'); if (a !== b) { S.merge = { from: a, to: b }; render(); } return; } assign(+ev.dataTransfer.getData('text/plain'), +t.getAttribute('data-drop')); });
+    pn.addEventListener('drop', ev => { const up = ev.target.closest && ev.target.closest('[data-up]'); if (up && ev.dataTransfer.files && ev.dataTransfer.files[0]) { ev.preventDefault(); lerArquivo(ev.dataTransfer.files[0]); return; } const t = ev.target.closest && ev.target.closest('[data-drop]'); if (!t) return; ev.preventDefault(); const pf = ev.dataTransfer.getData('application/x-kd-part'); if (pf !== '') { const a = +pf, b = +t.getAttribute('data-drop'); if (a !== b) { S.merge = { from: a, to: b }; render(); } return; } assign(+ev.dataTransfer.getData('text/plain'), +t.getAttribute('data-drop')); });
   }
   function assign(i, pi) {
     if (!S.partes.length) { S.partes.push({ catId: S.catId, valor: 0, rotulo: '', itens: [] }); pi = 0; S.sel = 0; }
