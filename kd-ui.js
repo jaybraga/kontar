@@ -1630,10 +1630,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (!adiantavel()) return '';
     const n = S.parcAd || 1, tot = S.row.total || 0, vp = n > 1 ? Math.round(tot / n * 100) / 100 : tot, on = n > 1;
     const bt = (d, t) => '<span data-a="parcad" data-v="' + d + '" role="button" style="width:32px;height:32px;border-radius:9999px;display:flex;align-items:center;justify-content:center;border:1px solid #3B2F80;color:#B9A8FF;font-size:18px;font-weight:800;cursor:pointer;user-select:none">' + t + '</span>';
-    return '<span data-parcw style="position:absolute;left:100%;bottom:9px;margin-left:18px;display:flex">'
+    // o balão fica aberto depois de um clique no −/+ (o redesenho tira o :hover) até o mouse sair
+    return '<span data-parcw onmouseleave="KD._adFix=false;var p=this.querySelector(\'[data-parcpop]\');if(p){p.style.opacity=\'\';p.style.pointerEvents=\'\';p.style.transform=\'\'}" style="position:absolute;left:100%;bottom:9px;margin-left:18px;display:flex">'
       + '<span style="display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;box-sizing:border-box;border-radius:9999px;' + (on ? 'background:#1D1840;border:1px solid #3B2F80;color:#B9A8FF' : 'border:1.5px dashed #51515C;color:#C9C7C2') + ';font-size:15px;font-weight:800;letter-spacing:0;white-space:nowrap;cursor:default;font-variant-numeric:tabular-nums">'
       + svg('card', 16, 2.2) + (on ? n + 'x<span data-parct style="color:#8F83D6;font-weight:700">· R$ ' + brl(vp) + '</span>' : 'Parcelada?') + '</span>'
-      + '<div data-parcpop style="position:absolute;left:0;top:100%;padding-top:10px;width:420px;z-index:8"><div style="background:#151518;border:1.5px solid ' + (on ? '#6A4BFF' : '#2A2A2F') + ';border-radius:' + PR + 'px;padding:14px 16px;box-sizing:border-box;box-shadow:0 24px 48px rgba(0,0,0,.6);font-size:16px;font-weight:500;letter-spacing:0;line-height:1.3;color:#F2F0EB;text-align:left">'
+      + '<div data-parcpop style="position:absolute;left:0;top:100%;padding-top:10px;width:420px;z-index:8' + (KD._adFix ? ';opacity:1;pointer-events:auto;transform:none' : '') + '"><div style="background:#151518;border:1.5px solid ' + (on ? '#6A4BFF' : '#2A2A2F') + ';border-radius:' + PR + 'px;padding:14px 16px;box-sizing:border-box;box-shadow:0 24px 48px rgba(0,0,0,.6);font-size:16px;font-weight:500;letter-spacing:0;line-height:1.3;color:#F2F0EB;text-align:left">'
       + '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><b style="font-size:15px;white-space:nowrap">Compra parcelada?</b><span style="display:flex;align-items:center;gap:8px">' + bt(-1, '−') + '<b style="min-width:46px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums">' + n + 'x</b>' + bt(1, '+') + '</span></div>'
       + '<div style="margin-top:10px;font-size:13px;line-height:1.45;color:#C9C7C2">' + (on ? '<b style="color:#fff">' + n + 'x de R$ ' + brl(vp) + '</b> · conta só a parcela de cada mês. Quando o banco lançar as parcelas, elas tomam o lugar desta compra e herdam nome e categoria. Salve pra valer.' : 'Se o banco mostra o valor cheio mas a compra foi parcelada, escolha em quantas vezes e salve.') + '</div></div></div></span>';
   }
@@ -2180,7 +2181,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'goest') { const n = S.row.e; TX.close(true); comp.goEst(n); }
       else if (a === 'full') { const r = S.row; TX.openFull(comp, r); }
       else if (a === 'parc') { S.parc = (S.parc || 1) % 24 + 1; render(); }
-      else if (a === 'parcad') { S.parcAd = Math.max(1, Math.min(24, (S.parcAd || 1) + Number(v || 0))); render(); }
+      else if (a === 'parcad') { S.parcAd = Math.max(1, Math.min(24, (S.parcAd || 1) + Number(v || 0))); KD._adFix = true; render(); }
       else if (a === 'trab') { S.trab = !S.trab; if (!S.trab) S.sempre = false; render(); }
       else if (a === 'sempre') { if (S.trab) { S.sempre = !S.sempre; render(); } }
       else if (a === 'dir') { S.dir = v; render(); if (S.inline && !S.cheio) salvarReduzido(); }
