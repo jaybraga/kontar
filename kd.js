@@ -245,7 +245,10 @@
     M.rowById = Object.fromEntries(M.rowsAll.map(r => [r.id, r]));
     // regra única (igual às visões do banco): meio transferência, vínculo de transferência ou categoria Transferência
     // o salário (prefs.salario.chaves) é renda, mesmo vindo como transferência com o nome do titular (igual a v_kontar_mov.sal)
-    KD.isSal = r => !!(r && r.amt > 0 && r.chave && ((KD.M.prefs && KD.M.prefs.salario && KD.M.prefs.salario.chaves) || []).includes(r.chave));
+    /* salário = renda (igual à coluna sal de v_kontar_mov): categoria "Salário" e as entradas marcadas (chaves). Com "desde", antes dela só as chaves e dali em diante só a categoria */
+    KD.isSal = r => { if (!(r && r.amt > 0)) return false; const s = (KD.M.prefs && KD.M.prefs.salario) || {}, d = s.desde || '', dt = String(r.iso || '').slice(0, 10);
+      const cat = KD.norm(r.c || '') === 'salario', ch = !!r.chave && (s.chaves || []).includes(r.chave);
+      return d ? (dt >= d ? cat : ch) : (cat || ch); };
     const isTransf = (KD.isTransf = r => (r.c === 'Transferência' || r.meio === 'transferencia' || !!r.xfer) && !KD.isSal(r));
     /* estorno no cartão: crédito que não é pagamento de fatura abate o gasto (fica como saída negativa na categoria da compra), não é ganho */
     M.rowsAll.forEach(aplicaEstorno);

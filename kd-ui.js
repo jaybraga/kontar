@@ -5119,6 +5119,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     document.head.appendChild(st);
   }
 
+  const temCatSal = () => Object.values((KD.M && KD.M.catById) || {}).some(c => KD.norm(c.nome || '') === 'salario');
+  const antes = iso => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); };
   /* ---------------- salário: salvar ---------------- */
   KD.salvaSalario = async sal => {
     const P = Object.assign({}, KD.M.prefs); if (sal) P.salario = sal; else delete P.salario; KD.M.prefs = P;
@@ -5158,6 +5160,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + '<div>' + lab('Adianta até (dias)') + '<input data-in="adianta" inputmode="numeric" value="' + esc(st.adianta != null ? st.adianta : (cur.adianta != null ? cur.adianta : 3)) + '"></div></div>'
       + '<div style="margin-top:12px">' + lab('Nome') + '<input data-in="nome" placeholder="Ex.: Empresa" value="' + esc(st.nome != null ? st.nome : (cur.nome || '')) + '"></div>'
       + '<div style="margin-top:12px">' + lab('Vem de (marque as entradas que são o salário)') + '<div style="display:flex;flex-wrap:wrap;gap:8px">' + (fontes.length ? fontes.map(chip).join('') : '<span style="font-size:13px;color:#8A8A93">Nenhuma entrada nos últimos 6 meses.</span>') + '</div></div>'
+      + '<div style="margin-top:10px;font-size:12.5px;color:#8A8A93;line-height:1.45">' + (temCatSal() ? 'Entradas na categoria <b style="color:#C9C7C2">Salário</b> também contam' + (cur.desde ? ' (de ' + ddmm(cur.desde) + ' em diante, só elas: as marcadas acima valem até ' + ddmm(antes(cur.desde)) + ').' : '.') : 'Dica: crie a categoria <b style="color:#C9C7C2">Salário</b> e use nas entradas do salário (lançadas ou importadas): elas contam sozinhas.') + '</div>'
       + (st.err ? '<div style="margin-top:10px;font-size:13px;color:#FF6B5A">' + esc(st.err) + '</div>' : '')
       + '<div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">' + btn('salvar', st.salvando ? 'Salvando…' : 'Salvar', 'pri') + (sal.valor ? btn('cancelar', 'Cancelar') + btn('remover', 'Remover salário') : '') + '</div>';
   }
@@ -5214,9 +5217,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (!(v > 0)) { st.err = 'Informe o valor do salário.'; redesenha(); return; }
       if (!(dia >= 1 && dia <= 31)) { st.err = 'O dia de costume vai de 1 a 31.'; redesenha(); return; }
       if (!(adi >= 0 && adi <= 10)) { st.err = 'Adianta de 0 a 10 dias.'; redesenha(); return; }
-      if (!chs.length) { st.err = 'Marque de onde o salário vem.'; redesenha(); return; }
+      if (!chs.length && !temCatSal()) { st.err = 'Marque de onde o salário vem ou crie a categoria Salário.'; redesenha(); return; }
       st.err = ''; st.salvando = true; redesenha();
-      try { await KD.salvaSalario({ valor: Math.round(v * 100) / 100, dia, adianta: adi, nome: String(st.nome || '').trim(), chaves: chs });
+      try { await KD.salvaSalario(Object.assign({}, cur, { valor: Math.round(v * 100) / 100, dia, adianta: adi, nome: String(st.nome || '').trim(), chaves: chs }));
         Object.assign(st, { edit: false, salvando: false, valor: null, dia: null, adianta: null, nome: null, chs: null }); }
       catch (e) { console.error(e); st.salvando = false; st.err = 'Não deu pra salvar. Tente de novo.'; }
       redesenha();
