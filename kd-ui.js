@@ -2922,10 +2922,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   window.addEventListener('scroll', fecha, true);
 })();
 
-/* Kontar · Casa (02/12/2026, mockups/casa.html; refs do Drive: cards "modules"/"widgets" — brilho de cor por assunto, barra em blocos, número grande)
+/* Kontar · Casa (02/12/2026 · atributos data-kcasa-*: data-casa-host já é do toggle "Conta da casa" em src/sobra.js, mockups/casa.html; refs do Drive: cards "modules"/"widgets" — brilho de cor por assunto, barra em blocos, número grande)
    Dados: kontar_casa(mês) (migrations/kontar_45_casa.sql). As contas fixas são os lugares marcados "conta da casa" em Estabelecimentos.
-   - card da Visão geral ([data-casa-card], no lugar de "Cartões · quanto do limite já foi"): total pago, uma barrinha por conta com balão útil, resumo.
-   - página Casa ([data-casa-host]): números do mês, contas fixas, Casa × Trabalho, variáveis, assinaturas e faturas pagas. */
+   - card da Visão geral ([data-kcasa-card], no lugar de "Cartões · quanto do limite já foi"): total pago, uma barrinha por conta com balão útil, resumo.
+   - página Casa ([data-kcasa-pg]): números do mês, contas fixas, Casa × Trabalho, variáveis, assinaturas e faturas pagas. */
 (function () {
   'use strict';
   const KD = window.KD; if (!KD) return;
@@ -3035,8 +3035,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 
   function desenhaTudo() {
     if (CS.ver !== KD._ver) { CS.ver = KD._ver; CS.dados = {}; }   // os dados mudaram (KD.refresh sobe KD._ver): busca de novo
-    document.querySelectorAll('[data-casa-card]').forEach(h => { try { card(h); } catch (e) { console.error('[kontar] casa card', e); } });
-    document.querySelectorAll('[data-casa-host]').forEach(h => { try { pagina(h); } catch (e) { console.error('[kontar] casa', e); } });
+    // desenha num filho próprio (o nó do template é do React: escrever direto nele quebra a renderização)
+    const meu = h => { let c = h.firstElementChild; if (!c || !c.hasAttribute('data-kcasa-in')) { c = document.createElement('div'); c.setAttribute('data-kcasa-in', '1'); c.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column'; h.appendChild(c); } return c; };
+    document.querySelectorAll('[data-kcasa-card]').forEach(h => { try { card(meu(h)); } catch (e) { console.error('[kontar] casa card', e); } });
+    document.querySelectorAll('[data-kcasa-pg]').forEach(h => { try { const c = meu(h); c.style.display = 'block'; pagina(c); } catch (e) { console.error('[kontar] casa', e); } });
   }
   CS.desenha = desenhaTudo;
   const st = document.createElement('style'); st.textContent = '@keyframes kdCasaIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}'; document.head.appendChild(st);
