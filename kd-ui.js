@@ -3825,7 +3825,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const usados = new Set(), pares = new Set();
     S.rows.forEach(r => {
       r.why = ''; r.grp = 'ok'; r.dup = null; r.par = null; r.porNome = null;
-      if (!r.catUser) r.catId = hist[KD.norm(r.nome)] || null;
+      // 1º a categoria do estabelecimento a que esse nome já pertence (pela chave: "INTERMEDICA" → Hapvida Notredame → Saúde); 2º o histórico por nome
+      // (03/12/2026: o histórico só olhava o nome exibido, que depois de editar/juntar não é mais o nome do banco, e a transação chegava sem categoria)
+      const ma = KD.M.maByChave && KD.M.maByChave[String(r.nome || '').toUpperCase().replace(/\s+/g, '')];
+      if (!r.catUser) r.catId = (ma && !ma.sempre_perguntar && ma.category_id) || hist[KD.norm(r.nome)] || null;
       if (!r.catId) { const k = Object.keys(hist).find(h => h.length >= 4 && (h.startsWith(KD.norm(r.nome)) || KD.norm(r.nome).startsWith(h))); if (k) r.catId = hist[k]; }
       const inc = v => { if (r.incUser == null) r.include = v; };
       if (!r.unskip && S.known.has(r.fitid) && r.fitid) { r.grp = 'skip'; r.why = 'Já importada antes'; return; }
