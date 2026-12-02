@@ -3041,7 +3041,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   CS.desenha = desenhaTudo;
   const st = document.createElement('style'); st.textContent = '@keyframes kdCasaIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}'; document.head.appendChild(st);
   let raf = 0, ultMes = null;
-  new MutationObserver(() => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; const m = mesAtual(); if (m !== ultMes) { ultMes = m; } desenhaTudo(); }); })
+  new MutationObserver(() => { if (raf) return; raf = setTimeout(() => { raf = 0; const m = mesAtual(); if (m !== ultMes) { ultMes = m; } desenhaTudo(); }, 30); })
     .observe(document.documentElement, { childList: true, subtree: true });
 })();
 
