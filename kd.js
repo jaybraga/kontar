@@ -79,7 +79,7 @@
 
 
   /* Categorias padrão do protótipo (§7.3): cor e ordem. O banco guarda o que o usuário mudou. */
-  const CAT_DEF = { 'Trabalho': '#6A4BFF', 'Mercado': '#FF5A1F', 'Casa': '#00E08A', 'Transporte': '#FFB800', 'Assinaturas': '#FF3D8B', 'Lazer': '#6AFF2A', 'Transferência': '#78788A', 'Família': '#FF2424', 'Alimentação': '#FF4B3E', 'Saúde': '#4DA3FF', 'Outros': '#D3B073' };
+  const CAT_DEF = { 'Trabalho': '#6A4BFF', 'Mercado': '#FF5A1F', 'Casa': '#00E08A', 'Transporte': '#FFB800', 'Assinaturas': '#FF3D8B', 'Lazer': '#6AFF2A', 'Transferências': '#78788A', 'Família': '#FF2424', 'Alimentação': '#FF4B3E', 'Saúde': '#4DA3FF', 'Outros': '#D3B073' };
   const ICON_KEYS = ['Alimentação', 'Mercado', 'Casa', 'Transporte', 'Assinaturas', 'Lazer', 'Saúde', 'Trabalho', 'Família', 'Outros'];
   KD.CAT_DEF = CAT_DEF;
 
@@ -112,7 +112,7 @@
     const pS = KD.calcSrv() ? Promise.all([KD.srv.buscaGeral(), KD.srv.buscaMes(mIdx(KD.today)), leve ? KD.srv.buscaEst() : null]).catch(e => console.error(e)) : null;
     const pSob = KD.srv.buscaSobra().catch(e => console.error(e));   // sobra até o próximo salário (card Saldo)
     const [lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas, estabs] = await Promise.all([
-      leve ? vazio : all(sb, 'v_lancamento'), leve ? vazio : all(sb, 'transactions', 'id,card_id,account_id,category_id,categoria_origem,fora_do_comum,chave,created_at,transfer_id,mesclada_em,mescla_origem,mescla_antes,of_status,of_vence,parcela_n,parcela_de,compra_valor,compra_data,compra_chave'),
+      leve ? vazio : all(sb, 'v_lancamento'), leve ? vazio : all(sb, 'transactions', 'id,card_id,account_id,category_id,categoria_origem,fora_do_comum,chave,created_at,transfer_id,mesclada_em,mescla_origem,mescla_antes,of_status,of_vence,parcela_n,parcela_de,compra_valor,compra_data,compra_chave,tipo,tipo_auto,par_id,iof_de,fatura_card_id'),
       leve ? vazio : all(sb, 'installments', 'transaction_id,numero,valor,data_caixa'), all(sb, 'cards'), all(sb, 'card_cycles'), all(sb, 'accounts'),
       all(sb, 'categories'), all(sb, 'merchant_aliases'), all(sb, 'goals'), all(sb, 'user_prefs'), all(sb, 'profiles'),
       leve ? vazio : all(sb, 'transaction_parts').catch(() => []), leve ? vazio : all(sb, 'transaction_items').catch(() => []), leve ? vazio : all(sb, 'transaction_notas').catch(() => []),
@@ -183,7 +183,7 @@
   KD.MESCLA_SVG = (sz, st) => '<svg width="' + sz + '" height="' + sz + '" viewBox="0 0 261.55 273.81" fill="currentColor" aria-hidden="true" style="display:block;flex:none' + (st ? ';' + st : '') + '"><path d="M101.35,64.91c-16.43-3.88-27.24-19.34-25.31-35.86S91.82.34,108,0s30.78,11.73,33.18,27.96-7.65,32.13-23.94,36.68c1.42,19.95,10.56,39.15,26.45,50.97,9.26,6.89,20.24,11.04,31.61,12.6l6.03.52h49.81s-25.64-25.73-25.64-25.73c-2.95-2.96-2.27-7.8.41-10.57s7.78-3.55,10.78-.55l44.86,44.79-44.85,44.74c-3.09,3.08-8.33,2.14-10.93-.71-2.9-3.19-2.91-7.94.26-11.11l24.98-24.99-34.19.16-11.26-.03c-12.06-.03-23.63-2.12-34.71-6.81-12.43-5.27-23.23-13.28-31.45-24.05C108.48,99.95,102.41,82.86,101.35,64.91ZM108.69,49.78c9.34,0,16.91-7.57,16.91-16.91s-7.57-16.91-16.91-16.91-16.9,7.57-16.9,16.91S99.36,49.78,108.69,49.78Z"/><path d="M141.06,236.93c2.45,19.73-13.19,37-32.81,36.88-16.67-.1-30.92-12.84-32.51-29.73v-6c1.14-14.33,11.68-26.09,25.61-29.26,1.62-27.6,15.46-53.46,39.34-67.82,6.51,3.41,12.99,5.89,20.27,8-5.34,2.09-10.09,4.32-14.79,7.38-17.67,12.15-27.37,31.61-28.93,52.89C130.08,212.89,139.43,223.8,141.06,236.93ZM108.43,257.84c9.33,0,16.9-7.57,16.9-16.91s-7.57-16.9-16.9-16.9-16.9,7.57-16.9,16.9S99.09,257.84,108.43,257.84Z"/><path d="M.4,143.05l-.4-2.78.06-6.8c1.78-15.6,14.36-27.68,29.66-29.05s30.31,8.51,34.67,23.91h58.47s8.38,6.88,8.38,6.88c.91.42,1.59.94,2.44,1.75l-4.56,3.25-3.5,2.75-2.1,2.08h-58.88c-3.8,15.23-17.63,25.44-32.97,24.96C16.42,169.52,3.23,158.46.4,143.05ZM32.73,154.06c9.34,0,16.91-7.57,16.91-16.91s-7.57-16.91-16.91-16.91-16.91,7.57-16.91,16.91S23.39,154.06,32.73,154.06Z"/></svg>';
   /* estabelecimento com código fixo (kontar_37/38): cada chave do banco pertence a um lugar (merchant_aliases.estab_id).
      KD.estId(nome) → código do lugar; KD.estPorId(código) → o item da lista (segue "juntado em" até o lugar ativo). */
-  const EST_ATTRS = ['category_id', 'sempre_perguntar', 'sempre_trabalho', 'conta_casa', 'logo_url', 'logo_status', 'dominio', 'assinatura', 'assinatura_ativa', 'assinatura_valor', 'assinatura_dia'];
+  const EST_ATTRS = ['category_id', 'sempre_perguntar', 'sempre_trabalho', 'conta_casa', 'logo_url', 'logo_status', 'dominio', 'assinatura', 'assinatura_ativa', 'assinatura_valor', 'assinatura_dia', 'ignorar'];
   /* grava configurações no lugar dono destas chaves (depois de um renomear/juntar, a chave já está no lugar novo) */
   KD.estSalvar = async (chaves, patch) => {
     const ks = [...new Set((chaves || []).filter(Boolean))]; if (!ks.length || !patch || !Object.keys(patch).length) return;
@@ -208,7 +208,9 @@
       const cd = (KD.M.cardById || {})[r.cardId] || {}, of = cd.of || cd.fonte_modo === 'open_finance' || r.origem === 'open_finance';
       return { on: true, lbl: r.x + 'x', nome: r.e, sub: r.x + 'x de ' + brl2(Math.round(r.total / r.x * 100) / 100) + (of ? ' · aguardando o banco' : '') };
     }
-    if (!p) return { on: false, lbl: '', sub: '', nome: r ? r.e : '' };
+    if (!p) { const m = r && String(r.e || '').match(/^(.*?)\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*$/), a = m ? +m[2] : 0, b = m ? +m[3] : 0;   // "ANUIDADE 03/12": o selo vem do nome quando o banco não manda a parcela
+      if (m && m[1] && a >= 1 && b >= 2 && a <= b && b <= 48) return { on: true, lbl: a + '/' + b, nome: m[1].trim(), sub: '' };
+      return { on: false, lbl: '', sub: '', nome: r ? r.e : '' }; }
     const nome = String(r.e || '').replace(/\s*\d{1,2}\s*\/\s*\d{1,2}\s*$/, '').trim() || r.e, falta = p.de - p.n;
     const quando = p.iso ? ' em ' + ddmm(pd(p.iso)) : '';
     return { on: true, lbl: p.n + '/' + p.de, nome, sub: 'Compra de ' + brl2(p.val || p.de * Math.abs(r.amt)) + quando + (falta > 0 ? ' · ' + (falta === 1 ? 'falta 1' : 'faltam ' + falta) : ' · última parcela') };
@@ -225,7 +227,8 @@
       obs: l.observacao || '', dom: l.dominio || null, logo: l.logo_url || null, created: t.created_at || '', iso: String(l.data_compra).slice(0, 10), xfer: t.transfer_id || null, total: Number(l.valor_total), origem: l.origem || '', mescla: t.mesclada_em && t.mescla_origem ? t.mescla_origem : null, mconf: !!(t.mesclada_em && (t.mescla_conferir || (t.mescla_antes && t.mescla_antes.conferir))), mbanco: t.mescla_banco || '',
       parts: (parts || []).sort((a, b) => a.ordem - b.ordem).map(p => ({ id: p.id, catId: p.category_id, valor: Number(p.valor), auto: !!p.automatica, rotulo: p.rotulo || '' })),
       items: (items || []).sort((a, b) => a.ordem - b.ordem).map(i => ({ id: i.id, nome: i.nome, qtd: Number(i.quantidade) || 1, un: i.unidade || '', valor: Number(i.valor), catId: i.category_id, partId: i.part_id })),
-      nota: nota || null, pc: pcDe(t) };
+      nota: nota || null, pc: pcDe(t),
+      tipo: t.tipo || null, tipoAuto: !!t.tipo_auto, parId: t.par_id || null, par: t.par || null, iofDe: t.iof_de || null, iofs: Array.isArray(t.iofs) ? t.iofs.map(x => ({ id: x[0], v: Number(x[1]) || 0, iso: String(x[2]).slice(0, 10) })) : [], fcard: t.fatura_card || null, fcardId: t.fatura_card_id || null };
   };
   /* estorno no cartão: crédito que não é pagamento de fatura abate o gasto (fica como saída negativa na categoria da compra), não é ganho */
   const aplicaEstorno = KD.aplicaEstorno = r => { if (r.card && r.inn > 0 && !KD.isTransf(r) && !/pagamento|inclus[aã]o de pagamento|^ajuste a d[eé]bito|^estorno saldo/i.test(r.e)) { r.out = -r.inn; r.inn = 0; r.estorno = true; } };
@@ -272,7 +275,7 @@
     M.rows = R.lanc.map(l => mkRow(l, txById[l.id] || {}, partsBy[l.id], itemsBy[l.id], notaBy[l.id])).sort((a, b) => b.dt - a.dt || (b.created < a.created ? -1 : b.created > a.created ? 1 : 0));
     /* rendimentos do banco (ex.: Mercado Pago credita centavos todo dia, 2x): não são lançamentos para o usuário. Saem de todas as telas e totais,
        mas ficam em M.rowsAll para o saldo dos cofrinhos. */
-    KD.isRendimento = r => r.origem === 'open_finance' && /^rendimentos?$/i.test(String(r.e || '').trim());
+    KD.isRendimento = r => r.origem === 'open_finance' && (/^rendimentos?$/i.test(String(r.e || '').trim()) || /^rendimentos? rend pago aplic/i.test(r.e || ''));
     M.rowsAll = M.rows; M.rows = M.rowsAll.filter(r => !KD.isRendimento(r));
     M.rowById = Object.fromEntries(M.rowsAll.map(r => [r.id, r]));
     // regra única (igual às visões do banco): meio transferência, vínculo de transferência ou categoria Transferência
@@ -281,7 +284,7 @@
     KD.isSal = r => { if (!(r && r.amt > 0)) return false; const s = (KD.M.prefs && KD.M.prefs.salario) || {}, d = s.desde || '', dt = String(r.iso || '').slice(0, 10);
       const cat = KD.norm(r.c || '') === 'salario', ch = !!r.chave && (s.chaves || []).includes(r.chave);
       return d ? (dt >= d ? cat : ch) : (cat || ch); };
-    const isTransf = (KD.isTransf = r => (r.c === 'Transferência' || r.meio === 'transferencia' || !!r.xfer) && !KD.isSal(r));
+    const isTransf = (KD.isTransf = r => (!!r.tipo || !!r.xfer) && !KD.isSal(r));   // o tipo decide (kontar_42): movimentação, fatura, ignorado e ruído não contam
     /* estorno no cartão: crédito que não é pagamento de fatura abate o gasto (fica como saída negativa na categoria da compra), não é ganho */
     M.rowsAll.forEach(aplicaEstorno);
     /* compras parceladas: as parcelas de cada compra (painel) e a competência (a 1ª parcela presente leva o valor cheio pra data da compra) */
@@ -291,15 +294,7 @@
         l.forEach((r, i) => { if (!r.pc.serie) r.pc.serie = serie; r.cdt = r.pc.iso ? pd(r.pc.iso) : r.dt; r.cmi = mIdx(r.cdt); r.cout = i === 0 ? Math.sign(r.out) * (r.pc.val || r.pc.de * r.total) : 0; }); }); }
     /* movimentação INTERNA: transferência entre as contas do próprio usuário (vínculo de transferência, ou Pix/transferência cujo nome é um dos "nomes nas transferências" do titular).
        Não conta como gasto nem como ganho nos resumos do Extrato. Transferência para outra pessoa continua contando. */
-    const toksI = s => KD.norm(s).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(w => w.length >= 3);
-    KD.isInterna = r => {
-      if (r.interna != null) return r.interna;   // linha que veio do servidor já traz a regra aplicada
-      if (r.xfer) return true;
-      if (/^dinheiro (reservado|retirado)\b/i.test(r.e || '')) return true;   // guardar/resgatar no cofrinho é o mesmo dinheiro mudando de lugar
-      if (!(r.c === 'Transferência' || r.meio === 'transferencia' || r.meio === 'pix')) return false;
-      const nomes = (KD.M && KD.M.profile && KD.M.profile.nomes_titular) || []; if (!nomes.length) return false;
-      const T = new Set(toksI(r.e)); return nomes.some(n => { const N = toksI(n); return N.length && N.every(w => T.has(w)); });
-    };
+    KD.isInterna = r => { if (r.interna != null) return r.interna; return KD.isTransf(r); };   // linha do servidor já traz a regra; senão, o tipo (kontar_42)
 
     /* "Fora do comum": bem acima do habitual da categoria (§4.11, proposta).
        Mais de 3× a mediana dos 6 meses anteriores da mesma categoria, mínimo R$ 100,

@@ -201,7 +201,7 @@ window.KD_CATIC = {"keys": ["coffee", "cup-soda", "beer", "wine", "martini", "pi
 /* Kontar · renomear categoria (26/11/2026). O app inteiro usa o nome como chave, então renomear grava no banco
    (nome, e o ícone/cor efetivos, pra categoria padrão renomeada não perder o visual) e recarrega o estado.
    O slug não muda: a função do Open Finance acha a categoria padrão pelo slug mesmo com outro nome.
-   Outros e Transferência ficam fixos (o app depende desses dois). */
+   Outros fica fixo (o app depende dele). Transferências virou categoria comum em 01/12 (kontar_42). */
 (function () {
   'use strict';
   const KD = window.KD, BASE_IC = ['Alimentação', 'Mercado', 'Casa', 'Transporte', 'Assinaturas', 'Lazer', 'Saúde', 'Trabalho', 'Família', 'Outros'];
@@ -858,7 +858,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   X.on = () => !!(KD.calcSrv && KD.calcSrv());
   const filtros = st => {
     const xf = st.xf || {}, rgX = st.rg && st.rg.mi === st.mes ? st.rg : null;
-    return { p: xf.p || '3m', k: xf.k || null, c: xf.c || null, q: xf.q || null, rg: rgX ? { mi: rgX.mi, a: rgX.a, b: rgX.b } : null };
+    return { p: xf.p || '3m', k: xf.k || null, c: xf.c || null, q: xf.q || null, nc: xf.nc === '0' ? '0' : null, rg: rgX ? { mi: rgX.mi, a: rgX.a, b: rgX.b } : null };
   };
   const linha = (d, flags) => {
     const r = KD.mkRow(d.l, d.t || {}, d.parts, d.items, d.nota); KD.aplicaEstorno(r);
@@ -1524,7 +1524,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     stagger(bl, b, 45); rollValue(pn, b + 60);
     if (bar) anim(bar, [{ opacity: 0, clipPath: 'inset(0 100% 0 0 round 9999px)' }, { opacity: 1, clipPath: 'inset(0 0 0 0 round 9999px)' }], { delay: b, duration: 1500, easing: LONG });
   }
-  const dirtyKey = () => JSON.stringify([S.nome, S.obs, S.iso, S.cardId, S.accId, S.catId, S.totalV, S.dir, S.meio, S.parc || 1, S.parcAd || 1, S.itens, S.partes, S.nota && S.nota.url, !!S.trab, !!S.sempre]);
+  const dirtyKey = () => JSON.stringify([S.nome, S.obs, S.iso, S.cardId, S.accId, S.catId, S.totalV, S.dir, S.meio, S.parc || 1, S.parcAd || 1, S.itens, S.partes, S.nota && S.nota.url, !!S.trab, !!S.sempre].concat(KD.tipos ? KD.tipos.dirty(S) : []));
   /* "sempre que vier deste lugar, é trabalho": vale pra todas as chaves do estabelecimento (merchant_aliases.sempre_trabalho) */
   const chavesDe = row => { const e = row && KD.M.estByName && KD.M.estByName[row.e]; return [...new Set([].concat(e && e.chaves || [], row && row.chave ? [row.chave] : []).filter(Boolean))]; };
   const sempreDe = row => chavesDe(row).some(k => (KD.M.maByChave[k] || {}).sempre_trabalho);
@@ -1539,6 +1539,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     S.totalV = row.total || 0;
     S.dir = (row.amt < 0 || row.out > 0) ? 'saida' : 'entrada';
     S.trab = !!row.trab; S.sempre = S.sempre0 = sempreDe(row);   // é trabalho (não muda a categoria) e o "sempre" do lugar
+    if (KD.tipos) KD.tipos.init(S, row);   // tipo do lançamento (kontar_42): gasto, movimentação, fatura paga, ignorado
     return S;
   }
 
@@ -1933,11 +1934,12 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const meioObj = S.cardId ? KD.M.cardById[S.cardId] : S.accId ? KD.M.accs.find(a => a.id === S.accId) : null;
     const meio = meioObj ? (meioObj.nick || meioObj.n || meioObj.nome) : '—';
     const left = '<div style="display:flex;flex-direction:column;gap:10px"><div>' + lb('home', 'Estabelecimento') + '</div><div style="display:flex;gap:10px;align-items:stretch"><div style="position:relative;flex:1;min-width:0">' + estField() + '</div></div></div>'
-      + faixaTrab()
+      + (KD.tipos ? KD.tipos.blocoTipo(S) : '')
+      + (S.tipo ? '' : faixaTrab())
       + '<div style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">' + lb('lines', 'Observação') + '<textarea data-in="obs" placeholder="Adicionar observação" style="' + fieldCss + 'flex:1;resize:none;font-family:inherit"></textarea></div>';
     const mid = '<div style="display:flex;flex-direction:column;gap:10px">' + lb('cal', 'Data') + '<label style="position:relative;display:block">' + pill(dfmt(S.iso), 'pointer-events:none') + '<input data-in="iso" type="date" value="' + esc(S.iso) + '" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%"></label></div>'
       + '<div style="display:flex;flex-direction:column;gap:10px">' + lb('card', 'Cartão / Conta') + '<div style="display:flex;gap:8px;align-items:flex-start"><div style="position:relative;flex:1;min-width:0"><div data-a="pop" data-v="card" data-alert-target="card" style="' + fieldCss + 'border-radius:' + PR + 'px;flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer" class="' + (S.alertField === 'card' ? 'txalert-box' : '') + '">' + bankChip(meioObj && meioObj.bank, (meioObj || {}).cor || '#3A3A40') + '<span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700">' + esc(meio) + '</span></div>' + (S.pop === 'card' ? popCard() : '') + '</div>' + (S.isNew && S.cardId ? '<div data-a="parc" title="Parcelas" style="flex:none;width:74px">' + pill((S.parc || 1) + 'x') + '</div>' : '') + '</div></div>'
-      + '<div style="display:flex;flex-direction:column;gap:10px;position:relative">' + lb('tag', 'Categoria') + '<div data-a="pop" data-v="cat" style="display:flex;align-items:center;gap:12px;border-radius:' + PR + 'px;padding:9px 12px 9px 10px;border:2px solid ' + cor + '8C;background:color-mix(in srgb,' + cor + ' 14%,#000);cursor:pointer">' + icDot(cn, 30) + '<b style="font-size:16px;flex:1">' + esc(cn) + '</b><span style="width:28px;height:28px;border-radius:50%;background:#0A0A0A;display:flex;align-items:center;justify-content:center;color:#F2F0EB">' + svg('chev', 14, 2.6) + '</span></div>' + (S.pop === 'cat' ? popCat() : '') + '</div>';
+      + (S.tipo && KD.tipos ? KD.tipos.detalhe(S) + '<div style="display:none">' : '<div style="display:flex;flex-direction:column;gap:10px;position:relative">') + lb('tag', 'Categoria') + '<div data-a="pop" data-v="cat" style="display:flex;align-items:center;gap:12px;border-radius:' + PR + 'px;padding:9px 12px 9px 10px;border:2px solid ' + cor + '8C;background:color-mix(in srgb,' + cor + ' 14%,#000);cursor:pointer">' + icDot(cn, 30) + '<b style="font-size:16px;flex:1">' + esc(cn) + '</b><span style="width:28px;height:28px;border-radius:50%;background:#0A0A0A;display:flex;align-items:center;justify-content:center;color:#F2F0EB">' + svg('chev', 14, 2.6) + '</span></div>' + (S.pop === 'cat' ? popCat() : '') + '</div>';
     const nf = S.itens.length ? S.itens.length + (S.itens.length === 1 ? ' item lido' : ' itens lidos') : 'Escaneie ou cole o link<br>pra ver os itens da compra';
     // excluir: só lançamento manual já salvo (os de extrato/Open Finance voltariam na próxima importação).
     // pequeno e discreto no vão acima do "Dividir"; abre a confirmação, nunca apaga direto.
@@ -2046,7 +2048,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const closeBtn = '<span data-a="close" title="Fechar" style="flex:none;width:44px;height:44px;border-radius:9999px;background:#1C1C20;color:#F2F0EB;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:inset 0 0 0 1px #3A3A40;transition:box-shadow .3s cubic-bezier(.45,0,.55,1)" onmouseover="this.style.boxShadow=\'inset 0 0 0 1px #6A6A72\'" onmouseout="this.style.boxShadow=\'inset 0 0 0 1px #3A3A40\'">' + svg('x', 18, 2.4) + '</span>';
     // padding de baixo (12) + linha + padding de cima da própria linha da transação (12, do template) =
     // o mesmo respiro dos dois lados da linha divisória.
-    host.innerHTML = REDUCED_CSS + '<div data-pw style="position:relative;display:flex;align-items:center;gap:12px;padding:16px ' + PADX + 'px 12px;font-family:Helvetica,Arial,sans-serif;color:#F2F0EB">' + estBit + origemTag + notaInd + catChip + cardChip + editBtn + closeBtn + '</div>'
+    host.innerHTML = REDUCED_CSS + '<div data-pw style="position:relative;display:flex;align-items:center;gap:12px;padding:16px ' + PADX + 'px 12px;font-family:Helvetica,Arial,sans-serif;color:#F2F0EB">' + estBit + origemTag + notaInd + (S.tipo && KD.tipos ? KD.tipos.chip(S, PR) : catChip) + cardChip + editBtn + closeBtn + '</div>'
       + '<div data-sep style="height:1px;margin:0 ' + PADX + 'px;background:#2A2A2F"></div>';
     const pw = host.querySelector('[data-pw]');
     if (first) { stagger([...pw.children], 90, 40, 380); stagger([host.querySelector('[data-sep]')], 90 + 40 * pw.children.length, 0, 380); }
@@ -2454,6 +2456,14 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   async function salvar(stay) {
     if (S.busy) return;
     if (S.isNew) {
+      if (S.tipo === 'movimentacao' && KD.tipos) {   // "+ Nova" → mover entre contas (kontar_mover): duas pernas ligadas, sem categoria
+        if (!(S.totalV > 0)) { S.alertField = 'total'; S.msg = ''; render(); return; }
+        if (!S.mvDe || !S.mvPara) { S.msg = 'Escolha de qual conta saiu e pra qual entrou.'; render(); return; }
+        S.busy = true; S.msg = ''; render();
+        try { await KD.tipos.mover(S); KD._ver = (KD._ver || 0) + 1; await KD.refresh(comp); TX.close(); }
+        catch (e) { console.error('[kontar] mover entre contas', e); S.busy = false; S.msg = 'Não consegui salvar: ' + ((e && e.message) || 'erro'); render(); }
+        return;
+      }
       const field = !(S.nome || '').trim() ? 'nome' : !(S.totalV > 0) ? 'total' : (!S.cardId && !S.accId) ? 'card' : '';
       if (field) { S.alertField = field; S.msg = ''; S.mode = 'dados'; render(); const el = host.querySelector('[data-alert-target="' + field + '"]'); if (el) el.scrollIntoView({ block: 'center' }); return; }
     } else if (editavelValor() && !(S.totalV > 0)) {
@@ -2462,7 +2472,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     S.busy = true; S.msg = ''; render();
     S.partes = S.partes.filter(p => p.valor > 0);
     const d = { parc: S.parc || 1, parcAd: adiantavel() ? (S.parcAd || 1) : null, isNew: !!S.isNew, totalV: S.totalV, dir: S.dir, meio: S.meio, id: S.row.id, nome: S.nome, obs: S.obs, iso: S.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, stay: !!stay, notaDirty: S.notaDirty, partesDirty: S.partesDirty, nota: S.nota, itens: S.itens, partes: S.partes, trab: !!S.trab, sempre: !!S.sempre, sempre0: !!S.sempre0, chaves: chavesDe(S.row) };
-    try { await KD.txSave(comp, d); if (stay && S) { const r = KD.M.rowById[S.row.id]; if (r) { const inl = S.inline, ch = S.cheio, st = S.settled; S = init(r); S.inline = inl; S.cheio = ch; S.settled = st; S.mode = 'dados'; S.base = dirtyKey(); render(); } else TX.close(); } else TX.close(); }
+    try { if (KD.tipos && !S.isNew && KD.tipos.mudou(S)) { await KD.tipos.salva(S); d.tipoMudou = true; } await KD.txSave(comp, d); if (stay && S) { const r = KD.M.rowById[S.row.id]; if (r) { const inl = S.inline, ch = S.cheio, st = S.settled; S = init(r); S.inline = inl; S.cheio = ch; S.settled = st; S.mode = 'dados'; S.base = dirtyKey(); render(); } else TX.close(); } else TX.close(); }
     catch (e) { console.error('[kontar] salvar transação', e); S.busy = false; S.msg = 'Não consegui salvar: ' + ((e && e.message) || 'erro'); render(); }
   }
 
@@ -2542,6 +2552,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'keep') { if (S.busy) return; fecharModal(); }
       else if (a === 'dupother') { const md = host.querySelector('[data-modal]'), mine = S; if (md) { md.style.animation = 'none'; md.style.transition = 'opacity .2s ease'; md.style.pointerEvents = 'none'; requestAnimationFrame(() => { md.style.opacity = '0'; }); } setTimeout(() => { if (S !== mine) return; S.dup = null; render(); }, md ? 210 : 0); }
       else if (a === 'dupsame') { const D = S.dup, keep = { itens: S.itens, nota: S.nota }, md = host.querySelector('[data-modal]'); if (!D) return; const go = () => { TX.open(comp, D.m.row); if (!S) return; S.itens = keep.itens; S.nota = Object.assign({}, S.nota || {}, keep.nota); S.notaDirty = true; S.partes = []; S.partesDirty = true; S.mode = 'dividir'; render(); }; if (md) { md.style.animation = 'none'; md.style.transition = 'opacity .2s ease'; md.style.pointerEvents = 'none'; requestAnimationFrame(() => { md.style.opacity = '0'; }); setTimeout(go, 210); } else go(); }
+      else if (KD.tipos && KD.tipos.acao(S, a, v, render)) { /* tipo, outra ponta, fatura, mover entre contas, ignorar o lugar */ }
       else if (a === 'mescla') { if (KD.mescla) KD.mescla.abrir(S.row); }
       else if (a === 'desmescla') { if (KD.mescla) KD.mescla.desfazer(S.row); }
       else if (a === 'askdel') { S.askDel = true; S.delErr = ''; S.askBack = false; S.askClose = false; render(); }
@@ -2616,6 +2627,242 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     p.itens.push(i); recalc(); S.partesDirty = true; render();
   }
   window.addEventListener('keydown', e => { if (S && e.key === 'Escape' && S.pop) { S.pop = null; render(); return; } if (S && e.key === 'Escape') { if (S.askClose || S.askBack || S.askDel) { if (!S.busy) fecharModal(); } else TX.requestClose(); } });
+})();
+
+/* Kontar · tipo do lançamento (kontar_42, mockups/extrato-pesos.html, aprovado em 01/12/2026).
+   Categoria diz pra onde foi o dinheiro; tipo diz se conta:
+     null → gasto ou entrada · 'movimentacao' → entre as suas contas · 'fatura' → pagamento de fatura · 'ignorado' → fora de tudo
+   Aqui: a cara de cada tipo no Extrato (KD.tipos.row), a linha "reconhecidas sozinhas" e o "01/12" no Pra revisar (KD.tipos.rev),
+   e os blocos do painel da transação (KD.tipos.blocoTipo / detalhe / acao / salva). */
+(function () {
+  'use strict';
+  const KD = window.KD; if (!KD) return;
+  const T = (KD.tipos = {});
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const fmt = n => 'R$ ' + Math.abs(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const ddmm = iso => { const p = String(iso || '').slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] : ''; };
+  const P = {
+    mv: '<path d="M7 4 3 8l4 4"/><path d="M3 8h13"/><path d="m17 20 4-4-4-4"/><path d="M21 16H8"/>',
+    pig: '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><path d="M16 11h.01"/>',
+    card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="m14 15 2 2 4-4"/>',
+    eye: '<path d="M9.9 4.24A9 9 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>',
+    cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+    chk: '<path d="M20 6 9 17l-5-5"/>', arr: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>', down: '<path d="M12 5v14"/><path d="m6 13 6 6 6-6"/>'
+  };
+  const svg = (k, w, sw, col) => '<svg width="' + w + '" height="' + w + '" viewBox="0 0 24 24" fill="none" stroke="' + (col || 'currentColor') + '" stroke-width="' + (sw || 2) + '" stroke-linecap="round" stroke-linejoin="round" style="flex:none;display:block">' + P[k] + '</svg>';
+  const uri = (k, col) => 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + col + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + P[k] + '</svg>') + '")';
+  T.svg = svg;
+
+  /* marca do banco pelo nome (cartão ou conta): url e largura pra uma altura h */
+  const marca = (nome, h) => { try { const u = KD.logo && KD.logo.url(nome); if (!u) return null; return { u, w: Math.round(h * (KD.logo.aspecto(nome) || 1) * 10) / 10 }; } catch (e) { return null; } };
+  T.logoHtml = (nome, h, cor) => { try { return KD.logo ? KD.logo.html(nome, {}, h, cor || '#9A9AA3') : ''; } catch (e) { return ''; } };
+  const rgb = hex => { const h = String(hex || '#9A9AA3').replace('#', ''), n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const corBanco = nome => { const b = KD.banco && KD.banco(nome); return (b && b.cor) || '#9A9AA3'; };
+  /* fatura paga: pílula com contorno em degradê e brilho da cor do banco no terço direito (opção 1 do mockup; trocar aqui se o Jay escolher outra) */
+  T.faturaFundo = nome => {
+    const [r, g, b] = rgb(corBanco(nome)), cl = [r, g, b].map(x => Math.round(x + (255 - x) * 0.45)).join(','), c = r + ',' + g + ',' + b;
+    return 'radial-gradient(160px 70px at 100% 0%,rgba(' + c + ',.55),rgba(' + c + ',0)) right top/33.333% 100% no-repeat padding-box,'
+      + 'radial-gradient(120px 60px at 100% 100%,rgba(' + c + ',.28),rgba(' + c + ',0)) right top/33.333% 100% no-repeat padding-box,'
+      + 'linear-gradient(270deg,rgba(' + c + ',.16),rgba(' + c + ',0)) right top/33.333% 100% no-repeat padding-box,'
+      + 'linear-gradient(#18181C,#18181C) padding-box,linear-gradient(90deg,#26262B 0%,#2A2A30 55%,rgb(' + cl + ') 100%) border-box';
+  };
+
+  /* reserva/cofrinho do Mercado Pago: "Dinheiro reservado Emergências" (saída) e "Dinheiro retirado Emergências" (entrada) */
+  const reserva = (...nomes) => { for (const n of nomes) { const m = String(n || '').match(/^dinheiro\s+(reservado|retirado)\s+(.+)$/i); if (m) return { verbo: m[1].toLowerCase(), nome: m[2].trim() }; } return null; };
+
+  /* campos extras de uma linha do Extrato conforme o tipo (o objeto `o` já vem pronto do template; `nx` é a linha de baixo) */
+  T.row = (r, o, nx) => {
+    Object.assign(o, { rad: '12px', avR: '9999px', catOn: true, catOff: false, pathOn: false, kindOn: false, ncOn: false, subOn: false, isubOn: false, isub: [], iofOn: false, vDec: 'none', c3On: false });
+    if (nx && nx.tipo === 'fatura') o.bd = '0';
+    const tp = r.tipo;
+    if (!tp) {
+      if (r.iofs && r.iofs.length) {   // IOF junto da compra: o total na linha, o detalhe discreto embaixo
+        const base = Math.abs(r.amt), soma = r.iofs.reduce((a, x) => a + x.v, 0), neg = r.amt < 0;
+        o.v = (neg ? '– ' : '+ ') + fmt(base + soma); o.iofOn = true; o.isubOn = true;
+        o.isub = [{ t: 'Compra · ' + ddmm(r.iso), v: (neg ? '– ' : '') + fmt(base) }].concat(r.iofs.map(x => ({ t: 'IOF ' + (base ? (x.v / base * 100).toFixed(1).replace('.', ',') + '%' : '') + ' · ' + ddmm(x.iso), v: (neg ? '– ' : '') + fmt(x.v) })));
+      }
+      return o;
+    }
+    o.catOn = false; o.catOff = true; o.pcOn = false; o.vc = '#B4B4BA'; o.v = fmt(r.amt); o.hasLg = false;
+    if (tp === 'ignorado') {
+      Object.assign(o, { an: (o.an || '') + 'opacity:.55;', kindOn: true, kind: 'Ignorado', cc: '#3A3A40', icBgImg: uri('eye', '#F2F0EB'), vDec: 'line-through', vc: '#9A9AA3' });
+      return o;
+    }
+    if (tp === 'movimentacao') {
+      const p = r.par, res = reserva(r.e, p && p.e);
+      o.cc = '#1C1C20'; o.icBgImg = uri(res ? 'pig' : 'mv', '#B4B4BA'); o.kindOn = true; o.kind = 'Entre suas contas';
+      if (p) {
+        const outro = p.card || p.conta || 'outra conta';
+        let a = r.amt < 0 ? r.k : outro, b = r.amt < 0 ? outro : r.k;
+        if (res && a === b) { if (res.verbo === 'reservado') { b = res.nome; o.kind = 'Guardou na reserva'; } else { a = res.nome; o.kind = 'Tirou da reserva'; } }
+        const la = marca(a, 14), lb = marca(b, 14);
+        const txt = (n, l) => (l && /^(ita[uú]|c6)\b/i.test(n) ? '' : n);   // logo que já é o nome (itaú, C6): sem repetir o texto
+        Object.assign(o, { pathOn: true, eN: '', pA: a, pB: b, pAT: txt(a, la), pBT: txt(b, lb), pAOn: !!la, pBOn: !!lb, pAL: la ? la.u : '', pAW: la ? la.w : 0, pBL: lb ? lb.u : '', pBW: lb ? lb.w : 0, k: '', kc: 'transparent' });
+      } else if (res) o.kind = res.verbo === 'reservado' ? 'Guardou na reserva' : 'Tirou da reserva';
+      else if (/^resgate/i.test(r.e || '')) o.kind = 'Resgate';
+      else if (/^aplica/i.test(r.e || '')) o.kind = 'Aplicação';
+      return o;
+    }
+    if (tp === 'fatura') {
+      const cartao = r.fcard || (r.card ? r.k : '') || 'cartão', conta = r.card ? (r.par && (r.par.conta || r.par.card)) || 'conta' : r.k;
+      const lc = marca(cartao, 18), la = marca(conta, 12), lk = marca(cartao, 12);
+      Object.assign(o, { eN: 'Fatura ' + cartao + ' paga', subOn: true, subTxt: 'paga em ' + ddmm(r.iso) + (conta && conta !== 'conta' ? ' · da conta ' + conta : ''), ncOn: true,
+        cc: '#0A0A0A', avR: '10px', hasLg: !!lc, lg: lc ? lc.u : '', icBgImg: lc ? 'none' : uri('card', '#F2F0EB'), vc: '#F2F0EB', rad: '20px', bd: '1px solid transparent', k: '', kc: 'transparent',
+        c3On: true, cA: 'conta', cB: 'cartão', cAOn: !!la, cBOn: !!lk, cAL: la ? la.u : '', cAW: la ? la.w : 0, cBL: lk ? lk.u : '', cBW: lk ? lk.w : 0, catOff: false });
+      if (!String(o.hl || '').startsWith('rgba(91')) o.hl = T.faturaFundo(cartao);
+      o.an = (o.an || '') + 'margin:6px -10px;padding:0 10px;border:1px solid transparent;';
+      return o;
+    }
+    return o;
+  };
+
+  /* ---------------------------------------------------------------- Pra revisar */
+  const X = () => KD.xt && KD.xt.dados;
+  T.autoIds = () => { const d = X(); return (d && d.auto) || []; };
+  T.sug = () => { const d = X(); return (d && d.sug) || []; };
+  T.temRev = () => T.autoIds().length > 0 || T.sug().length > 0;
+  T.nSug = () => T.sug().length;
+  let verAuto = false, autoRows = null, ocupado = false;
+  const redesenha = () => { if (KD.comp) KD.comp.setState({}); };
+  T.rev = comp => {
+    const ids = T.autoIds(), n = ids.length;
+    const sug = T.sug().map(s => { const r = KD.mkRow(s.l.l, s.l.t || {}, s.l.parts, s.l.items, s.l.nota); const pn = s.pn || [];
+      return { id: r.id, e: r.e, d: r.d, k: r.k, v: r.v, txt: 'Parece a parcela ' + (pn.length ? pn[0] + '/' + pn[1] : '') + ' de “' + (s.alvoNome || '').replace(/\s*\d{1,2}\s*\/\s*\d{1,2}\s*$/, '') + '”',
+        sim: ev => { if (ev) ev.stopPropagation(); T.junta(s.chave, true); }, nao: ev => { if (ev) ev.stopPropagation(); T.junta(s.chave, false); } }; });
+    return {
+      sugOn: sug.length > 0, sugRows: sug,
+      autoOn: n > 0, autoTxt: n + (n === 1 ? ' movimentação ou fatura reconhecida sozinha' : ' movimentações e faturas reconhecidas sozinhas'),
+      autoVerTxt: verAuto ? 'Fechar' : 'Ver', autoConfTxt: ocupado ? 'Confirmando…' : 'Confirmar todas',
+      autoVer: ev => { if (ev) ev.stopPropagation(); verAuto = !verAuto; if (verAuto && !autoRows) carregaAuto(); redesenha(); },
+      autoConf: ev => { if (ev) ev.stopPropagation(); confirmaTudo(); },
+      autoListOn: verAuto && !!autoRows, autoList: verAuto && autoRows ? autoRows : []
+    };
+  };
+  async function carregaAuto() {
+    try {
+      const ids = T.autoIds().slice(0, 300), r = await KD.sb.rpc('kontar_lanc_det', { p_ids: ids }); if (r.error) throw r.error;
+      autoRows = (r.data || []).map(d => { const x = KD.mkRow(d.l, d.t || {}, d.parts, d.items, d.nota); const o = { e: x.e, d: x.d, v: fmt(x.amt), k: x.k };
+        o.kind = x.tipo === 'fatura' ? 'Fatura paga' : 'Entre suas contas'; return o; });
+    } catch (e) { console.error('[kontar] reconhecidas sozinhas', e); autoRows = []; }
+    redesenha();
+  }
+  async function confirmaTudo() {
+    if (ocupado) return; if (KD.isDemo && KD.isDemo()) return;
+    ocupado = true; redesenha();
+    try { const r = await KD.sb.rpc('kontar_confirma_auto'); if (r.error) throw r.error; verAuto = false; autoRows = null; KD._ver = (KD._ver || 0) + 1; if (KD.refresh && KD.comp) await KD.refresh(KD.comp); }
+    catch (e) { console.error('[kontar] confirmar todas', e); }
+    finally { ocupado = false; redesenha(); }
+  }
+  T.junta = async (chave, sim) => {
+    if (KD.isDemo && KD.isDemo()) return;
+    try { const r = await KD.sb.rpc('kontar_parcela_junta', { p_chave: chave, p_sim: !!sim }); if (r.error) throw r.error; KD._ver = (KD._ver || 0) + 1; if (KD.refresh && KD.comp) await KD.refresh(KD.comp); }
+    catch (e) { console.error('[kontar] juntar parcela', e); }
+  };
+  T.solta = () => { autoRows = null; };
+
+  /* ---------------------------------------------------------------- painel da transação */
+  const TIPOS = [
+    { v: null, k: 'cart', t: 'Gasto ou entrada', d: 'Conta nos números, com categoria' },
+    { v: 'movimentacao', k: 'mv', t: 'Movimentação', d: 'Entre as suas contas, não conta' },
+    { v: 'fatura', k: 'card', t: 'Fatura paga', d: 'Pagamento de cartão, não conta' },
+    { v: 'ignorado', k: 'eye', t: 'Ignorar', d: 'Fica no histórico, fora de tudo' }
+  ];
+  T.init = (S, row) => { S.tipo = row.tipo || null; S.tipo0 = S.tipo; S.parSel = null; S.par0 = row.parId || null; S.fcard = row.fcardId || (row.tipo === 'fatura' && row.cardId) || null; S.fcard0 = S.fcard; S.cands = null; S.mvDe = null; S.mvPara = null; };
+  T.dirty = S => [S.tipo, S.parSel, S.fcard, S.mvDe, S.mvPara];
+  T.mudou = S => S.tipo !== S.tipo0 || !!S.parSel || S.fcard !== S.fcard0;
+  T.blocoTipo = S => {
+    const ops = S.isNew ? TIPOS.slice(0, 2) : TIPOS;
+    return '<div style="display:flex;flex-direction:column;gap:10px;flex:none"><div style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;color:#9A9AA3">' + svg('mv', 16, 2.2) + 'Tipo</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + ops.map(o => { const on = (S.tipo || null) === o.v;
+        return '<div data-a="tipo" data-v="' + (o.v || '') + '" style="display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:18px;border:1.5px solid ' + (on ? '#F2F0EB' : '#2A2A2F') + ';background:' + (on ? '#1E1E22' : '#141417') + ';cursor:pointer;transition:border-color .25s ease,background .25s ease;min-width:0">'
+          + '<span style="width:30px;height:30px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:' + (on ? '#F2F0EB' : '#222227') + ';color:' + (on ? '#000' : '#C9C7C2') + ';transition:background .25s ease,color .25s ease">' + svg(o.k, 15, 2.2) + '</span>'
+          + '<span style="min-width:0;line-height:1.25"><b style="display:block;font-size:13.5px;color:#F2F0EB;white-space:nowrap">' + o.t + '</b><span style="display:block;font-size:11.5px;color:#8A8A93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (S.isNew && o.v === 'movimentacao' ? 'Mover entre suas contas' : o.d) + '</span></span></div>'; }).join('')
+      + '</div></div>';
+  };
+  /* no inline reduzido, no lugar da categoria: o tipo (trocar é no Editar) */
+  T.chip = (S, pr) => { const o = TIPOS.find(x => x.v === S.tipo) || TIPOS[0];
+    return '<div data-a="full" title="Trocar o tipo no Editar" style="width:190px;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:10px;border-radius:' + pr + 'px;padding:11px 14px;border:2px solid #3A3A40;background:#141417;cursor:pointer"><span style="width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:#222227;color:#C9C7C2">' + svg(o.k, 14, 2.2) + '</span><b style="font-size:15px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + o.t + '</b></div>'; };
+  const lbl = (t, ic) => '<div style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;color:#9A9AA3">' + (ic ? svg(ic, 16, 2.2) : '') + t + '</div>';
+  const bancoBox = (nome, sz) => { const b = KD.banco && KD.banco(nome), bg = '#0A0A0A';
+    return '<span style="width:' + sz + 'px;height:' + sz + 'px;border-radius:' + Math.round(sz * .3) + 'px;flex:none;display:flex;align-items:center;justify-content:center;background:' + bg + ';border:1px solid #2E2E34;overflow:hidden">' + (T.logoHtml(nome, Math.round(sz * .42), b && b.cor) || '<i style="width:9px;height:9px;border-radius:50%;background:' + ((b && b.cor) || '#6A6A72') + ';display:block"></i>') + '</span>'; };
+  const caixa = (nome, sub, sel, a, v, banco) => '<div ' + (a ? 'data-a="' + a + '" data-v="' + esc(v) + '" ' : '') + 'style="display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px 8px 10px;border-radius:20px;border:1.5px solid ' + (sel ? '#F2F0EB' : '#2E2E34') + ';background:#18181C;' + (a ? 'cursor:pointer;' : '') + 'transition:border-color .25s ease;box-sizing:border-box">'
+    + bancoBox(banco || nome, 34) + '<span style="min-width:0;line-height:1.3"><b style="display:block;font-size:14px;color:#F2F0EB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(nome) + '</b>' + (sub ? '<span style="display:block;font-size:11.5px;color:#8A8A93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(sub) + '</span>' : '') + '</span>'
+    + (sel ? '<span style="margin-left:auto;width:22px;height:22px;border-radius:50%;background:#6AFF2A;color:#000;display:flex;align-items:center;justify-content:center;flex:none">' + svg('chk', 12, 3) + '</span>' : '') + '</div>';
+  const seta = '<div style="display:flex;justify-content:center;color:#6E6E78;height:16px;align-items:center">' + svg('down', 15, 2.2) + '</div>';
+  const ondeDe = (row, S) => { const c = S.cardId && KD.M.cardById[S.cardId], a = S.accId && (KD.M.accs || []).find(x => x.id === S.accId); return { nome: (c && (c.nick || c.n)) || (a && a.nome) || row.k || '—', banco: (c && c.bank) || (a && a.bank) || row.k }; };
+  T.detalhe = S => {
+    const row = S.row || {};
+    if (S.tipo === 'ignorado') {
+      const ign = T.estIgnora(row);
+      return '<div style="display:flex;flex-direction:column;gap:12px">' + lbl('Ignorado', 'eye')
+        + '<div style="font-size:13px;color:#9A9AA3;line-height:1.5">Fica no Extrato, riscado, e não entra em nenhum cálculo: gastos, sobra, categorias.</div>'
+        + (row.e && !S.isNew ? '<div data-a="ignest" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;border:1.5px solid ' + (ign ? '#F2F0EB' : '#2E2E34') + ';background:#18181C;cursor:pointer"><span style="width:20px;height:20px;border-radius:6px;flex:none;display:grid;place-items:center;box-sizing:border-box;' + (ign ? 'background:#F2F0EB;border:2px solid #F2F0EB;color:#000' : 'border:2px solid #55555C') + '">' + (ign ? svg('chk', 12, 3.2) : '') + '</span><span style="min-width:0;line-height:1.3"><b style="display:block;font-size:13.5px;color:#F2F0EB">Ignorar tudo deste lugar</b><span style="display:block;font-size:11.5px;color:#8A8A93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(row.e) + ', agora e nos próximos</span></span></div>' : '')
+        + '</div>';
+    }
+    if (S.tipo === 'fatura') {
+      const cards = KD.M.cards || [];
+      const sel = S.fcard;
+      return '<div style="display:flex;flex-direction:column;gap:10px">' + lbl('Paga a fatura de', 'card')
+        + '<div style="display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto" class="kscroll">' + cards.map(c => caixa(c.nick || c.n, 'cartão de crédito', c.id === sel, 'fcard', c.id, c.bank || c.n)).join('') + '</div>'
+        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + kv('PAGO', fmt(S.totalV || row.total || 0)) + kv('NO CARTÃO', row.parId || S.par0 ? 'junto, 1 linha' : 'sem par') + '</div>'
+        + '<div style="font-size:12.5px;color:#8A8A93;line-height:1.45">Não conta como gasto: as compras já contaram no cartão.</div></div>';
+    }
+    if (S.tipo === 'movimentacao') {
+      if (S.isNew) {
+        const accs = (KD.M.accs || []).filter(a => a.ativo !== false);
+        const lista = (sel, a) => '<div style="display:flex;flex-direction:column;gap:6px;max-height:132px;overflow:auto" class="kscroll">' + accs.map(x => caixa(x.nome, '', x.id === sel, a, x.id, x.bank || x.nome)).join('') + '</div>';
+        return '<div style="display:flex;flex-direction:column;gap:8px">' + lbl('Saiu de', 'mv') + lista(S.mvDe, 'mvde') + seta + lbl('Entrou em') + lista(S.mvPara, 'mvpara') + '</div>';
+      }
+      const aqui = ondeDe(row, S), saida = (S.dir || (row.amt < 0 ? 'saida' : 'entrada')) === 'saida';
+      const atual = row.par && !S.parSel ? { nome: row.par.card || row.par.conta || 'outra conta', sub: ddmm(row.par.data) + ' · ' + (row.par.e || '') } : null;
+      const cands = (S.cands || []).filter(c => !row.par || c.id !== row.par.id);
+      const outro = atual ? caixa(atual.nome, atual.sub, true) : '';
+      const lista = cands.length ? '<div style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow:auto" class="kscroll">' + cands.map(c => caixa(c.card || c.conta || 'outra conta', ddmm(c.data) + ' · ' + (c.e || ''), S.parSel === c.id, 'parsel', c.id)).join('') + '</div>'
+        : (S.cands ? '' : '<div style="font-size:12.5px;color:#8A8A93">Procurando a outra ponta…</div>');
+      const vazio = !atual && S.cands && !cands.length ? '<div style="font-size:12.5px;color:#8A8A93;line-height:1.45">Não achei a outra ponta (mesmo valor, até 3 dias). Se ela está numa conta fora do Kontar, tudo bem: fica só esta.</div>' : '';
+      const meu = caixa(aqui.nome, saida ? 'saiu daqui' : 'entrou aqui', false, null, null, aqui.banco);
+      return '<div style="display:flex;flex-direction:column;gap:8px">' + lbl('Caminho do dinheiro', 'mv')
+        + (saida ? meu + seta + (outro || lista) : (outro || lista) + seta + meu) + vazio
+        + (atual && cands.length ? '<div style="font-size:12px;color:#8A8A93;margin-top:4px">Outras possíveis:</div>' + lista : '') + '</div>';
+    }
+    return '';
+  };
+  const kv = (t, v) => '<div style="border:1px solid #2A2A2F;border-radius:18px;padding:12px 10px;display:flex;align-items:center;justify-content:center"><span style="display:inline-flex;flex-direction:column;align-items:flex-end;text-align:right"><small style="font-size:10px;font-weight:800;letter-spacing:.1em;color:#8A8A93">' + t + '</small><b style="font-size:18px;letter-spacing:-.02em;margin-top:4px;white-space:nowrap;color:#F2F0EB">' + esc(v) + '</b></span></div>';
+  T.estIgnora = row => { const e = row && KD.M.estByName && KD.M.estByName[row.e]; return !!(e && (e.chaves || []).some(k => (KD.M.maByChave[k] || {}).ignorar)); };
+
+  /* clique dentro do painel: devolve true se tratou */
+  T.acao = (S, a, v, render) => {
+    if (a === 'tipo') { S.tipo = v || null; S.parSel = null; if ((S.tipo === 'movimentacao' || S.tipo === 'fatura') && !S.isNew && !S.cands) T.buscaPar(S, render); render(); return true; }
+    if (a === 'parsel') { S.parSel = S.parSel === v ? null : v; render(); return true; }
+    if (a === 'fcard') { S.fcard = v; render(); return true; }
+    if (a === 'mvde') { S.mvDe = v; if (S.mvPara === v) S.mvPara = null; render(); return true; }
+    if (a === 'mvpara') { S.mvPara = v; if (S.mvDe === v) S.mvDe = null; render(); return true; }
+    if (a === 'ignest') { T.ignoraEst(S, render); return true; }
+    return false;
+  };
+  T.buscaPar = async (S, render) => {
+    try { const r = await KD.sb.rpc('kontar_par_sugere', { p_id: S.row.id }); if (r.error) throw r.error; S.cands = r.data || []; } catch (e) { console.error('[kontar] outra ponta', e); S.cands = []; }
+    if (render) render();
+  };
+  T.ignoraEst = async (S, render) => {
+    if (KD.isDemo && KD.isDemo()) return;
+    const novo = !T.estIgnora(S.row), e = KD.M.estByName && KD.M.estByName[S.row.e];
+    try { await KD.estSalvar(e ? e.chaves : [S.row.chave], { ignorar: novo }); S.tipo = novo ? 'ignorado' : null; S.tipo0 = S.tipo; KD._ver = (KD._ver || 0) + 1; if (KD.refresh && KD.comp) KD.refresh(KD.comp); }
+    catch (err) { console.error('[kontar] ignorar lugar', err); }
+    render();
+  };
+  /* depois do txSave: grava o tipo (e o par / a fatura) */
+  T.salva = async S => {
+    if (!T.mudou(S)) return false;
+    const r = await KD.sb.rpc('kontar_tipo_define', { p_id: S.row.id, p_tipo: S.tipo, p_par: S.parSel || null, p_fatura_card: S.tipo === 'fatura' ? S.fcard : null });
+    if (r.error) throw r.error; return true;
+  };
+  /* "+ Nova" → Movimentação: mover entre contas */
+  T.mover = async S => {
+    if (!S.mvDe || !S.mvPara) throw new Error('escolha de qual conta saiu e pra qual entrou');
+    const r = await KD.sb.rpc('kontar_mover', { p_de: S.mvDe, p_para: S.mvPara, p_valor: S.totalV, p_data: S.iso, p_obs: S.obs || null });
+    if (r.error) throw r.error; return r.data;
+  };
 })();
 
 /* Kontar · mescla de lançamentos (migração kontar_17).
@@ -3384,7 +3631,6 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   // um nome bate quando todas as palavras dele (3+ letras) aparecem na descrição: "Jay Braga" acha "PIX ENVIADO JAY P BRAGA"
   const temNome = (raw, nomes) => { const T = new Set(toks(raw)); return nomes.find(n => { const N = toks(n); return N.length && N.every(w => T.has(w)); }) || null; };
   const accName = id => (KD.M.accs.find(a => a.id === id) || {}).nome || 'outra conta';
-  const transfCat = () => (KD.M.catByName['Transferência'] || {}).id || null;
 
   /* ---------- classificação ---------- */
   function classificar(S) {
@@ -3437,7 +3683,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const optCss = on => 'display:flex;align-items:center;gap:12px;height:44px;flex:none;border-radius:14px;border:1px solid ' + (on ? FG : '#2A2A2F') + ';background:#0D0D10;padding:0 12px;font-size:14px;font-weight:700;color:' + FG + ';cursor:pointer;white-space:nowrap;overflow:hidden';
   function popCat(r) {
     const cur = r.catId ? (KD.M.catById[r.catId] || {}).nome : null;
-    return popShell(comp().cats().filter(n => n !== 'Transferência').map(n => '<span data-pick="cat" data-v="' + esc(n) + '"' + (n === cur ? ' data-dd-on="1"' : '') + ' style="' + optCss(n === cur) + '">' + icDot(n, 24) + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis">' + esc(n) + '</span>' + (n === cur ? checkSvg(FG) : '') + '</span>').join(''), 230);
+    return popShell(comp().cats().map(n => '<span data-pick="cat" data-v="' + esc(n) + '"' + (n === cur ? ' data-dd-on="1"' : '') + ' style="' + optCss(n === cur) + '">' + icDot(n, 24) + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis">' + esc(n) + '</span>' + (n === cur ? checkSvg(FG) : '') + '</span>').join(''), 230);
   }
   function popTarget() {
     return popShell(S.targets.map(t => '<span data-pick="tg" data-v="' + t.k + '"' + (t.k === S.tk ? ' data-dd-on="1"' : '') + ' style="' + optCss(t.k === S.tk) + '">' + bankChip(t.bank, t.cor) + '<span style="flex:1;overflow:hidden;text-overflow:ellipsis">' + esc(t.label) + '</span><span style="font-size:10px;letter-spacing:.12em;color:' + MU + '">' + (t.card ? 'CARTÃO' : 'CONTA') + '</span></span>').join(''));
@@ -3467,7 +3713,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     } else if (g === 'xfer') {
       box = ck(r.include, true, 'data-ck="' + r.i + '"');
       why = '<span style="color:' + FG + ';white-space:nowrap">' + esc(r.why) + '</span><br><span style="color:' + MU + '">' + esc(r.why2) + '</span> · ' + link('data-a="naoxfer" data-i="' + r.i + '"', 'Não é entre contas', MU);
-      cat = '<div style="height:38px;box-sizing:border-box;display:flex;align-items:center;gap:9px;border-radius:99px;padding:0 12px 0 5px;border:2px solid ' + XF + '8C;background:color-mix(in srgb,' + XF + ' 14%,#000)">' + icDot('Transferência', 24) + '<b style="font-size:13px">Transferência</b></div>';
+      cat = '<div style="height:38px;box-sizing:border-box;display:flex;align-items:center;gap:9px;border-radius:99px;padding:0 12px 0 5px;border:2px solid ' + XF + '8C;background:color-mix(in srgb,' + XF + ' 14%,#000)">' + icDot('Transferências', 24) + '<b style="font-size:13px">Movimentação</b></div>';
     } else {
       box = off ? '<span></span>' : ck(r.include, dark, 'data-ck="' + r.i + '"');
       if (r.dup) {
@@ -3614,7 +3860,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (KD.isDemo()) { S.err = 'Esta é a conta de demonstração: importar fica travado para todo mundo poder testar.'; render(); return; }
     S.busy = true; S.err = ''; render();
     try {
-      const uid = KD.user.id, tcat = transfCat();
+      const uid = KD.user.id;
       const b = await KD.sb.from('import_batches').insert({ user_id: uid, origem: 'extrato_' + S.ext, arquivo: S.file, status: 'aprovado', total_linhas: S.rows.length, duplicatas_detectadas: S.rows.filter(r => r.dup || r.grp === 'skip').length, periodo_ini: S.per ? S.per[0] : null, periodo_fim: S.per ? S.per[1] : null, destino: S.tgLabel, card_id: S.cardId || null, account_id: S.cardId ? null : (S.accId || null), n_transacoes: sel.length, entrou: sel.filter(r => r.dir === 'entrada' && r.grp !== 'xfer').reduce((a, r) => a + r.amt, 0), saiu: sel.filter(r => r.dir === 'saida' && r.grp !== 'xfer').reduce((a, r) => a + r.amt, 0), n_transf: sel.filter(r => r.grp === 'xfer').length }).select('id').single();
       if (b.error) throw b.error; const bid = b.data.id;
       // transferências: reaproveita o vínculo da perna que já estava esperando; senão cria um novo
@@ -3625,8 +3871,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
         if (r.par) { const u = await KD.sb.from('transactions').update({ transfer_id: r.tid }).eq('id', r.par.id); if (u.error) throw u.error; }
       }
       const rows = sel.map(r => {
-        const x = r.grp === 'xfer', cat = x ? tcat : r.catId || null;
-        return { user_id: uid, estabelecimento: r.nome, valor_total: Math.round(r.amt * 100) / 100, direcao: r.dir, meio: MEIO_DB[r.meioT] || 'debito', data_compra: r.iso, card_id: S.cardId || null, account_id: S.cardId ? null : (S.accId || null), category_id: cat, parcelas_total: 1, origem: 'import', status: cat ? 'confirmado' : 'pendente_revisao', categoria_origem: cat ? 'usuario' : null, batch_id: bid, external_id: r.fitid || null, transfer_id: x ? r.tid : null };
+        const x = r.grp === 'xfer', cat = x ? null : r.catId || null;   // movimentação entre contas não tem categoria (o tipo vem do vínculo, kontar_42)
+        return { user_id: uid, estabelecimento: r.nome, valor_total: Math.round(r.amt * 100) / 100, direcao: r.dir, meio: MEIO_DB[r.meioT] || 'debito', data_compra: r.iso, card_id: S.cardId || null, account_id: S.cardId ? null : (S.accId || null), category_id: cat, parcelas_total: 1, origem: 'import', status: cat || x ? 'confirmado' : 'pendente_revisao', categoria_origem: cat ? 'usuario' : null, tipo: x ? 'movimentacao' : null, batch_id: bid, external_id: r.fitid || null, transfer_id: x ? r.tid : null };
       });
       for (let i = 0; i < rows.length; i += 100) { const q = await KD.sb.from('transactions').insert(rows.slice(i, i + 100)); if (q.error) throw q.error; }
       const info = { bid, n: sel.length, arquivo: S.file, destino: S.tgLabel };
@@ -3689,7 +3935,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (a === 'go') return importar();
     if (a === 'pcat' && KD.catPick) {   // o dropdown único de categoria (src/pdd.js), sem Transferência
       const r = S.rows[i], cur = r.catId ? (KD.M.catById[r.catId] || {}).nome : null;
-      KD.catPick(el, cur, v => { if (!S) return; const c = KD.M.catByName[v]; if (c) { r.catId = c.id; r.catUser = true; if (r.incUser == null) r.include = true; } render(); }, { excluir: ['Transferência'] });
+      KD.catPick(el, cur, v => { if (!S) return; const c = KD.M.catByName[v]; if (c) { r.catId = c.id; r.catUser = true; if (r.incUser == null) r.include = true; } render(); });
       return;
     }
     if (a === 'pcat') { S.pop = { k: 'cat', i }; return render(); }
