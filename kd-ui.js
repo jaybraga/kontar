@@ -5040,7 +5040,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   /* tile da conta: mesmo molde do cartão (proporção de cartão real, marca do banco), no lugar do antigo cabeçalho */
   function tile(a) {
     const n = mk('t:' + a.id, () => { const d = document.createElement('div'); d.setAttribute('data-ct-tile', a.id); d.style.cssText = 'width:100%;aspect-ratio:1.586;container-type:inline-size;flex:none'; return d; });
-    const st = statusDe(a), nc = KD.M.cards.filter(c => c.acc === a.id).length, sig = [a.nome, a.saldo, a.cor, a.inst, a.bank, a.tipo, a.fin, st && st[0], nc].join('|');
+    const st = statusDe(a), nc = KD.M.cards.filter(c => c.acc === a.id).length, sig = [a.nome, KD.saldoAtual(a), a.cor, a.inst, a.bank, a.tipo, a.fin, st && st[0], nc].join('|');
     if (n.__sig !== sig) {
       n.__sig = sig;
       const tm = KD.tema(a.cor, a.bank), lt = KD.logo.cartao && KD.logo.cartao(a.bank || a.inst || a.nome, tm.ink, [5, 1, 1, a.bank || a.nome]);
@@ -5049,7 +5049,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
         + '<div style="display:flex;align-items:center;gap:2.50cqw;height:7.86cqw">' + logo + '<span data-tp-sp style="flex:1"></span>'
         + (a.fin ? '<span data-tp-fin style="font-size:2.50cqw;font-weight:700;letter-spacing:.08em;white-space:nowrap;overflow:hidden;max-width:30cqw;opacity:.7;transition:max-width .38s cubic-bezier(.65,0,.35,1),opacity .25s ease">···· ' + esc(a.fin) + '</span>' : '') + tipoIcone(a.tipo)
         + '<span data-ct-ed="' + esc(a.id) + '" role="button" aria-label="Editar conta" title="Editar conta" style="width:7.14cqw;height:7.14cqw;flex:none;border-radius:9999px;border:1.5px solid currentColor;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .25s cubic-bezier(.2,.7,.2,1)" onmouseover="this.style.background=\'rgba(0,0,0,.14)\'" onmouseout="this.style.background=\'transparent\'">' + IC.lapis + '</span></div>'
-        + '<div style="flex:1;min-height:0;display:flex;align-items:flex-end;padding-bottom:3.57cqw"><div><div style="font-size:1.96cqw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;opacity:.72">Saldo</div><div style="margin-top:1.43cqw;font-size:11.07cqw;font-weight:700;letter-spacing:-0.055em;line-height:.86;font-variant-numeric:tabular-nums;white-space:nowrap">R$ ' + esc(brl(a.saldo)) + '</div></div></div>'
+        + '<div style="flex:1;min-height:0;display:flex;align-items:flex-end;padding-bottom:3.57cqw"><div><div style="font-size:1.96cqw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;opacity:.72">Saldo</div><div style="margin-top:1.43cqw;font-size:11.07cqw;font-weight:700;letter-spacing:-0.055em;line-height:.86;font-variant-numeric:tabular-nums;white-space:nowrap">R$ ' + esc(brl(KD.saldoAtual(a))) + '</div></div></div>'
         + '<div style="display:flex;justify-content:space-between;align-items:center;gap:2.14cqw;font-size:2.23cqw;font-weight:600;white-space:nowrap"><span style="display:inline-flex;align-items:center;gap:1.2cqw">' + (st ? '<i style="width:1.6cqw;height:1.6cqw;border-radius:50%;background:' + st[1] + ';display:block"></i>' + esc(st[0]) : '') + '</span><span style="opacity:.7;font-weight:500">' + (nc ? nc + (nc === 1 ? ' cartão de crédito' : ' cartões de crédito') : 'sem cartão de crédito') + '</span></div></div>';
     }
     return n;
@@ -5233,7 +5233,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (nome.toLowerCase() !== a.nome.toLowerCase() && nomesUsados().has(nome.toLowerCase())) return erro('Já existe uma conta ou cartão com esse nome.');
     S.busy = true; desenha(false);
     const [cor] = corDe(), tp = TIPOS.find(t => t[0] === S.tipo) || TIPOS[0], saldo = moedaNum(S.saldo), upd = { nome, instituicao: instDe(), tipo: tp[0], funcao: tp[2], cor, icone: S.banco === 'Outro' ? (S.ico || null) : null };
-    if (Math.abs(saldo - a.saldo) > 0.004) { upd.saldo = saldo; upd.saldo_em = KD.iso ? KD.iso(KD.today) : iso(KD.today); }
+    if (Math.abs(saldo - KD.saldoAtual(a)) > 0.004) { upd.saldo = saldo; upd.saldo_em = KD.iso ? KD.iso(KD.today) : iso(KD.today); }
     try { const r = await KD.sb.from('accounts').update(upd).eq('id', a.id); if (r.error) throw r.error; }
     catch (e) { console.error('[kontar] contas', e); return erro('Não consegui salvar: ' + (e.message || e)); }
     fecha(); try { await KD.refresh(KD.comp); if (KD.fontes && KD.fontes.carregar) KD.fontes.carregar(); } catch (e) { console.error(e); }
@@ -5254,7 +5254,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   CT.editar = id => {
     const M = KD.M, a = M.accById[id]; if (!a) return;
     const k = a.bank && TODOS.includes(a.bank) ? a.bank : (KD.logo.chave(a.inst) || KD.logo.chave(a.nome)), conhecido = k && TODOS.includes(k);
-    abre({ mode: 'editar', accId: a.id, banco: conhecido ? k : 'Outro', outro: conhecido ? '' : a.inst, ico: a.ico || null, cor: a.cor || CORES[0], tipo: a.tipo || 'corrente', nome: a.nome, saldo: moedaMask(String(Math.round(a.saldo * 100))) });
+    abre({ mode: 'editar', accId: a.id, banco: conhecido ? k : 'Outro', outro: conhecido ? '' : a.inst, ico: a.ico || null, cor: a.cor || CORES[0], tipo: a.tipo || 'corrente', nome: a.nome, saldo: moedaMask(String(Math.round(KD.saldoAtual(a) * 100))) });
   };
 
   /* ---------- arquivadas: fim da página Contas, recolhido; "desarquivar" devolve tudo ---------- */
@@ -5612,7 +5612,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       corpo = '<div style="flex:1;display:flex;align-items:flex-end;padding-bottom:3.57cqw"><div>' + lab('Investido') + big(tot, true) + '</div></div>';
       base = '<div style="display:flex;justify-content:space-between;gap:2cqw;font-size:2.23cqw;font-weight:600;white-space:nowrap"><span>' + esc(g.inv.map(x => x.nome).join(' · ')) + '</span><span style="opacity:.7;font-weight:500">' + g.inv.length + (g.inv.length === 1 ? ' investimento' : ' investimentos') + '</span></div>';
     } else {
-      const saldo = g.contas.reduce((a, x) => a + x.saldo, 0), fat = c ? faturaAberta(c) : 0, pr = c ? preso(c) : 0;
+      const saldo = g.contas.reduce((a, x) => a + KD.saldoAtual(x), 0), fat = c ? faturaAberta(c) : 0, pr = c ? preso(c) : 0;
       const esq = c ? (g.contas.length ? '<div style="margin-bottom:2.2cqw">' + lab('Saldo em conta') + '<div style="margin-top:.9cqw;font-size:5.4cqw;font-weight:700;letter-spacing:-.045em;line-height:.9;white-space:nowrap;font-variant-numeric:tabular-nums">' + R(saldo) + '</div></div>' : '') + '<div>' + lab('Fatura atual') + big(fat, true) + '</div>'
         : '<div>' + lab('Saldo em conta') + big(saldo, true) + '</div>';
       const dir = c ? '<div style="display:flex;flex-direction:column;gap:1.6cqw;align-items:flex-end;padding-bottom:.4cqw">' + info(D_CAL, 'Fecha dia ' + (c.fe || '—')) + info(D_PAG, 'Vence dia ' + (c.ve || '—')) + '<div style="text-align:right;margin-top:.6cqw">' + lab('Preso em parcelas') + '<div style="margin-top:.7cqw;font-size:3.04cqw;font-weight:700;white-space:nowrap">' + R0(pr) + '</div></div></div>' : '';
@@ -5644,7 +5644,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       const esc0 = d.querySelector('[data-fl-esc]'), aj = () => { const w = d.clientWidth; if (w) esc0.style.transform = 'scale(' + (w / 529) + ')'; }; aj(); if (window.ResizeObserver) new ResizeObserver(aj).observe(d); else window.addEventListener('resize', aj);
       return d;
     });
-    const tm = KD.tema(g.prim.cor, g.prim.bank, g.prim.ink), st = statusDe('c', (g.cartoes[0] || {}).id), sig = JSON.stringify([g.key, viewDe(g), CI[g.key] || 0, g.contas.map(a => [a.nome, a.saldo, a.cor, a.tipo, a.fin, a.bank]), g.inv.map(a => [a.nome, a.saldo]), g.cartoes.map(c => [c.n, c.nick, c.fin, c.lim, c.used, c.fe, c.ve, c.cor]), g.contas[0] && (statusDe('a', g.contas[0].id) || {}).e, st && st.e, KD.M.cash && KD.M.cash.length]);
+    const tm = KD.tema(g.prim.cor, g.prim.bank, g.prim.ink), st = statusDe('c', (g.cartoes[0] || {}).id), sig = JSON.stringify([g.key, viewDe(g), CI[g.key] || 0, g.contas.map(a => [a.nome, KD.saldoAtual(a), a.cor, a.tipo, a.fin, a.bank]), g.inv.map(a => [a.nome, a.saldo]), g.cartoes.map(c => [c.n, c.nick, c.fin, c.lim, c.used, c.fe, c.ve, c.cor]), g.contas[0] && (statusDe('a', g.contas[0].id) || {}).e, st && st.e, KD.M.cash && KD.M.cash.length]);
     if (n.__sig !== sig) { n.__sig = sig; n.__g = g; n.__tm = tm; const f = n.querySelector('[data-gp-face]'); f.innerHTML = face(g, tm); }
     return n;
   }

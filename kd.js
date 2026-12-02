@@ -336,7 +336,7 @@
 
     /* estabelecimentos: agrupados pelo nome exibido (é como o protótipo os identifica) */
     const est = {};
-    M.rows.forEach(r => { if (isTransf(r) || !r.out) return; const e = (est[r.e] = est[r.e] || { nome: r.e, n: 0, cats: {}, chaves: new Set(), dom: r.dom, logo: r.logo }); e.n++; e.cats[r.c] = (e.cats[r.c] || 0) + 1; e.chaves.add(r.chave); if (!e.dom) e.dom = r.dom; if (!e.logo) e.logo = r.logo; });
+    M.rows.forEach(r => { if (isTransf(r) || (!r.out && !r.inn) || KD.isRendimento(r)) return; const e = (est[r.e] = est[r.e] || { nome: r.e, n: 0, cats: {}, chaves: new Set(), dom: r.dom, logo: r.logo }); e.n++; e.cats[r.c] = (e.cats[r.c] || 0) + 1; e.chaves.add(r.chave); if (!e.dom) e.dom = r.dom; if (!e.logo) e.logo = r.logo; });
     M.est = Object.values(est).map(e => {
       const mas = [...e.chaves].map(k => M.maByChave[k]).filter(Boolean), def = mas.find(m => m.category_id), byN = Object.entries(e.cats).sort((a, b) => b[1] - a[1]);
       const cat = def && M.catById[def.category_id] ? M.catById[def.category_id].nome : byN[0][0];
