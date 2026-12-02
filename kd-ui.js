@@ -448,7 +448,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     o.hmAssinSub = M.assinAtivas + (M.assinAtivas === 1 ? ' cobrança que se repete' : ' cobranças que se repetem'); o.hmAssinV = int(S.assinTot);
     o.assinHead = M.assinAtivas + (M.assinAtivas === 1 ? ' assinatura ativa' : ' assinaturas ativas') + ' · ' + S.ASSIN.length + (S.ASSIN.length === 1 ? ' cobrada' : ' cobradas') + ' em ' + MESL[mi % 12].toLowerCase();
     /* Fluxo */
-    const fi = S.comp.in, fo = S.comp.out, fm = Math.max(fi, fo, 1), fv = fi - fo;
+    const fi = S.comp.in, fo = S.cx.out, fm = Math.max(fi, fo, 1), fv = fi - fo;
     o.fxIn = brl0(fi); o.fxOut = brl0(fo); o.fxInW = (fi / fm * 100).toFixed(1) + '%'; o.fxOutW = (fo / fm * 100).toFixed(1) + '%';
     o.fxV = KD.signedInt(fv); o.fxInk = fv < 0 ? '#FF6A5C' : '#6AFF2A'; o.fxRInk = fv < 0 ? '#C9574D' : '#9A9AA3';
     /* Gastos */
@@ -799,6 +799,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       const nm = (d.nome || '').trim();
       // chave é coluna gerada pelo banco a partir de estabelecimento; nunca enviar aqui.
       const ins = { user_id: uid(), estabelecimento: nm, valor_total: Math.round(d.totalV * 100) / 100, direcao: d.dir, meio: d.cardId ? 'cartao' : d.meio, data_compra: d.iso, card_id: d.cardId || null, account_id: d.cardId ? null : (d.accId || null), category_id: d.catId || null, observacao: d.obs || null, parcelas_total: d.cardId ? Math.max(1, d.parc || 1) : 1, origem: 'manual', status: d.catId ? 'confirmado' : 'pendente_revisao', categoria_origem: d.catId ? 'usuario' : null, trabalho: !!d.trab };
+      if (d.tipo === 'fatura') Object.assign(ins, { tipo: 'fatura', fatura_card_id: d.fcard || null, category_id: null, status: 'confirmado', categoria_origem: null });   // "+ Nova" → Fatura paga
       const q = ck(await c.from('transactions').insert(ins).select('id').single());
       id = Array.isArray(q.data) ? q.data[0].id : q.data.id; r = { items: [], e: nm, obs: '', iso: d.iso };
     } else {
@@ -924,7 +925,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
    Fecha clicando em qualquer lugar fora (esse clique só fecha) ou com Esc (só o dropdown, nunca o card de baixo).
    Também aqui: a ordem das categorias (alfabética; a ordem que a pessoa arrastar na página Categorias vale por cima)
    e o fechar-por-fora/Esc dos menus de template ([data-dd], ex.: filtros do Extrato).
-   API: KD.pdd.open(anchor, { itens: [{ v, n, dot, cor }], atual, cols, onPick, morph })
+   API: KD.pdd.open(anchor, { itens: [{ v, n, sub, dot, cor }]   (sub: texto discreto depois do nome), atual, cols, onPick, morph })
         KD.catPick(anchor, atual, onPick, { morph, excluir })   KD.ordemCats(nomes)   KD.salvaOrdemCats(nomes|null) */
 (function () {
   'use strict';
@@ -967,7 +968,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const itemCss = (on, cor) => 'display:flex;align-items:center;gap:12px;height:' + ITH + 'px;box-sizing:border-box;min-width:0;padding:0 12px;border-radius:' + IRAD + 'px;'
     + 'border:' + BRD + 'px solid ' + (on ? tom(cor, 55) : '#2A2A2F') + ';box-shadow:' + (on ? '0 0 0 1px ' + tom(cor, 55) : 'none') + ';background:' + (on ? tom(cor, 14, '#0D0D10') : '#0D0D10') + ';'
     + 'font-size:15px;font-weight:700;color:' + FG + ';white-space:nowrap;overflow:hidden;cursor:pointer';
-  const inner = (it, on, d) => it.dot + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + esc(it.n) + '</span>' + (on ? ckSvg(d || CHECK) : '');
+  const inner = (it, on, d) => it.dot + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + esc(it.n) + (it.sub ? '<span style="font-weight:500;color:#7A7A84;margin-left:8px;font-size:.86em">' + esc(it.sub) + '</span>' : '') + '</span>' + (on ? ckSvg(d || CHECK) : '');
 
   function fades() {
     if (!A) return; const sc = A.sc, t = A.box.querySelector('[data-pdd-ft]'), b = A.box.querySelector('[data-pdd-fb]');
@@ -1803,7 +1804,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
   /* compra parcelada adiantada (mockups/parcela-adiantada.html): compra cheia no cartão (processando ou lançada à mão) marcada em N vezes;
      quando o banco lançar as parcelas, elas tomam o lugar desta (kontar_parcelas_substitui) */
-  const adiantavel = () => { const r = S && S.row; return !!(r && !S.isNew && !r.pc && S.cardId && r.out > 0 && (r.proc || r.origem === 'manual' || (r.x || 1) >= 2)); };
+  const adiantavel = () => { const r = S && S.row; return !!(r && !S.isNew && !r.pc && S.cardId && r.out > 0); };   // qualquer compra no cartão sem parcelas do banco (antes: só processando/manual; o Jay não achava onde parcelar, 02/12)
   function adSelo() {
     if (!adiantavel()) return '';
     const n = S.parcAd || 1, tot = S.row.total || 0, vp = n > 1 ? Math.round(tot / n * 100) / 100 : tot, on = n > 1;
@@ -1844,18 +1845,18 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const LOGOKEY = { 'Itaú Azul': 'Itaú', 'Nubank PJ': 'Nubank', 'Nubank Pessoal': 'Nubank', 'CDB Mercado Pago': 'Mercado Pago' };
   const bankChip = (bank, cor) => KD.logo.slot(LOGOKEY[bank] || bank, { forma: 'compacta', fundo: 'escuro', estilo: 'cor' }, 18, 34, cor);   // tokens de logo (src/logos.js);
   function abreCartoes(el) {
-    const opts = KD.M.cards.map(c => ({ k: 'c:' + c.id, n: c.nick || c.n, cor: c.cor, bank: c.bank })).concat(KD.M.accs.map(a => ({ k: 'a:' + a.id, n: a.nome, cor: a.cor, bank: a.bank }))).sort((x, y) => String(x.n).localeCompare(String(y.n), 'pt-BR'));
+    const opts = KD.M.cards.map(c => ({ k: 'c:' + c.id, n: c.nick || c.n, sub: 'cartão', cor: c.cor, bank: c.bank })).concat(KD.M.accs.map(a => ({ k: 'a:' + a.id, n: a.nome, sub: a.tipo === 'investimento' ? 'reserva' : 'conta', cor: a.cor, bank: a.bank }))).sort((x, y) => String(x.n).localeCompare(String(y.n), 'pt-BR'));
     const cur = S.cardId ? 'c:' + S.cardId : S.accId ? 'a:' + S.accId : null;
-    KD.pdd.open(el, { cols: 1, atual: cur, morph: true, itens: opts.map(o => ({ v: o.k, n: o.n, cor: o.cor || '#F2F0EB', dot: bankChip(o.bank, o.cor) })),
+    KD.pdd.open(el, { cols: 1, atual: cur, morph: true, itens: opts.map(o => ({ v: o.k, n: o.n, sub: o.sub, cor: o.cor || '#F2F0EB', dot: bankChip(o.bank, o.cor) })),
       onPick: k => { if (!S) return; const [t, id] = k.split(':'); if (t !== 'c') S.parc = 1; S.cardId = t === 'c' ? id : null; S.accId = t === 'a' ? id : null; if (S.alertField === 'card') S.alertField = null; render(); if (S.inline && !S.cheio) salvarReduzido(); } });
   }
   function popCard() {
-    const opts = KD.M.cards.map(c => ({ k: 'c:' + c.id, n: c.nick || c.n, cor: c.cor, bank: c.bank })).concat(KD.M.accs.map(a => ({ k: 'a:' + a.id, n: a.nome, cor: a.cor, bank: a.bank }))).sort((x, y) => String(x.n).localeCompare(String(y.n), 'pt-BR'));   // alfabética; só o que a pessoa cadastrou
+    const opts = KD.M.cards.map(c => ({ k: 'c:' + c.id, n: c.nick || c.n, sub: 'cartão', cor: c.cor, bank: c.bank })).concat(KD.M.accs.map(a => ({ k: 'a:' + a.id, n: a.nome, sub: a.tipo === 'investimento' ? 'reserva' : 'conta', cor: a.cor, bank: a.bank }))).sort((x, y) => String(x.n).localeCompare(String(y.n), 'pt-BR'));   // alfabética; só o que a pessoa cadastrou
     const cur = S.cardId ? 'c:' + S.cardId : S.accId ? 'a:' + S.accId : '';
     return '<div data-pop style="position:absolute;z-index:6;left:-14px;right:-14px;top:0;max-height:' + POPMAXH + 'px;overflow:hidden;background:#151518;border:1px solid #2A2A2F;border-radius:' + PR + 'px;box-shadow:0 24px 48px rgba(0,0,0,.6);display:flex;flex-direction:column;animation:txin .22s ' + E + '">'
       + '<div class="kscroll" data-popscroll style="flex:1;min-height:0;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:7px">'
       + (S.isNew ? '<div style="display:flex;gap:6px;padding:2px 2px 6px;flex-wrap:wrap">' + [['pix', 'Pix'], ['debito', 'Débito'], ['boleto', 'Boleto'], ['dinheiro', 'Dinheiro']].map(m => '<span data-a="forma" data-v="' + m[0] + '" style="padding:6px 12px;border-radius:9999px;border:1px solid ' + (S.meio === m[0] && !S.cardId ? '#F2F0EB' : '#2A2A2F') + ';font-size:12px;font-weight:700;cursor:pointer">' + m[1] + '</span>').join('') + '</div>' : '')
-      + opts.map(o => '<span data-a="meio" data-v="' + o.k + '"' + (o.k === cur ? ' data-dd-on="1"' : '') + ' style="flex:none;display:flex;align-items:center;gap:12px;height:46px;border-radius:16px;border:1px solid ' + (o.k === cur ? '#F2F0EB' : '#2A2A2F') + ';background:#0D0D10;padding:0 12px;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap;overflow:hidden">' + bankChip(o.bank, o.cor) + '<span style="overflow:hidden;text-overflow:ellipsis">' + esc(o.n) + '</span></span>').join('') + '</div>'
+      + opts.map(o => '<span data-a="meio" data-v="' + o.k + '"' + (o.k === cur ? ' data-dd-on="1"' : '') + ' style="flex:none;display:flex;align-items:center;gap:12px;height:46px;border-radius:16px;border:1px solid ' + (o.k === cur ? '#F2F0EB' : '#2A2A2F') + ';background:#0D0D10;padding:0 12px;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap;overflow:hidden">' + bankChip(o.bank, o.cor) + '<span style="overflow:hidden;text-overflow:ellipsis">' + esc(o.n) + '<span style="font-weight:500;color:#7A7A84;margin-left:8px;font-size:13px">' + o.sub + '</span></span></span>').join('') + '</div>'
       + '<i data-fadetop style="position:absolute;left:0;right:0;top:0;height:40px;background:linear-gradient(#151518,rgba(21,21,24,0));pointer-events:none;opacity:0;transition:opacity .2s ease"></i>'
       + '<i data-fadebot style="position:absolute;left:0;right:0;bottom:0;height:40px;background:linear-gradient(rgba(21,21,24,0),#151518);pointer-events:none;opacity:0;transition:opacity .2s ease"></i>'
       + '</div>';
@@ -1936,7 +1937,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const meio = meioObj ? (meioObj.nick || meioObj.n || meioObj.nome) : '—';
     const left = '<div style="display:flex;gap:18px;align-items:stretch;flex:none"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px"><div>' + lb('home', 'Estabelecimento') + '</div><div style="display:flex;gap:10px;align-items:stretch"><div style="position:relative;flex:1;min-width:0">' + estField() + '</div></div></div>'
       + (KD.tipos ? KD.tipos.blocoTipo(S) : '') + '</div>'
-      + (S.tipo && KD.tipos ? KD.tipos.detalhe(S) : faixaTrab())
+      + (S.tipo && KD.tipos ? KD.tipos.detalhe(S) : faixaTrab()).replace(/^<div style="/, KD.tipos && KD.tipos.novoTipo(S) ? '<div style="animation:kdTipoDet .32s cubic-bezier(.2,.7,.2,1);' : '<div style="')
       + '<div style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">' + lb('lines', 'Observação') + '<textarea data-in="obs" placeholder="Adicionar observação" style="' + fieldCss + 'flex:1;min-height:48px;resize:none;font-family:inherit"></textarea></div>';
     const mid = '<div style="display:flex;flex-direction:column;gap:10px">' + lb('cal', 'Data') + '<label style="position:relative;display:block">' + pill(dfmt(S.iso), 'pointer-events:none') + '<input data-in="iso" type="date" value="' + esc(S.iso) + '" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%"></label></div>'
       + '<div style="display:flex;flex-direction:column;gap:10px">' + lb('card', 'Cartão / Conta') + '<div style="display:flex;gap:8px;align-items:flex-start"><div style="position:relative;flex:1;min-width:0"><div data-a="pop" data-v="card" data-alert-target="card" style="' + fieldCss + 'border-radius:' + PR + 'px;flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer" class="' + (S.alertField === 'card' ? 'txalert-box' : '') + '">' + bankChip(meioObj && meioObj.bank, (meioObj || {}).cor || '#3A3A40') + '<span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700">' + esc(meio) + '</span></div>' + (S.pop === 'card' ? popCard() : '') + '</div>' + (S.isNew && S.cardId ? '<div data-a="parc" title="Parcelas" style="flex:none;width:74px">' + pill((S.parc || 1) + 'x') + '</div>' : '') + '</div></div>'
@@ -2465,6 +2466,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
         catch (e) { console.error('[kontar] mover entre contas', e); S.busy = false; S.msg = 'Não consegui salvar: ' + ((e && e.message) || 'erro'); render(); }
         return;
       }
+      if (S.tipo === 'fatura' && KD.tipos) {   // "+ Nova" → Fatura paga: sai de uma conta, paga a fatura de um cartão
+        if (!(S.nome || '').trim()) { const fc = KD.M.cardById[S.fcard]; S.nome = 'Fatura ' + (fc ? (fc.nick || fc.n) + ' ' : '') + 'paga'; }
+        if (!(S.totalV > 0)) { S.alertField = 'total'; S.msg = ''; render(); return; }
+        if (!S.accId || S.cardId) { S.alertField = 'card'; S.msg = 'Escolha a conta de onde saiu o pagamento.'; render(); return; }
+        if (!S.fcard) { S.msg = 'Escolha de qual cartão é a fatura.'; render(); return; }
+        S.dir = 'saida';
+      }
       const field = !(S.nome || '').trim() ? 'nome' : !(S.totalV > 0) ? 'total' : (!S.cardId && !S.accId) ? 'card' : '';
       if (field) { S.alertField = field; S.msg = ''; S.mode = 'dados'; render(); const el = host.querySelector('[data-alert-target="' + field + '"]'); if (el) el.scrollIntoView({ block: 'center' }); return; }
     } else if (editavelValor() && !(S.totalV > 0)) {
@@ -2472,7 +2480,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     S.busy = true; S.msg = ''; render();
     S.partes = S.partes.filter(p => p.valor > 0);
-    const d = { parc: S.parc || 1, parcAd: adiantavel() ? (S.parcAd || 1) : null, isNew: !!S.isNew, totalV: S.totalV, dir: S.dir, meio: S.meio, id: S.row.id, nome: S.nome, obs: S.obs, iso: S.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, stay: !!stay, notaDirty: S.notaDirty, partesDirty: S.partesDirty, nota: S.nota, itens: S.itens, partes: S.partes, trab: !!S.trab, sempre: !!S.sempre, sempre0: !!S.sempre0, chaves: chavesDe(S.row) };
+    const d = { tipo: S.isNew && S.tipo === 'fatura' ? 'fatura' : null, fcard: S.fcard || null, parc: S.parc || 1, parcAd: adiantavel() ? (S.parcAd || 1) : null, isNew: !!S.isNew, totalV: S.totalV, dir: S.dir, meio: S.meio, id: S.row.id, nome: S.nome, obs: S.obs, iso: S.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, stay: !!stay, notaDirty: S.notaDirty, partesDirty: S.partesDirty, nota: S.nota, itens: S.itens, partes: S.partes, trab: !!S.trab, sempre: !!S.sempre, sempre0: !!S.sempre0, chaves: chavesDe(S.row) };
     try { if (KD.tipos && !S.isNew && KD.tipos.mudou(S)) { await KD.tipos.salva(S); d.tipoMudou = true; } await KD.txSave(comp, d); if (stay && S) { const r = KD.M.rowById[S.row.id]; if (r) { const inl = S.inline, ch = S.cheio, st = S.settled; S = init(r); S.inline = inl; S.cheio = ch; S.settled = st; S.mode = 'dados'; S.base = dirtyKey(); render(); } else TX.close(); } else TX.close(); }
     catch (e) { console.error('[kontar] salvar transação', e); S.busy = false; S.msg = 'Não consegui salvar: ' + ((e && e.message) || 'erro'); render(); }
   }
@@ -2772,11 +2780,20 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   T.mudou = S => S.tipo !== S.tipo0 || !!S.parSel || S.fcard !== S.fcard0;
   /* seletor do tipo: uma linha de ícones ao lado do Estabelecimento (o escolhido mostra o nome); a explicação fica no tooltip.
      Não gasta altura do painel (que é fixa em 480). */
+  /* seletor do tipo: só ícones (o escolhido fica cheio), o nome aparece num balão claro ao passar o mouse.
+     A troca entra com fade (o painel é redesenhado inteiro, então o escolhido e o detalhe nascem animados). */
+  const cssTipo = () => { if (document.getElementById('kd-tipo-css')) return; const st = document.createElement('style'); st.id = 'kd-tipo-css';
+    st.textContent = '@keyframes kdTipoIn{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:none}}@keyframes kdTipoDet{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}'
+      + '[data-tt]{position:relative}[data-tt]::after{content:attr(data-tt);position:absolute;left:50%;bottom:calc(100% + 10px);transform:translate(-50%,4px);background:#F2F0EB;color:#0A0A0A;font:500 12.5px/1.3 Helvetica,Arial,sans-serif;letter-spacing:0;white-space:nowrap;padding:7px 12px;border-radius:9999px;box-shadow:0 10px 24px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .25s cubic-bezier(.2,.7,.2,1);z-index:20}'
+      + '[data-tt]:hover::after{opacity:1;transform:translate(-50%,0)}[data-a="tipo"]:not([data-on]):hover{color:#F2F0EB!important;background:#1E1E22!important}';
+    document.head.appendChild(st); };
+  T.novoTipo = S => !!(S && S._tipoT && Date.now() - S._tipoT < 500);
   T.blocoTipo = S => {
-    const ops = S.isNew ? TIPOS.slice(0, 2) : TIPOS;
+    cssTipo();
+    const ops = S.isNew ? TIPOS.slice(0, 3) : TIPOS, anim = T.novoTipo(S);
     return '<div style="flex:none;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;color:#9A9AA3">' + svg('mv', 16, 2.2) + 'Tipo</div>'
-      + '<div style="flex:1;display:flex;align-items:center;gap:2px;padding:0 4px;border-radius:9999px;border:2px solid #2A2A2F;background:#000;box-sizing:border-box">' + ops.map(o => { const on = (S.tipo || null) === o.v;
-        return '<div data-a="tipo" data-v="' + (o.v || '') + '" title="' + esc(o.t + ' · ' + (S.isNew && o.v === 'movimentacao' ? 'Mover entre suas contas' : o.d)) + '" style="height:38px;min-width:' + (on ? 0 : 42) + 'px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 ' + (on ? 14 : 0) + 'px 0 ' + (on ? 11 : 0) + 'px;border-radius:9999px;background:' + (on ? '#F2F0EB' : 'transparent') + ';color:' + (on ? '#000' : '#9A9AA3') + ';cursor:pointer;font-size:13.5px;font-weight:800;white-space:nowrap;transition:background .25s ease,color .25s ease">' + svg(o.k, 17, 2.2) + (on ? o.t : '') + '</div>'; }).join('')
+      + '<div style="flex:1;display:flex;align-items:center;gap:4px;padding:0 6px;border-radius:9999px;border:2px solid #2A2A2F;background:#000;box-sizing:border-box">' + ops.map(o => { const on = (S.tipo || null) === o.v;
+        return '<div data-a="tipo" data-v="' + (o.v || '') + '"' + (on ? ' data-on="1"' : '') + ' data-tt="' + esc(o.t + ' · ' + (S.isNew && o.v === 'movimentacao' ? 'mover entre suas contas' : o.d.toLowerCase())) + '" aria-label="' + esc(o.t) + '" style="width:40px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;background:' + (on ? '#F2F0EB' : 'transparent') + ';color:' + (on ? '#000' : '#8A8A93') + ';cursor:pointer;transition:background .25s ease,color .25s ease' + (on && anim ? ';animation:kdTipoIn .3s cubic-bezier(.2,.7,.2,1)' : '') + '">' + svg(o.k, 18, 2.1) + '</div>'; }).join('')
       + '</div></div>';
   };
   /* no inline reduzido, no lugar da categoria: o tipo (trocar é no Editar) */
@@ -2805,6 +2822,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     if (S.tipo === 'fatura') {
       const cards = KD.M.cards || [];
+      if (S.isNew) return '<div style="display:flex;flex-direction:column;gap:8px;flex:none;min-height:60px">' + lbl('Paga a fatura de', 'card') + '<div style="display:flex;gap:6px;align-items:center">' + cards.map(c => pilula(c.nick || c.n, c.bank || c.n, c.id === S.fcard, 'fcard', c.id)).join('') + '<span style="font-size:12px;color:#8A8A93;margin-left:6px">Sai da conta escolhida ao lado.</span></div></div>';
       return '<div style="display:flex;align-items:stretch;gap:14px;flex:none;height:84px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:8px">' + lbl('Paga a fatura de', 'card')
         + '<div style="display:flex;gap:6px;align-items:center">' + cards.map(c => pilula(c.nick || c.n, c.bank || c.n, c.id === S.fcard, 'fcard', c.id, true)).join('') + '</div></div>'
         + '<div style="display:flex;gap:8px;flex:none">' + kv('PAGO', fmt(S.totalV || row.total || 0)) + kv('NO CARTÃO', row.parId || S.par0 ? 'junto' : 'sem par', true) + '</div></div>';
@@ -2831,7 +2849,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 
   /* clique dentro do painel: devolve true se tratou */
   T.acao = (S, a, v, render) => {
-    if (a === 'tipo') { S.tipo = v || null; S.parSel = null; if ((S.tipo === 'movimentacao' || S.tipo === 'fatura') && !S.isNew && !S.cands) T.buscaPar(S, render); render(); return true; }
+    if (a === 'tipo') { if ((v || null) !== (S.tipo || null)) S._tipoT = Date.now(); S.tipo = v || null; S.parSel = null; if ((S.tipo === 'movimentacao' || S.tipo === 'fatura') && !S.isNew && !S.cands) T.buscaPar(S, render); render(); return true; }
     if (a === 'parsel') { S.parSel = S.parSel === v ? null : v; render(); return true; }
     if (a === 'fcard') { S.fcard = v; render(); return true; }
     if (a === 'mvde') { S.mvDe = v; if (S.mvPara === v) S.mvPara = null; render(); return true; }
@@ -2870,6 +2888,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     { k: 'cart', t: 'Gasto', d: 'Saída de dinheiro', o: { dir: 'saida' } },
     { k: 'up', t: 'Entrada', d: 'Dinheiro que entrou', o: { dir: 'entrada' } },
     { k: 'mv', t: 'Movimentação', d: 'Entre as suas contas, não conta', o: { dir: 'saida', tipo: 'movimentacao' } },
+    { k: 'card', t: 'Fatura paga', d: 'Pagamento de cartão, não conta', o: { dir: 'saida', tipo: 'fatura' } },
     { k: 'imp', t: 'Importar extrato', d: 'Arquivo OFX ou CSV', imp: true }
   ];
   let menu = null, fechaT = 0, botao = null;
@@ -2891,7 +2910,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     m.addEventListener('mouseleave', () => m.querySelectorAll('[data-i]').forEach(x => { x.style.background = 'transparent'; }));
     m.addEventListener('click', e => {
       const row = e.target.closest('[data-i]'); if (!row) return; const it = ITENS[+row.getAttribute('data-i')]; fecha();
-      if (it.imp) { const b = document.querySelector('[data-kd-imp]'); if (b) b.click(); return; }
+      if (it.imp) { if (KD.importar) KD.importar(); return; }
       if (KD.tx) KD.tx.openNew(KD.comp, it.o);
     });
     document.body.appendChild(m); menu = m;
@@ -4130,16 +4149,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (!input) { input = document.createElement('input'); input.type = 'file'; input.accept = '.ofx,.csv,.qfx,text/csv'; input.style.display = 'none'; input.addEventListener('change', () => { const f = input.files && input.files[0]; input.value = ''; if (f) abrir(f); else presetTk = null; }); input.addEventListener('cancel', () => { presetTk = null; }); document.body.appendChild(input); }
     return input;
   }
-  function mountButton() {
-    const nova = document.querySelector('span[title="Nova transação"]'); if (!nova || nova.parentElement.querySelector('[data-kd-imp]')) return;
-    getInput();
-    const b = document.createElement('span'); b.setAttribute('data-kd-imp', '1'); b.title = 'Importar extrato (OFX ou CSV)';
-    b.style.cssText = 'height:38px;display:flex;align-items:center;gap:7px;padding:0 16px 0 12px;border-radius:9999px;border:1px solid #3A3A40;color:#F2F0EB;font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap;transition:background .25s';
-    b.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>Importar';
-    b.onmouseenter = () => { b.style.background = 'rgba(255,255,255,.1)'; }; b.onmouseleave = () => { b.style.background = ''; };
-    b.onclick = () => { presetTk = null; getInput().click(); };
-    nova.parentElement.insertBefore(b, nova);
-  }
+  /* "Importar" saiu da barra de cima (02/12/2026): mora no menu do "+ Nova" (src/tipos.js), que chama KD.importar */
+  KD.importar = () => { presetTk = null; getInput().click(); };
+  function mountButton() {}
   function mountHist() {
     const p = [...document.querySelectorAll('p')].find(e => /O limite setado/.test(e.textContent)); if (!p) return;
     const col = p.parentElement; if (!col || col.querySelector('[data-kd-hist]')) return;
@@ -4861,7 +4873,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
 
   /* ---------- ações ---------- */
-  const importar = () => { const b = document.querySelector('[data-kd-imp]'); if (b) b.click(); };
+  const importar = () => { if (KD.importar) KD.importar(); };
   const addCartao = () => { if (KD.contas) KD.contas.adicionar({ kind: 'cartao' }); };
   const addConta = () => { if (KD.contas) KD.contas.adicionar({ kind: 'conta' }); };
   const verCats = () => { try { localStorage.setItem('kd-vz-cat', '1'); } catch (e) {} KD.comp.goPage('categorias'); };
