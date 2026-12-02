@@ -2659,12 +2659,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   T.logoHtml = (nome, h, cor) => { try { return KD.logo ? KD.logo.html(nome, {}, h, cor || '#9A9AA3') : ''; } catch (e) { return ''; } };
   const rgb = hex => { const h = String(hex || '#9A9AA3').replace('#', ''), n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
   const corBanco = nome => { const b = KD.banco && KD.banco(nome); return (b && b.cor) || '#9A9AA3'; };
-  /* fatura paga: pílula com contorno em degradê e brilho da cor do banco no terço direito (opção 1 do mockup; trocar aqui se o Jay escolher outra) */
+  /* fatura paga: pílula com contorno em degradê e faixa da cor do banco no terço direito (opção 2 do mockup, escolhida pelo Jay em 01/12/2026) */
   T.faturaFundo = nome => {
     const [r, g, b] = rgb(corBanco(nome)), cl = [r, g, b].map(x => Math.round(x + (255 - x) * 0.45)).join(','), c = r + ',' + g + ',' + b;
-    return 'radial-gradient(160px 70px at 100% 0%,rgba(' + c + ',.55),rgba(' + c + ',0)) right top/33.333% 100% no-repeat padding-box,'
-      + 'radial-gradient(120px 60px at 100% 100%,rgba(' + c + ',.28),rgba(' + c + ',0)) right top/33.333% 100% no-repeat padding-box,'
-      + 'linear-gradient(270deg,rgba(' + c + ',.16),rgba(' + c + ',0)) right top/33.333% 100% no-repeat padding-box,'
+    return 'linear-gradient(270deg,rgba(' + c + ',.55) 0%,rgba(' + c + ',.28) 30%,rgba(' + c + ',.08) 70%,rgba(' + c + ',0) 100%) right top/33.333% 100% no-repeat padding-box,'
       + 'linear-gradient(#18181C,#18181C) padding-box,linear-gradient(90deg,#26262B 0%,#2A2A30 55%,rgb(' + cl + ') 100%) border-box';
   };
 
@@ -2808,7 +2806,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       const cards = KD.M.cards || [];
       return '<div style="display:flex;flex-direction:column;gap:10px">' + lbl('Paga a fatura de', 'card')
         + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + cards.map(c => pilula(c.nick || c.n, c.bank || c.n, c.id === S.fcard, 'fcard', c.id)).join('') + '</div>'
-        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + kv('PAGO', fmt(S.totalV || row.total || 0)) + kv('NO CARTÃO', row.parId || S.par0 ? 'junto' : 'sem par') + '</div></div>';
+        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + kv('PAGO', fmt(S.totalV || row.total || 0)) + kv('NO CARTÃO', row.parId || S.par0 ? 'junto' : 'sem par', true) + '</div></div>';
     }
     if (S.tipo === 'movimentacao') {
       if (S.isNew) {
@@ -2827,7 +2825,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     return '';
   };
-  const kv = (t, v) => '<div style="border:1px solid #2A2A2F;border-radius:18px;padding:12px 10px;display:flex;align-items:center;justify-content:center"><span style="display:inline-flex;flex-direction:column;align-items:flex-end;text-align:right"><small style="font-size:10px;font-weight:800;letter-spacing:.1em;color:#8A8A93">' + t + '</small><b style="font-size:18px;letter-spacing:-.02em;margin-top:4px;white-space:nowrap;color:#F2F0EB">' + esc(v) + '</b></span></div>';
+  /* card pequeno: rótulo e valor alinhados à esquerda entre si; o bloco todo fica no centro do card.
+     A largura do bloco é a de "R$ 99.999,99" (fantasma invisível), igual em todos os cards. */
+  const kv = (t, v, mini) => '<div style="border:1px solid #2A2A2F;border-radius:18px;padding:14px 10px;display:flex;align-items:center;justify-content:center"><span style="display:inline-flex;flex-direction:column;align-items:flex-start;text-align:left"><b aria-hidden="true" style="font-size:22px;letter-spacing:-.02em;height:0;overflow:hidden;visibility:hidden;white-space:nowrap">R$ 99.999,99</b><small style="font-size:10px;font-weight:800;letter-spacing:.1em;color:#8A8A93">' + t + '</small><b style="' + (mini ? 'font-size:14px;font-weight:600;margin-top:7px;color:#B4B4BA' : 'font-size:22px;margin-top:5px;color:#F2F0EB') + ';letter-spacing:-.02em;white-space:nowrap">' + esc(v) + '</b></span></div>';
   T.estIgnora = row => { const e = row && KD.M.estByName && KD.M.estByName[row.e]; return !!(e && (e.chaves || []).some(k => (KD.M.maByChave[k] || {}).ignorar)); };
 
   /* clique dentro do painel: devolve true se tratou */
