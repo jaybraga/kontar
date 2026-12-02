@@ -1930,6 +1930,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
 
   function viewDados() {
+    if (KD.tipos) KD.tipos.prepara(S, render);
     const cn = catAtual(), cor = catCor(cn);
     const meioObj = S.cardId ? KD.M.cardById[S.cardId] : S.accId ? KD.M.accs.find(a => a.id === S.accId) : null;
     const meio = meioObj ? (meioObj.nick || meioObj.n || meioObj.nome) : '—';
@@ -2458,7 +2459,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (S.isNew) {
       if (S.tipo === 'movimentacao' && KD.tipos) {   // "+ Nova" → mover entre contas (kontar_mover): duas pernas ligadas, sem categoria
         if (!(S.totalV > 0)) { S.alertField = 'total'; S.msg = ''; render(); return; }
-        if (!S.mvDe || !S.mvPara) { S.msg = 'Escolha de qual conta saiu e pra qual entrou.'; render(); return; }
+        if (!S.accId || !S.mvPara) { S.msg = 'Escolha a conta de onde saiu (Cartão / Conta) e pra qual foi.'; render(); return; }
         S.busy = true; S.msg = ''; render();
         try { await KD.tipos.mover(S); KD._ver = (KD._ver || 0) + 1; await KD.refresh(comp); TX.close(); }
         catch (e) { console.error('[kontar] mover entre contas', e); S.busy = false; S.msg = 'Não consegui salvar: ' + ((e && e.message) || 'erro'); render(); }
@@ -2696,7 +2697,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
         let a = r.amt < 0 ? r.k : outro, b = r.amt < 0 ? outro : r.k;
         if (res && a === b) { if (res.verbo === 'reservado') { b = res.nome; o.kind = 'Guardou na reserva'; } else { a = res.nome; o.kind = 'Tirou da reserva'; } }
         const la = marca(a, 14), lb = marca(b, 14);
-        const txt = (n, l) => (l && /^(ita[uú]|c6)\b/i.test(n) ? '' : n);   // logo que já é o nome (itaú, C6): sem repetir o texto
+        const txt = (n, l) => (l && /^(ita[uú]|c6|nubank)(?![a-z])/i.test(n) ? '' : n);   // logo que já é o nome (itaú, C6): sem repetir o texto
         Object.assign(o, { pathOn: true, eN: '', pA: a, pB: b, pAT: txt(a, la), pBT: txt(b, lb), pAOn: !!la, pBOn: !!lb, pAL: la ? la.u : '', pAW: la ? la.w : 0, pBL: lb ? lb.u : '', pBW: lb ? lb.w : 0, k: '', kc: 'transparent' });
       } else if (res) o.kind = res.verbo === 'reservado' ? 'Guardou na reserva' : 'Tirou da reserva';
       else if (/^resgate/i.test(r.e || '')) o.kind = 'Resgate';
@@ -2785,11 +2786,15 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const lbl = (t, ic) => '<div style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;color:#9A9AA3">' + (ic ? svg(ic, 16, 2.2) : '') + t + '</div>';
   const bancoBox = (nome, sz) => { const b = KD.banco && KD.banco(nome), bg = '#0A0A0A';
     return '<span style="width:' + sz + 'px;height:' + sz + 'px;border-radius:' + Math.round(sz * .3) + 'px;flex:none;display:flex;align-items:center;justify-content:center;background:' + bg + ';border:1px solid #2E2E34;overflow:hidden">' + (T.logoHtml(nome, Math.round(sz * .42), b && b.cor) || '<i style="width:9px;height:9px;border-radius:50%;background:' + ((b && b.cor) || '#6A6A72') + ';display:block"></i>') + '</span>'; };
-  const caixa = (nome, sub, sel, a, v, banco) => '<div ' + (a ? 'data-a="' + a + '" data-v="' + esc(v) + '" ' : '') + 'style="display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px 8px 10px;border-radius:20px;border:1.5px solid ' + (sel ? '#F2F0EB' : '#2E2E34') + ';background:#18181C;' + (a ? 'cursor:pointer;' : '') + 'transition:border-color .25s ease;box-sizing:border-box">'
-    + bancoBox(banco || nome, 34) + '<span style="min-width:0;line-height:1.3"><b style="display:block;font-size:14px;color:#F2F0EB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(nome) + '</b>' + (sub ? '<span style="display:block;font-size:11.5px;color:#8A8A93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(sub) + '</span>' : '') + '</span>'
+  const caixa = (nome, sub, sel, a, v, banco) => '<div ' + (a ? 'data-a="' + a + '" data-v="' + esc(v) + '" ' : '') + 'style="display:flex;align-items:center;gap:10px;min-height:48px;flex:none;padding:6px 12px 6px 8px;border-radius:20px;border:1.5px solid ' + (sel ? '#F2F0EB' : '#2E2E34') + ';background:#18181C;' + (a ? 'cursor:pointer;' : '') + 'transition:border-color .25s ease;box-sizing:border-box">'
+    + bancoBox(banco || nome, 30) + '<span style="min-width:0;line-height:1.3"><b style="display:block;font-size:14px;color:#F2F0EB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(nome) + '</b>' + (sub ? '<span style="display:block;font-size:11.5px;color:#8A8A93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(sub) + '</span>' : '') + '</span>'
     + (sel ? '<span style="margin-left:auto;width:22px;height:22px;border-radius:50%;background:#6AFF2A;color:#000;display:flex;align-items:center;justify-content:center;flex:none">' + svg('chk', 12, 3) + '</span>' : '') + '</div>';
   const seta = '<div style="display:flex;justify-content:center;color:#6E6E78;height:16px;align-items:center">' + svg('down', 15, 2.2) + '</div>';
   const ondeDe = (row, S) => { const c = S.cardId && KD.M.cardById[S.cardId], a = S.accId && (KD.M.accs || []).find(x => x.id === S.accId); return { nome: (c && (c.nick || c.n)) || (a && a.nome) || row.k || '—', banco: (c && c.bank) || (a && a.bank) || row.k }; };
+  /* pílula compacta com a marca (escolher conta/cartão) */
+  const pilula = (nome, banco, sel, a, v) => '<span data-a="' + a + '" data-v="' + esc(v) + '" style="display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 13px 0 6px;border-radius:9999px;border:1.5px solid ' + (sel ? '#F2F0EB' : '#2E2E34') + ';background:' + (sel ? '#1E1E22' : '#141417') + ';cursor:pointer;font-size:13px;font-weight:700;color:#F2F0EB;white-space:nowrap;transition:border-color .25s ease,background .25s ease">'
+    + bancoBox(banco || nome, 24).replace('border-radius:7px', 'border-radius:50%') + esc(nome) + '</span>';
+  T.prepara = (S, render) => { if (!S.isNew && (S.tipo === 'movimentacao') && !S.cands && !S._busca) { S._busca = true; T.buscaPar(S, render); } };
   T.detalhe = S => {
     const row = S.row || {};
     if (S.tipo === 'ignorado') {
@@ -2801,29 +2806,24 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     if (S.tipo === 'fatura') {
       const cards = KD.M.cards || [];
-      const sel = S.fcard;
       return '<div style="display:flex;flex-direction:column;gap:10px">' + lbl('Paga a fatura de', 'card')
-        + '<div style="display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto" class="kscroll">' + cards.map(c => caixa(c.nick || c.n, 'cartão de crédito', c.id === sel, 'fcard', c.id, c.bank || c.n)).join('') + '</div>'
-        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + kv('PAGO', fmt(S.totalV || row.total || 0)) + kv('NO CARTÃO', row.parId || S.par0 ? 'junto, 1 linha' : 'sem par') + '</div>'
-        + '<div style="font-size:12.5px;color:#8A8A93;line-height:1.45">Não conta como gasto: as compras já contaram no cartão.</div></div>';
+        + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + cards.map(c => pilula(c.nick || c.n, c.bank || c.n, c.id === S.fcard, 'fcard', c.id)).join('') + '</div>'
+        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + kv('PAGO', fmt(S.totalV || row.total || 0)) + kv('NO CARTÃO', row.parId || S.par0 ? 'junto' : 'sem par') + '</div></div>';
     }
     if (S.tipo === 'movimentacao') {
       if (S.isNew) {
-        const accs = (KD.M.accs || []).filter(a => a.ativo !== false);
-        const lista = (sel, a) => '<div style="display:flex;flex-direction:column;gap:6px;max-height:132px;overflow:auto" class="kscroll">' + accs.map(x => caixa(x.nome, '', x.id === sel, a, x.id, x.bank || x.nome)).join('') + '</div>';
-        return '<div style="display:flex;flex-direction:column;gap:8px">' + lbl('Saiu de', 'mv') + lista(S.mvDe, 'mvde') + seta + lbl('Entrou em') + lista(S.mvPara, 'mvpara') + '</div>';
+        const accs = (KD.M.accs || []).filter(a => a.id !== S.accId);
+        return '<div style="display:flex;flex-direction:column;gap:10px">' + lbl('Foi para', 'mv')
+          + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + accs.map(x => pilula(x.nome, x.bank || x.nome, x.id === S.mvPara, 'mvpara', x.id)).join('') + '</div>'
+          + '<div style="font-size:12px;color:#8A8A93;line-height:1.45">Saiu da conta escolhida em Cartão / Conta.</div></div>';
       }
-      const aqui = ondeDe(row, S), saida = (S.dir || (row.amt < 0 ? 'saida' : 'entrada')) === 'saida';
-      const atual = row.par && !S.parSel ? { nome: row.par.card || row.par.conta || 'outra conta', sub: ddmm(row.par.data) + ' · ' + (row.par.e || '') } : null;
+      const saida = (S.dir || (row.amt < 0 ? 'saida' : 'entrada')) === 'saida';
+      const atual = row.par && !S.parSel ? caixa(row.par.card || row.par.conta || 'outra conta', ddmm(row.par.data) + ' · ' + (row.par.e || ''), true) : '';
       const cands = (S.cands || []).filter(c => !row.par || c.id !== row.par.id);
-      const outro = atual ? caixa(atual.nome, atual.sub, true) : '';
-      const lista = cands.length ? '<div style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow:auto" class="kscroll">' + cands.map(c => caixa(c.card || c.conta || 'outra conta', ddmm(c.data) + ' · ' + (c.e || ''), S.parSel === c.id, 'parsel', c.id)).join('') + '</div>'
-        : (S.cands ? '' : '<div style="font-size:12.5px;color:#8A8A93">Procurando a outra ponta…</div>');
-      const vazio = !atual && S.cands && !cands.length ? '<div style="font-size:12.5px;color:#8A8A93;line-height:1.45">Não achei a outra ponta (mesmo valor, até 3 dias). Se ela está numa conta fora do Kontar, tudo bem: fica só esta.</div>' : '';
-      const meu = caixa(aqui.nome, saida ? 'saiu daqui' : 'entrou aqui', false, null, null, aqui.banco);
-      return '<div style="display:flex;flex-direction:column;gap:8px">' + lbl('Caminho do dinheiro', 'mv')
-        + (saida ? meu + seta + (outro || lista) : (outro || lista) + seta + meu) + vazio
-        + (atual && cands.length ? '<div style="font-size:12px;color:#8A8A93;margin-top:4px">Outras possíveis:</div>' + lista : '') + '</div>';
+      const lista = cands.map(c => caixa(c.card || c.conta || 'outra conta', ddmm(c.data) + ' · ' + (c.e || ''), S.parSel === c.id, 'parsel', c.id)).join('');
+      const msg = !atual && !cands.length ? '<div style="font-size:12.5px;color:#8A8A93;line-height:1.45">' + (S.cands ? 'Não achei a outra ponta (mesmo valor, até 3 dias). Se ela está numa conta fora do Kontar, tudo bem: fica só esta.' : 'Procurando a outra ponta…') + '</div>' : '';
+      return '<div style="display:flex;flex-direction:column;gap:8px;min-height:0">' + lbl(saida ? 'Foi para' : 'Veio de', 'mv')
+        + '<div class="kscroll" style="display:flex;flex-direction:column;gap:6px;max-height:122px;overflow:auto">' + atual + lista + '</div>' + msg + '</div>';
     }
     return '';
   };
@@ -2859,8 +2859,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   };
   /* "+ Nova" → Movimentação: mover entre contas */
   T.mover = async S => {
-    if (!S.mvDe || !S.mvPara) throw new Error('escolha de qual conta saiu e pra qual entrou');
-    const r = await KD.sb.rpc('kontar_mover', { p_de: S.mvDe, p_para: S.mvPara, p_valor: S.totalV, p_data: S.iso, p_obs: S.obs || null });
+    if (!S.accId || !S.mvPara) throw new Error('escolha a conta de onde saiu (Cartão / Conta) e pra qual foi');
+    const r = await KD.sb.rpc('kontar_mover', { p_de: S.accId, p_para: S.mvPara, p_valor: S.totalV, p_data: S.iso, p_obs: S.obs || null });
     if (r.error) throw r.error; return r.data;
   };
 })();
