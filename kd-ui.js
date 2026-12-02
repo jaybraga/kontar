@@ -3329,7 +3329,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (!S.prin || S.sel.size < 2) return;
     try { await KD.estMerge(S.prin, [...S.sel].filter(n => n !== S.prin), idDe(S.prin)); }
     catch (e) { console.error('[kontar] juntar', e); if (!S) return; S.busy = false; S.msg = 'Não consegui juntar: ' + (e.message || 'erro'); redesenha(); return; }
-    fecha(); const C = KD.comp; if (C && C.closeEst) C.closeEst(); try { await KD.refresh(C); } catch (e) { console.error(e); }
+    // a vista do estabelecimento continua aberta (02/12, pedido do Jay): ela passa a ser a do lugar juntado, com o nome que ficou
+    const nm = (idDe(S.prin) || {}).name || S.prin;
+    fecha(); const C = KD.comp;
+    if (C && C.state && C.state.es) C.setState(s => s.es ? { es: Object.assign({}, s.es, { nome: nm, d: Object.assign({}, s.es.d, { name: nm }), d0: Object.assign({}, s.es.d0, { name: nm }) }) } : null);
+    try { await KD.refresh(C); } catch (e) { console.error(e); }
   }
   KD.estJuntar = {
     abrir(orig, from, id) {
