@@ -1714,16 +1714,16 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       obsReveal(rw);
     }, 520);
   };
-  TX.openNew = function (c) {
+  TX.openNew = function (c, o) {
     if (KD.leve && KD.leve()) KD.tudo().catch(e => console.error(e));   // aviso de duplicata ao ler nota compara com o histórico inteiro
     if (!document.querySelector('[data-tx-host]')) {   // o painel mora na página Extrato: de outra página, vai até lá e abre
-      if (c && c.goPage) { if (c.state.page !== 'extrato') c.goPage('extrato'); let n = 0; (function espera() { if (document.querySelector('[data-tx-host]')) return TX.openNew(c); if (++n < 30) setTimeout(espera, 150); })(); }
+      if (c && c.goPage) { if (c.state.page !== 'extrato') c.goPage('extrato'); let n = 0; (function espera() { if (document.querySelector('[data-tx-host]')) return TX.openNew(c, o); if (++n < 30) setTimeout(espera, 150); })(); }
       return;
     }
     comp = c; TX.close(true);
     const t = KD.today, iso = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
     const row = { id: null, e: '', obs: '', iso, cardId: null, accId: null, catId: null, c: 'Outros', total: 0, inn: 0, items: [], parts: [], nota: null, origem: 'manual' };
-    S = init(row); S.isNew = true; S.totalV = 0; S.dir = 'entrada'; S.meio = 'pix'; S.catId = null; S.nome = ''; S.base = dirtyKey();
+    S = init(row); S.isNew = true; S.totalV = 0; S.dir = (o && o.dir) || 'entrada'; S.meio = 'pix'; S.catId = null; S.nome = ''; if (o && o.tipo) S.tipo = o.tipo; S.base = dirtyKey();
     const ab = document.querySelector('[data-tx-host]'); if (!ab) return;
     host = ab; host.style.pointerEvents = 'auto'; render(true);
   };
@@ -2648,6 +2648,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="m14 15 2 2 4-4"/>',
     eye: '<path d="M9.9 4.24A9 9 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.7 9.7 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>',
     cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+    up: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>', imp: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
     chk: '<path d="M20 6 9 17l-5-5"/>', arr: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>', down: '<path d="M12 5v14"/><path d="m6 13 6 6 6-6"/>'
   };
   const svg = (k, w, sw, col) => '<svg width="' + w + '" height="' + w + '" viewBox="0 0 24 24" fill="none" stroke="' + (col || 'currentColor') + '" stroke-width="' + (sw || 2) + '" stroke-linecap="round" stroke-linejoin="round" style="flex:none;display:block">' + P[k] + '</svg>';
@@ -2861,6 +2862,45 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const r = await KD.sb.rpc('kontar_mover', { p_de: S.accId, p_para: S.mvPara, p_valor: S.totalV, p_data: S.iso, p_obs: S.obs || null });
     if (r.error) throw r.error; return r.data;
   };
+
+  /* ---------------------------------------------------------------- menu do "+ Nova" (passar o mouse)
+     Gasto, Entrada, Movimentação e Importar. Clicar no botão continua abrindo o painel como antes.
+     O menu mora no <body> (fixo), então nada o corta. Depois o clique no botão vai abrir o menu (decisão do Jay, 01/12/2026). */
+  const ITENS = [
+    { k: 'cart', t: 'Gasto', d: 'Saída de dinheiro', o: { dir: 'saida' } },
+    { k: 'up', t: 'Entrada', d: 'Dinheiro que entrou', o: { dir: 'entrada' } },
+    { k: 'mv', t: 'Movimentação', d: 'Entre as suas contas, não conta', o: { dir: 'saida', tipo: 'movimentacao' } },
+    { k: 'imp', t: 'Importar extrato', d: 'Arquivo OFX ou CSV', imp: true }
+  ];
+  let menu = null, fechaT = 0, botao = null;
+  const cancela = () => { clearTimeout(fechaT); fechaT = 0; };
+  const fecha = () => { cancela(); if (!menu) return; const m = menu; menu = null; m.style.opacity = '0'; m.style.transform = 'translateY(-6px)'; m.style.pointerEvents = 'none'; setTimeout(() => m.remove(), 220); };
+  const agenda = () => { cancela(); fechaT = setTimeout(fecha, 220); };
+  const abre = nova => {
+    cancela(); if (menu) return;
+    botao = nova; const r = nova.getBoundingClientRect();
+    const m = document.createElement('div'); m.setAttribute('data-nova-menu', '1');
+    m.style.cssText = 'position:fixed;z-index:2147483000;top:' + Math.round(r.bottom) + 'px;right:' + Math.max(8, Math.round(innerWidth - r.right)) + 'px;padding-top:8px;opacity:0;transform:translateY(-6px);transition:opacity .2s ease,transform .25s cubic-bezier(.2,.7,.2,1);font-family:Helvetica,Arial,sans-serif;color:#F2F0EB';
+    m.innerHTML = '<div style="width:272px;box-sizing:border-box;padding:8px;border-radius:26px;background:#151518;border:1px solid #2A2A2F;box-shadow:0 24px 48px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:2px">'
+      + ITENS.map((it, i) => (i === ITENS.length - 1 ? '<div style="height:1px;background:#2A2A2F;margin:4px 10px"></div>' : '')
+        + '<div data-i="' + i + '" style="display:flex;align-items:center;gap:12px;height:52px;padding:0 12px 0 8px;border-radius:20px;cursor:pointer;transition:background .2s ease"><span style="width:34px;height:34px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:#222227;color:#C9C7C2">' + svg(it.k, 16, 2.2) + '</span>'
+        + '<span style="min-width:0;line-height:1.25"><b style="display:block;font-size:14px;color:#F2F0EB;white-space:nowrap">' + it.t + '</b><span style="display:block;font-size:11.5px;color:#8A8A93;white-space:nowrap">' + it.d + '</span></span></div>').join('')
+      + '</div>';
+    m.addEventListener('mouseenter', cancela); m.addEventListener('mouseleave', agenda);
+    m.addEventListener('mouseover', e => { const row = e.target.closest('[data-i]'); m.querySelectorAll('[data-i]').forEach(x => { x.style.background = x === row ? '#222227' : 'transparent'; }); });
+    m.addEventListener('mouseleave', () => m.querySelectorAll('[data-i]').forEach(x => { x.style.background = 'transparent'; }));
+    m.addEventListener('click', e => {
+      const row = e.target.closest('[data-i]'); if (!row) return; const it = ITENS[+row.getAttribute('data-i')]; fecha();
+      if (it.imp) { const b = document.querySelector('[data-kd-imp]'); if (b) b.click(); return; }
+      if (KD.tx) KD.tx.openNew(KD.comp, it.o);
+    });
+    document.body.appendChild(m); menu = m;
+    requestAnimationFrame(() => { m.style.opacity = '1'; m.style.transform = 'none'; });
+  };
+  document.addEventListener('mouseover', e => { const n = e.target.closest && e.target.closest('span[title="Nova transação"]'); if (n) abre(n); });
+  document.addEventListener('mouseout', e => { const n = e.target.closest && e.target.closest('span[title="Nova transação"]'); if (n && !(e.relatedTarget && menu && menu.contains(e.relatedTarget))) agenda(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') fecha(); });
+  window.addEventListener('scroll', fecha, true);
 })();
 
 /* Kontar · mescla de lançamentos (migração kontar_17).
