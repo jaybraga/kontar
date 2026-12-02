@@ -1934,13 +1934,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const cn = catAtual(), cor = catCor(cn);
     const meioObj = S.cardId ? KD.M.cardById[S.cardId] : S.accId ? KD.M.accs.find(a => a.id === S.accId) : null;
     const meio = meioObj ? (meioObj.nick || meioObj.n || meioObj.nome) : '—';
-    const left = '<div style="display:flex;flex-direction:column;gap:10px"><div>' + lb('home', 'Estabelecimento') + '</div><div style="display:flex;gap:10px;align-items:stretch"><div style="position:relative;flex:1;min-width:0">' + estField() + '</div></div></div>'
-      + (KD.tipos ? KD.tipos.blocoTipo(S) : '')
-      + (S.tipo ? '' : faixaTrab())
+    const left = '<div style="display:flex;gap:18px;align-items:stretch;flex:none"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:10px"><div>' + lb('home', 'Estabelecimento') + '</div><div style="display:flex;gap:10px;align-items:stretch"><div style="position:relative;flex:1;min-width:0">' + estField() + '</div></div></div>'
+      + (KD.tipos ? KD.tipos.blocoTipo(S) : '') + '</div>'
+      + (S.tipo && KD.tipos ? KD.tipos.detalhe(S) : faixaTrab())
       + '<div style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">' + lb('lines', 'Observação') + '<textarea data-in="obs" placeholder="Adicionar observação" style="' + fieldCss + 'flex:1;resize:none;font-family:inherit"></textarea></div>';
     const mid = '<div style="display:flex;flex-direction:column;gap:10px">' + lb('cal', 'Data') + '<label style="position:relative;display:block">' + pill(dfmt(S.iso), 'pointer-events:none') + '<input data-in="iso" type="date" value="' + esc(S.iso) + '" style="position:absolute;inset:0;opacity:0;cursor:pointer;width:100%"></label></div>'
       + '<div style="display:flex;flex-direction:column;gap:10px">' + lb('card', 'Cartão / Conta') + '<div style="display:flex;gap:8px;align-items:flex-start"><div style="position:relative;flex:1;min-width:0"><div data-a="pop" data-v="card" data-alert-target="card" style="' + fieldCss + 'border-radius:' + PR + 'px;flex:1;min-width:0;display:flex;align-items:center;gap:10px;cursor:pointer" class="' + (S.alertField === 'card' ? 'txalert-box' : '') + '">' + bankChip(meioObj && meioObj.bank, (meioObj || {}).cor || '#3A3A40') + '<span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700">' + esc(meio) + '</span></div>' + (S.pop === 'card' ? popCard() : '') + '</div>' + (S.isNew && S.cardId ? '<div data-a="parc" title="Parcelas" style="flex:none;width:74px">' + pill((S.parc || 1) + 'x') + '</div>' : '') + '</div></div>'
-      + (S.tipo && KD.tipos ? KD.tipos.detalhe(S) + '<div style="display:none">' : '<div style="display:flex;flex-direction:column;gap:10px;position:relative">') + lb('tag', 'Categoria') + '<div data-a="pop" data-v="cat" style="display:flex;align-items:center;gap:12px;border-radius:' + PR + 'px;padding:9px 12px 9px 10px;border:2px solid ' + cor + '8C;background:color-mix(in srgb,' + cor + ' 14%,#000);cursor:pointer">' + icDot(cn, 30) + '<b style="font-size:16px;flex:1">' + esc(cn) + '</b><span style="width:28px;height:28px;border-radius:50%;background:#0A0A0A;display:flex;align-items:center;justify-content:center;color:#F2F0EB">' + svg('chev', 14, 2.6) + '</span></div>' + (S.pop === 'cat' ? popCat() : '') + '</div>';
+      + (S.tipo && KD.tipos ? '<div style="display:none">' : '<div style="display:flex;flex-direction:column;gap:10px;position:relative">') + lb('tag', 'Categoria') + '<div data-a="pop" data-v="cat" style="display:flex;align-items:center;gap:12px;border-radius:' + PR + 'px;padding:9px 12px 9px 10px;border:2px solid ' + cor + '8C;background:color-mix(in srgb,' + cor + ' 14%,#000);cursor:pointer">' + icDot(cn, 30) + '<b style="font-size:16px;flex:1">' + esc(cn) + '</b><span style="width:28px;height:28px;border-radius:50%;background:#0A0A0A;display:flex;align-items:center;justify-content:center;color:#F2F0EB">' + svg('chev', 14, 2.6) + '</span></div>' + (S.pop === 'cat' ? popCat() : '') + '</div>';
     const nf = S.itens.length ? S.itens.length + (S.itens.length === 1 ? ' item lido' : ' itens lidos') : 'Escaneie ou cole o link<br>pra ver os itens da compra';
     // excluir: só lançamento manual já salvo (os de extrato/Open Finance voltariam na próxima importação).
     // pequeno e discreto no vão acima do "Dividir"; abre a confirmação, nunca apaga direto.
@@ -2769,13 +2769,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   T.init = (S, row) => { S.tipo = row.tipo || null; S.tipo0 = S.tipo; S.parSel = null; S.par0 = row.parId || null; S.fcard = row.fcardId || (row.tipo === 'fatura' && row.cardId) || null; S.fcard0 = S.fcard; S.cands = null; S.mvDe = null; S.mvPara = null; };
   T.dirty = S => [S.tipo, S.parSel, S.fcard, S.mvDe, S.mvPara];
   T.mudou = S => S.tipo !== S.tipo0 || !!S.parSel || S.fcard !== S.fcard0;
+  /* seletor do tipo: uma linha de ícones ao lado do Estabelecimento (o escolhido mostra o nome); a explicação fica no tooltip.
+     Não gasta altura do painel (que é fixa em 480). */
   T.blocoTipo = S => {
     const ops = S.isNew ? TIPOS.slice(0, 2) : TIPOS;
-    return '<div style="display:flex;flex-direction:column;gap:10px;flex:none"><div style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;color:#9A9AA3">' + svg('mv', 16, 2.2) + 'Tipo</div>'
-      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + ops.map(o => { const on = (S.tipo || null) === o.v;
-        return '<div data-a="tipo" data-v="' + (o.v || '') + '" style="display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:18px;border:1.5px solid ' + (on ? '#F2F0EB' : '#2A2A2F') + ';background:' + (on ? '#1E1E22' : '#141417') + ';cursor:pointer;transition:border-color .25s ease,background .25s ease;min-width:0">'
-          + '<span style="width:30px;height:30px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:' + (on ? '#F2F0EB' : '#222227') + ';color:' + (on ? '#000' : '#C9C7C2') + ';transition:background .25s ease,color .25s ease">' + svg(o.k, 15, 2.2) + '</span>'
-          + '<span style="min-width:0;line-height:1.25"><b style="display:block;font-size:13.5px;color:#F2F0EB;white-space:nowrap">' + o.t + '</b><span style="display:block;font-size:11.5px;color:#8A8A93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (S.isNew && o.v === 'movimentacao' ? 'Mover entre suas contas' : o.d) + '</span></span></div>'; }).join('')
+    return '<div style="flex:none;display:flex;flex-direction:column;gap:10px"><div style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;color:#9A9AA3">' + svg('mv', 16, 2.2) + 'Tipo</div>'
+      + '<div style="flex:1;display:flex;align-items:center;gap:2px;padding:0 4px;border-radius:9999px;border:2px solid #2A2A2F;background:#000;box-sizing:border-box">' + ops.map(o => { const on = (S.tipo || null) === o.v;
+        return '<div data-a="tipo" data-v="' + (o.v || '') + '" title="' + esc(o.t + ' · ' + (S.isNew && o.v === 'movimentacao' ? 'Mover entre suas contas' : o.d)) + '" style="height:38px;min-width:' + (on ? 0 : 42) + 'px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 ' + (on ? 14 : 0) + 'px 0 ' + (on ? 11 : 0) + 'px;border-radius:9999px;background:' + (on ? '#F2F0EB' : 'transparent') + ';color:' + (on ? '#000' : '#9A9AA3') + ';cursor:pointer;font-size:13.5px;font-weight:800;white-space:nowrap;transition:background .25s ease,color .25s ease">' + svg(o.k, 17, 2.2) + (on ? o.t : '') + '</div>'; }).join('')
       + '</div></div>';
   };
   /* no inline reduzido, no lugar da categoria: o tipo (trocar é no Editar) */
@@ -2790,44 +2790,42 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const seta = '<div style="display:flex;justify-content:center;color:#6E6E78;height:16px;align-items:center">' + svg('down', 15, 2.2) + '</div>';
   const ondeDe = (row, S) => { const c = S.cardId && KD.M.cardById[S.cardId], a = S.accId && (KD.M.accs || []).find(x => x.id === S.accId); return { nome: (c && (c.nick || c.n)) || (a && a.nome) || row.k || '—', banco: (c && c.bank) || (a && a.bank) || row.k }; };
   /* pílula compacta com a marca (escolher conta/cartão) */
-  const pilula = (nome, banco, sel, a, v) => '<span data-a="' + a + '" data-v="' + esc(v) + '" style="display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 13px 0 6px;border-radius:9999px;border:1.5px solid ' + (sel ? '#F2F0EB' : '#2E2E34') + ';background:' + (sel ? '#1E1E22' : '#141417') + ';cursor:pointer;font-size:13px;font-weight:700;color:#F2F0EB;white-space:nowrap;transition:border-color .25s ease,background .25s ease">'
-    + bancoBox(banco || nome, 24).replace('border-radius:7px', 'border-radius:50%') + esc(nome) + '</span>';
+  const pilula = (nome, banco, sel, a, v, soLogo) => '<span data-a="' + a + '" data-v="' + esc(v) + '" title="' + esc(nome) + '" style="display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 ' + (soLogo && !sel ? 6 : 13) + 'px 0 6px;border-radius:9999px;border:1.5px solid ' + (sel ? '#F2F0EB' : '#2E2E34') + ';background:' + (sel ? '#1E1E22' : '#141417') + ';cursor:pointer;font-size:13px;font-weight:700;color:#F2F0EB;white-space:nowrap;flex:none;transition:border-color .25s ease,background .25s ease">'
+    + bancoBox(banco || nome, 24).replace('border-radius:7px', 'border-radius:50%') + (soLogo && !sel ? '' : esc(nome)) + '</span>';
   T.prepara = (S, render) => { if (!S.isNew && (S.tipo === 'movimentacao') && !S.cands && !S._busca) { S._busca = true; T.buscaPar(S, render); } };
+  /* detalhe do tipo: uma faixa horizontal (até 84px) na coluna da esquerda, no lugar do "É trabalho" */
   T.detalhe = S => {
-    const row = S.row || {};
+    const row = S.row || {}, caixaWrap = (inner, h) => '<div style="display:flex;flex-direction:column;gap:8px;flex:none;min-height:' + (h || 70) + 'px">' + inner + '</div>';
     if (S.tipo === 'ignorado') {
       const ign = T.estIgnora(row);
-      return '<div style="display:flex;flex-direction:column;gap:12px">' + lbl('Ignorado', 'eye')
-        + '<div style="font-size:13px;color:#9A9AA3;line-height:1.5">Fica no Extrato, riscado, e não entra em nenhum cálculo: gastos, sobra, categorias.</div>'
-        + (row.e && !S.isNew ? '<div data-a="ignest" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;border:1.5px solid ' + (ign ? '#F2F0EB' : '#2E2E34') + ';background:#18181C;cursor:pointer"><span style="width:20px;height:20px;border-radius:6px;flex:none;display:grid;place-items:center;box-sizing:border-box;' + (ign ? 'background:#F2F0EB;border:2px solid #F2F0EB;color:#000' : 'border:2px solid #55555C') + '">' + (ign ? svg('chk', 12, 3.2) : '') + '</span><span style="min-width:0;line-height:1.3"><b style="display:block;font-size:13.5px;color:#F2F0EB">Ignorar tudo deste lugar</b><span style="display:block;font-size:11.5px;color:#8A8A93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(row.e) + ', agora e nos próximos</span></span></div>' : '')
-        + '</div>';
+      return '<div style="display:flex;align-items:center;gap:18px;flex:none;min-height:62px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">' + lbl('Ignorado', 'eye')
+        + '<div style="font-size:12.5px;color:#9A9AA3;line-height:1.4">Fica no Extrato, riscado, e não entra em nenhum cálculo.</div></div>'
+        + (row.e && !S.isNew ? '<div data-a="ignest" style="flex:none;display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:9999px;border:1.5px solid ' + (ign ? '#F2F0EB' : '#2E2E34') + ';background:#18181C;cursor:pointer"><span style="width:20px;height:20px;border-radius:6px;flex:none;display:grid;place-items:center;box-sizing:border-box;' + (ign ? 'background:#F2F0EB;border:2px solid #F2F0EB;color:#000' : 'border:2px solid #4A4A52') + '">' + (ign ? svg('chk', 12, 3.2) : '') + '</span><span style="font-size:13.5px;font-weight:700;color:#F2F0EB;white-space:nowrap">Ignorar tudo deste lugar</span></div>' : '') + '</div>';
     }
     if (S.tipo === 'fatura') {
       const cards = KD.M.cards || [];
-      return '<div style="display:flex;flex-direction:column;gap:10px">' + lbl('Paga a fatura de', 'card')
-        + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + cards.map(c => pilula(c.nick || c.n, c.bank || c.n, c.id === S.fcard, 'fcard', c.id)).join('') + '</div>'
-        + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' + kv('PAGO', fmt(S.totalV || row.total || 0)) + kv('NO CARTÃO', row.parId || S.par0 ? 'junto' : 'sem par', true) + '</div></div>';
+      return '<div style="display:flex;align-items:stretch;gap:14px;flex:none;height:84px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:8px">' + lbl('Paga a fatura de', 'card')
+        + '<div style="display:flex;gap:6px;align-items:center">' + cards.map(c => pilula(c.nick || c.n, c.bank || c.n, c.id === S.fcard, 'fcard', c.id, true)).join('') + '</div></div>'
+        + '<div style="display:flex;gap:8px;flex:none">' + kv('PAGO', fmt(S.totalV || row.total || 0)) + kv('NO CARTÃO', row.parId || S.par0 ? 'junto' : 'sem par', true) + '</div></div>';
     }
     if (S.tipo === 'movimentacao') {
       if (S.isNew) {
         const accs = (KD.M.accs || []).filter(a => a.id !== S.accId);
-        return '<div style="display:flex;flex-direction:column;gap:10px">' + lbl('Foi para', 'mv')
-          + '<div style="display:flex;flex-wrap:wrap;gap:6px">' + accs.map(x => pilula(x.nome, x.bank || x.nome, x.id === S.mvPara, 'mvpara', x.id)).join('') + '</div>'
-          + '<div style="font-size:12px;color:#8A8A93;line-height:1.45">Saiu da conta escolhida em Cartão / Conta.</div></div>';
+        return caixaWrap(lbl('Foi para', 'mv') + '<div style="display:flex;gap:6px;align-items:center">' + accs.map(x => pilula(x.nome, x.bank || x.nome, x.id === S.mvPara, 'mvpara', x.id)).join('')
+          + '<span style="font-size:12px;color:#8A8A93;margin-left:6px">Sai da conta escolhida ao lado.</span></div>', 60);
       }
       const saida = (S.dir || (row.amt < 0 ? 'saida' : 'entrada')) === 'saida';
       const atual = row.par && !S.parSel ? caixa(row.par.card || row.par.conta || 'outra conta', ddmm(row.par.data) + ' · ' + (row.par.e || ''), true) : '';
       const cands = (S.cands || []).filter(c => !row.par || c.id !== row.par.id);
       const lista = cands.map(c => caixa(c.card || c.conta || 'outra conta', ddmm(c.data) + ' · ' + (c.e || ''), S.parSel === c.id, 'parsel', c.id)).join('');
       const msg = !atual && !cands.length ? '<div style="font-size:12.5px;color:#8A8A93;line-height:1.45">' + (S.cands ? 'Não achei a outra ponta (mesmo valor, até 3 dias). Se ela está numa conta fora do Kontar, tudo bem: fica só esta.' : 'Procurando a outra ponta…') + '</div>' : '';
-      return '<div style="display:flex;flex-direction:column;gap:8px;min-height:0">' + lbl(saida ? 'Foi para' : 'Veio de', 'mv')
-        + '<div class="kscroll" style="display:flex;flex-direction:column;gap:6px;max-height:122px;overflow:auto">' + atual + lista + '</div>' + msg + '</div>';
+      return caixaWrap(lbl(saida ? 'Foi para' : 'Veio de', 'mv') + '<div class="kscroll" style="display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:1px 1px 3px">' + atual.replace('display:flex;', 'display:flex;min-width:230px;') + lista.replace(/display:flex;align-items:center;gap:10px;min-height:48px/g, 'display:flex;align-items:center;gap:10px;min-width:230px;min-height:48px') + '</div>' + msg, 76);
     }
     return '';
   };
   /* card pequeno: rótulo e valor alinhados à esquerda entre si; o bloco todo fica no centro do card.
      A largura do bloco é a de "R$ 99.999,99" (fantasma invisível), igual em todos os cards. */
-  const kv = (t, v, mini) => '<div style="border:1px solid #2A2A2F;border-radius:18px;padding:14px 10px;display:flex;align-items:center;justify-content:center"><span style="display:inline-flex;flex-direction:column;align-items:flex-start;text-align:left"><b aria-hidden="true" style="font-size:22px;letter-spacing:-.02em;height:0;overflow:hidden;visibility:hidden;white-space:nowrap">R$ 99.999,99</b><small style="font-size:10px;font-weight:800;letter-spacing:.1em;color:#8A8A93">' + t + '</small><b style="' + (mini ? 'font-size:14px;font-weight:600;margin-top:7px;color:#B4B4BA' : 'font-size:22px;margin-top:5px;color:#F2F0EB') + ';letter-spacing:-.02em;white-space:nowrap">' + esc(v) + '</b></span></div>';
+  const kv = (t, v, mini) => '<div style="border:1px solid #2A2A2F;border-radius:18px;padding:10px;display:flex;align-items:center;justify-content:center"><span style="display:inline-flex;flex-direction:column;align-items:flex-start;text-align:left"><b aria-hidden="true" style="font-size:22px;letter-spacing:-.02em;height:0;overflow:hidden;visibility:hidden;white-space:nowrap">R$ 99.999,99</b><small style="font-size:10px;font-weight:800;letter-spacing:.1em;color:#8A8A93">' + t + '</small><b style="' + (mini ? 'font-size:14px;font-weight:600;margin-top:7px;color:#B4B4BA' : 'font-size:22px;margin-top:5px;color:#F2F0EB') + ';letter-spacing:-.02em;white-space:nowrap">' + esc(v) + '</b></span></div>';
   T.estIgnora = row => { const e = row && KD.M.estByName && KD.M.estByName[row.e]; return !!(e && (e.chaves || []).some(k => (KD.M.maByChave[k] || {}).ignorar)); };
 
   /* clique dentro do painel: devolve true se tratou */
