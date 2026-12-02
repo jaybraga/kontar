@@ -3000,9 +3000,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + '<div style="display:flex;justify-content:space-between"><span style="color:' + MU + '">Salário</span><b>' + brl(ren.salario) + '</b></div>'
       + '<div style="display:flex;justify-content:space-between"><span style="color:' + MU + '">Renda extra</span><b>' + brl(ren.extra) + '</b></div></div>');
     const tot = Math.max(1, casaT + trab);
-    const w3 = caixa('#6A4BFF', lbl('Casa × Trabalho') + '<div style="display:flex;height:14px;gap:4px;margin-top:18px"><span style="flex:' + casaT / tot + ';border-radius:5px;background:#00E08A"></span><span style="flex:' + Math.max(trab / tot, .02) + ';border-radius:5px;background:#6A4BFF"></span></div>'
+    const w3 = caixa('#6A4BFF', lbl('Pessoal × Trabalho') + '<div style="display:flex;height:14px;gap:4px;margin-top:18px"><span style="flex:' + casaT / tot + ';border-radius:5px;background:#00E08A"></span><span style="flex:' + Math.max(trab / tot, .02) + ';border-radius:5px;background:#6A4BFF"></span></div>'
       + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin-top:14px;font-size:13px">'
-      + '<span style="color:' + MU + '">Casa</span><b style="text-align:right">' + brl(casaT) + '</b>'
+      + '<span style="color:' + MU + '">Pessoal (todo o resto)</span><b style="text-align:right">' + brl(casaT) + '</b>'
       + '<span style="color:#B9A8FF">Trabalho</span><b style="text-align:right">' + brl(trab) + '</b>'
       + '<span style="color:' + MU + '">Renda − trabalho</span><b style="text-align:right;color:' + G + '">' + brl(renda - trab) + '</b></div>');
     // contas fixas
