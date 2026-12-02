@@ -3706,7 +3706,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const formaSvg = b => '<svg fill="none" data-bk-forma="' + b.slug + '" viewBox="0 0 440 277.4" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position:absolute;left:0;top:0;width:100%;height:100%;z-index:-1;pointer-events:none;border-radius:inherit;overflow:hidden;opacity:0;transition:opacity .5s cubic-bezier(.65,0,.35,1)' + (b.blend ? ';mix-blend-mode:' + b.blend : '') + '">' + b.forma + '</svg>';
   const mesma = (a, b) => String(a || '').toUpperCase() === String(b || '').toUpperCase();
   // shape pronto pra quem desenha o próprio card (página Contas, src/grupos.js): só quando o card está na cor da marca; sem fade (o card já anima)
-  KD.formaFundo = (nome, inst, cor, pj) => { const b = KD.banco(nome, inst);
+  KD.formaFundo = (nome, inst, cor, pj) => { const b = KD.banco(nome, inst) || (pj && inst ? KD.banco(inst) : null);
     if (b && b.forma && pj && !mesma(cor, b.cor)) {   // conta PJ em card claro: o mesmo shape da marca, em cinza bem sutil (03/12/2026)
       const f = b.forma.replace(/fill="[^"]*"/g, 'fill="#0A0A0A"').replace(/opacity="0\.0\d*"/g, 'opacity="0.06"');
       return formaSvg(Object.assign({}, b, { forma: f, blend: null })).replace('opacity:0;', 'opacity:1;');
