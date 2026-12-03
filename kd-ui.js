@@ -3184,8 +3184,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const FIM = new Set(['com', 'br', 'gov', 'org', 'net', 'io', 'app', 'co', 'www']);
   const toksQ = q => nz(q).split(' ').filter(t => t.length >= 3 || /\d/.test(t) || UF.has(t));   // "c6" e "sp" contam como palavra
   const labels = d => String(d || '').toLowerCase().split('.').filter(x => x && !FIM.has(x));
+  // 03/12: o domínio/nome da marca não pode ser de OUTRO estado (SEFAZ-SP trazia a Secretaria da Fazenda da Bahia: sefaz.ba.gov.br) e, se a busca traz uma sigla de estado, a marca precisa ser desse estado
+  const ufOk = (b, q) => { const qu = nz(q).split(' ').filter(t => UF.has(t)), lb = labels(b && b.domain), nb = nz(b && b.name).split(' ');
+    const bu = lb.filter(t => UF.has(t)); if (bu.some(t => !qu.includes(t))) return false; if (qu.length && !qu.some(t => lb.includes(t) || nb.includes(t))) return false; return true; };
   const bate = (b, q) => { if (!b || !b.domain) return 0; const nb = nz(b.name).replace(/ /g, ''), lb = labels(b.domain), nd = lb.join('').replace(/[^a-z0-9]/g, ''), nq = nz(q).replace(/ /g, ''), tk = toksQ(q);
-    if (!nq) return 0; if (nd === nq || nb === nq) return 2;   // igual: melhor resultado
+    if (!nq || !ufOk(b, q)) return 0; if (nd === nq || nb === nq) return 2;   // igual: melhor resultado
     const alvo = nb + '|' + nd + '|' + lb.join(' '); if (!tk.length) return 0;   // nome curto ("C&A", "Oi"): só vale a marca com o nome igual (acima)
     return tk.every(t => UF.has(t) ? lb.includes(t) || nb.endsWith(t) : alvo.includes(t)) ? 1 : 0; };
   /* nome → termo de busca. Tira o que vem depois de * ou #, números soltos de 3+ dígitos (nº da loja: "SAO PAULO 2231") e dígitos colados
@@ -3219,7 +3222,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     // nome que já é um site ("amazon.com.br", "detran.sp.gov.br") vai direto; órgão de estado: nome.uf.gov.br ("Detran SP" → detran.sp.gov.br)
     const site = String(nome || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
     const uf = k.split(' ').find(t => UF.has(t)), base = k.split(' ').filter(t => !UF.has(t) && !GEN.has(t)).join('');
-    const palpites = [...new Set((/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(site) ? [site] : []).concat(uf && base ? [base + '.' + uf + '.gov.br', base + uf + '.com.br'] : [])
+    const palpites = [...new Set((/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(site) ? [site] : []).concat(uf && base ? [base + '.' + uf + '.gov.br', base + uf + '.com.br'].concat(base === 'sefaz' ? ['fazenda.' + uf + '.gov.br'] : []) : [])
       .concat(/^[a-z0-9]/.test(nq) && !/[^a-z0-9-]/.test(nq) ? [nq + '.com.br', nq + '.com'] : []).concat(tk.length > 1 ? tk.filter(t => !GEN.has(t)).map(t => t + '.com.br') : []))];
     const [res, vivos] = await Promise.all([busca(q), Promise.all(palpites.map(favOk))]);
     const doms = [], doG = new Set(), add = (d, g) => { d = String(d || '').toLowerCase(); if (d && !doms.includes(d)) { doms.push(d); if (g) doG.add(d); } };   // g: site que o Brandfetch não conhece → ícone do Google
@@ -3228,7 +3231,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const conhecidos = new Set((res || []).map(b => String(b && b.domain || '').toLowerCase()));
     palpites.forEach((d, i) => { if (vivos[i] && !(i === iCom && vivos[iBr])) add(d, !conhecidos.has(d)); });   // nome.com só se não houver nome.com.br (costuma só redirecionar e o ícone vem em branco)
     const chave = nz(q).split(' ').filter(t => t.length >= 2 && !GEN.has(t))[0];   // a palavra que identifica a marca ("c6", "droga", "spani")
-    if (chave) (res || []).forEach(b => { if (b && b.domain && (nz(b.name).replace(/ /g, '') + '|' + nz(b.domain.split('.')[0]).replace(/[^a-z0-9]/g, '')).includes(chave)) add(b.domain); });
+    if (chave) (res || []).forEach(b => { if (b && b.domain && ufOk(b, q) && (nz(b.name).replace(/ /g, '') + '|' + nz(b.domain.split('.')[0]).replace(/[^a-z0-9]/g, '')).includes(chave)) add(b.domain); });
     return (opCache[k] = doms.slice(0, 6).map(d => ({ dom: d, url: doG.has(d) ? 'https://www.google.com/s2/favicons?domain=' + d + '&sz=128' : 'https://cdn.brandfetch.io/domain/' + d + '/w/128/h/128/icon?c=' + CID })));
   };
 
