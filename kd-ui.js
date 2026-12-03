@@ -6358,7 +6358,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const marca = () => { try { localStorage.setItem(KEY, '1'); } catch (e) { } };
 
   const origDe = t => {
-    const id = t && t.getAttribute('data-nm-id'); if (!id) return '';
+    const id = t && t.getAttribute('data-nm-id'); if (!id || !t.textContent.trim()) return '';
     const r = KD.M && KD.M.rowById && KD.M.rowById[id]; if (!r) return '';
     const o = limpa(r.nomeFat); if (!o) return '';
     return norm(o) && norm(o) !== norm(t.textContent) ? o : '';
