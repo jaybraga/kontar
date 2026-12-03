@@ -5323,8 +5323,14 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   /* cartão sem conta: convite para ligar a uma conta (e, se o banco dele não foi reconhecido, ele herda a marca da conta) */
   const orfa = (c, comConta) => { const n = mk('o:' + c.id, () => { const d = document.createElement('div'); d.setAttribute('data-ct-orf', c.id); d.style.cssText = 'display:flex;align-items:center;gap:14px;border:1.5px dashed #3A3A40;border-radius:99px;padding:10px 12px 10px 22px;flex:none;margin-top:-8px'; return d; });
     const sig = c.n + '|' + comConta;
-    if (n.__sig !== sig) { n.__sig = sig; n.innerHTML = '<i style="width:9px;height:9px;border-radius:50%;background:' + AMB + ';display:block;flex:none"></i><span style="flex:1;font-size:13px;color:#B4B4BA;min-width:0;line-height:1.35">' + (comConta ? 'O banco deste cartão não foi reconhecido. Ligue a uma conta para usar a marca dela.' : 'Este cartão ainda não está ligado a uma conta.') + '</span><span data-ct-lig="' + esc(c.id) + '" role="button" style="background:' + FG + ';color:' + INK + ';border-radius:99px;font-size:13px;font-weight:700;padding:10px 18px;cursor:pointer;white-space:nowrap;flex:none">Ligar a uma conta</span>'; }
+    if (n.__sig !== sig) { n.__sig = sig; n.innerHTML = '<i style="width:9px;height:9px;border-radius:50%;background:' + AMB + ';display:block;flex:none"></i><span style="flex:1;font-size:13px;color:#B4B4BA;min-width:0;line-height:1.35">' + (comConta ? 'O banco deste cartão não foi reconhecido. Ligue a uma conta para usar a marca dela.' : 'Este cartão ainda não está ligado a uma conta.') + '</span><span data-ct-lig="' + esc(c.id) + '" role="button" style="background:' + FG + ';color:' + INK + ';border-radius:99px;font-size:13px;font-weight:700;padding:10px 18px;cursor:pointer;white-space:nowrap;flex:none">Ligar a uma conta</span><span data-ct-orfx="' + esc(c.id) + '" role="button" aria-label="Dispensar aviso" title="Dispensar aviso" style="width:36px;height:36px;box-sizing:border-box;flex:none;margin-left:-4px;border-radius:50%;border:1.5px solid #3A3A40;display:flex;align-items:center;justify-content:center;color:#B4B4BA;cursor:pointer;transition:color .25s ease,border-color .25s ease" onmouseover="this.style.color=\'#F2F0EB\';this.style.borderColor=\'#8A8A93\'" onmouseout="this.style.color=\'#B4B4BA\';this.style.borderColor=\'#3A3A40\'">' + ico('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 15) + '</span>'; }
     return n; };
+  /* X do aviso: some com fade, a lista fecha o espaço, e a dispensa fica guardada nas preferências (na conta de demonstração, só até recarregar) */
+  const dispensa = (cid, el) => { if (!el || el.__sai) return; el.__sai = 1; const gap = parseFloat(getComputedStyle(el.parentElement).rowGap) || 0, h = el.offsetHeight, mt = parseFloat(getComputedStyle(el).marginTop) || 0; el.style.overflow = 'hidden'; el.style.boxSizing = 'border-box';
+    const some = () => { const P = Object.assign({}, KD.M.prefs); P.orfOk = [...new Set([...(P.orfOk || []), cid])]; KD.M.prefs = P; el.remove();
+      if (!KD.isDemo()) KD.sb.from('user_prefs').upsert({ user_id: KD.user.id, prefs: KD.M.prefs, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }).then(r => { if (r.error) console.error('[kontar] aviso do cartão', r.error.message); }); };
+    if (!el.animate) return some();
+    el.animate([{ opacity: 1, transform: 'none', height: h + 'px', marginTop: mt + 'px', paddingTop: '10px', paddingBottom: '10px', borderTopWidth: '1.5px', borderBottomWidth: '1.5px' }, { opacity: 0, transform: 'translateY(-6px)', offset: .4 }, { opacity: 0, transform: 'translateY(-6px)', height: '0px', marginTop: -gap + 'px', paddingTop: '0px', paddingBottom: '0px', borderTopWidth: '0px', borderBottomWidth: '0px' }], { duration: 640, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' }).onfinish = some; };
   let lg = null;
   CT.ligarCartao = cid => {
     const M = KD.M, c = M.cardById[cid]; if (!c || lg) return;
@@ -5642,6 +5648,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const n = e.target.closest && e.target.closest('[data-ct-nova]'); if (n) { e.stopPropagation(); CT.adicionar(); return; }
     const a = e.target.closest && e.target.closest('[data-ct-add]'); if (a) { e.stopPropagation(); CT.novoCartao(a.getAttribute('data-ct-add')); return; }
     const ed = e.target.closest && e.target.closest('[data-ct-ed]'); if (ed) { e.stopPropagation(); CT.editar(ed.getAttribute('data-ct-ed')); return; }
+    const ox = e.target.closest && e.target.closest('[data-ct-orfx]'); if (ox) { e.stopPropagation(); dispensa(ox.getAttribute('data-ct-orfx'), ox.closest('[data-ct-orf]')); return; }
     const lgb = e.target.closest && e.target.closest('[data-ct-lig]'); if (lgb) { e.stopPropagation(); CT.ligarCartao(lgb.getAttribute('data-ct-lig')); return; }
     const ua = e.target.closest && e.target.closest('[data-ct-unarq]'); if (ua) { e.stopPropagation(); const p = ua.getAttribute('data-ct-unarq').split(':'); desarquiva(p[0], p[1]); return; }
     const at = e.target.closest && e.target.closest('[data-ct-arqt]'); if (at) { e.stopPropagation(); arqAberto = !arqAberto; passe(); }
@@ -5852,6 +5859,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
 
   /* ---------- face do card ---------- */
+  const escura = h => { const m = /^#?([0-9a-f]{6})/i.exec(String(h || '')); if (!m) return false; const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * (n >> 8 & 255) + 0.0722 * (n & 255)) < 70; };
   function face(g, tm) {
     const view = viewDe(g), p = g.prim, cor = p.cor, ink = tm.ink, M = KD.M;
     const lt = KD.logo.cartao && KD.logo.cartao(p.bank || p.inst || p.nome || p.n, ink, [5, 1, 1, p.bank || p.nome || p.n]);
@@ -5868,11 +5876,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const big = (v, cents) => '<div style="margin-top:1.43cqw;font-size:11.07cqw;font-weight:700;letter-spacing:-.055em;line-height:.86;font-variant-numeric:tabular-nums;white-space:nowrap">R$ ' + Math.floor(Math.abs(v)).toLocaleString('pt-BR') + (cents ? '<span style="font-size:5cqw;letter-spacing:-.03em">,' + String(Math.round((Math.abs(v) % 1) * 100)).padStart(2, '0') + '</span>' : '') + '</div>';
     const info = (d, t) => '<div style="display:flex;align-items:center;justify-content:flex-end;gap:1.3cqw;font-size:3.04cqw;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums">' + icq(d, 3.3) + t + '</div>';
     if (view === 'inv' && (g.cofres || []).length) {
-      const CF = KD.cofres, cs = g.cofres, tot = cs.reduce((a, x) => a + Math.max(0, Number(x.saldo) || 0), 0), dark = ink === '#000000' || ink === '#141414' || ink === '#0A0A0A' || /^#0/.test(ink);
+      const CF = KD.cofres, cs = g.cofres, tot = cs.reduce((a, x) => a + Math.max(0, Number(x.saldo) || 0), 0), bola = escura(cor) ? '#F2F0EB' : cor, naBola = escura(cor) ? '#0A0A0A' : ink;
       if (CF.css) CF.css();
-      const linhas = cs.map((x, i) => '<div data-cf-o="' + esc(x.id) + '" role="button" title="Ver o cofrinho" style="flex:none;display:flex;align-items:center;gap:2.3cqw;padding:1.6cqw 2.3cqw;border-radius:3cqw;background:' + (dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.2)') + ';cursor:pointer;animation:kdCfInQ .55s cubic-bezier(.65,0,.35,1) both;animation-delay:' + (120 + i * 70) + 'ms;transition:background .25s cubic-bezier(.65,0,.35,1)" onmouseover="this.style.background=\'' + (dark ? 'rgba(255,255,255,.75)' : 'rgba(0,0,0,.3)') + '\'" onmouseout="this.style.background=\'' + (dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.2)') + '\'">'
-        + '<span style="width:5.8cqw;height:5.8cqw;border-radius:50%;background:' + ink + ';flex:none;display:flex;align-items:center;justify-content:center"><span style="width:2.8cqw;height:2.8cqw;background:' + CF.icoUri(x, cor) + ' center/contain no-repeat"></span></span>'
-        + '<span style="min-width:0;flex:1"><b style="display:flex;align-items:center;gap:1.2cqw;font-size:2.7cqw;letter-spacing:-.01em;white-space:nowrap"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(x.nome) + '</span>' + (x.baseOk ? '' : '<span style="flex:none;font-size:1.7cqw;font-weight:800;letter-spacing:.08em;padding:.3cqw 1.2cqw;border-radius:9999px;background:' + ink + ';color:' + cor + '">NOVO</span>') + '</b><small style="display:block;font-size:2.2cqw;font-weight:600;opacity:.72;margin-top:.2cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(CF.frase(x)) + '</small></span>'
+      const linhas = cs.map((x, i) => '<div data-cf-o="' + esc(x.id) + '" role="button" title="Ver o cofrinho" style="flex:none;display:flex;align-items:center;gap:2.3cqw;padding:1.6cqw 2.3cqw;border-radius:3cqw;background:#0B0B0D;color:#F2F0EB;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);cursor:pointer;animation:kdCfInQ .55s cubic-bezier(.65,0,.35,1) both;animation-delay:' + (120 + i * 70) + 'ms;transition:background .25s cubic-bezier(.65,0,.35,1)" onmouseover="this.style.background=\'#1D1D21\'" onmouseout="this.style.background=\'#0B0B0D\'">'
+        + '<span style="width:5.8cqw;height:5.8cqw;border-radius:50%;background:' + bola + ';flex:none;display:flex;align-items:center;justify-content:center"><span style="width:2.8cqw;height:2.8cqw;background:' + CF.icoUri(x, naBola) + ' center/contain no-repeat"></span></span>'
+        + '<span style="min-width:0;flex:1"><b style="display:flex;align-items:center;gap:1.2cqw;font-size:2.7cqw;letter-spacing:-.01em;white-space:nowrap"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(x.nome) + '</span>' + (x.baseOk ? '' : '<span style="flex:none;font-size:1.7cqw;font-weight:800;letter-spacing:.08em;padding:.3cqw 1.2cqw;border-radius:9999px;background:' + bola + ';color:' + naBola + '">NOVO</span>') + '</b><small style="display:block;font-size:2.2cqw;font-weight:600;opacity:.72;margin-top:.2cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(CF.frase(x)) + '</small></span>'
         + '<span style="margin-left:auto;font-size:3.3cqw;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap">' + R(Math.max(0, Number(x.saldo) || 0)) + '</span></div>').join('');
       const rola = cs.length > 2, mi = KD.today.getFullYear() * 12 + KD.today.getMonth(), rp = CF.rendMes(g.accIds || [], mi - 1), ra = rp[1] ? rp : CF.rendMes(g.accIds || [], mi), rmi = rp[1] ? mi - 1 : mi;
       corpo = '<div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:1.9cqw"><div style="flex:none;animation:kdCfInQ .55s cubic-bezier(.65,0,.35,1) both">' + lab('Guardado') + big(tot, true) + '</div>'
@@ -5920,8 +5928,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     return n;
   }
   CT.montaGrupos = lista => {
-    const G = grupos(), M = KD.M, ids = new Set(M.accs.map(a => a.id));
-    G.forEach(g => { lista.push(noDe(g)); g.cartoes.forEach(c => { if (!ids.has(c.acc)) lista.push(orfa(c, false)); else if (!c.bank) lista.push(orfa(c, true)); }); });
+    const G = grupos(), M = KD.M, ids = new Set(M.accs.map(a => a.id)), ocultos = (M.prefs && M.prefs.orfOk) || [];
+    G.forEach(g => { lista.push(noDe(g)); g.cartoes.forEach(c => { if (ocultos.includes(c.id)) return; if (!ids.has(c.acc)) lista.push(orfa(c, false)); else if (!c.bank) lista.push(orfa(c, true)); }); });
     vigiaCe();
   };
 
@@ -5929,7 +5937,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const tema = tm => { const ink = tm.ink, dark = ink === '#000000' || ink === '#141414' || ink === '#0A0A0A'; return { bg: tm.bg || null, ink, sc: dark ? 'rgba(0,0,0,.1)' : 'rgba(255,255,255,.14)', bd: dark ? 'rgba(0,0,0,.2)' : 'rgba(255,255,255,.24)', mut: dark ? 'rgba(0,0,0,.62)' : 'rgba(255,255,255,.7)' }; };
   const moldura = (T, o) => {
     const layer = '<div aria-hidden="true" style="position:absolute;inset:0;z-index:-1;box-sizing:border-box;border-radius:30px;pointer-events:none;background-color:' + T.cor + ';-webkit-mask:' + MASKURL + ';-webkit-mask-composite:xor;mask:' + MASKURL + ';mask-composite:exclude"></div>';
-    const x = '<span data-fl-x role="button" aria-label="Fechar" style="position:absolute;right:0;top:0;width:32px;height:32px;border-radius:50%;background:' + T.ink + ';color:' + T.cor + ';display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto">' + ico('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 14) + '</span>';
+    const x = '<span data-fl-x role="button" aria-label="Fechar" style="position:absolute;right:0;top:0;width:32px;height:32px;box-sizing:border-box;border-radius:50%;background:' + T.cor + ';color:' + T.ink + ';border:1px solid ' + (escura(T.cor) ? 'rgba(255,255,255,.3)' : 'transparent') + ';display:flex;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;transition:filter .25s ease" onmouseover="this.style.filter=\'brightness(' + (escura(T.cor) ? '1.7' : '.9') + ')\'" onmouseout="this.style.filter=\'none\'">' + ico('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', 14) + '</span>';
     const v = o.voltar ? '<span data-fl-v role="button" aria-label="Voltar" style="width:32px;height:32px;border-radius:50%;background:' + T.sc + ';border:1px solid ' + T.bd + ';display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;pointer-events:auto">' + ico('<path d="m15 18-6-6 6-6"/>', 15) + '</span>' : '';
     const topo = '<div style="display:flex;align-items:center;gap:12px;padding:16px ' + (NT.w + 6) + 'px 10px 18px;min-height:60px;flex:none">' + v + '<span style="flex:1;font-size:14px;line-height:1.35;font-weight:700;letter-spacing:-.01em;text-align:left">' + o.texto + '</span></div>';
     return layer + x + topo + '<div data-fl-body style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;pointer-events:auto">' + (o.corpo || '') + '</div>' + (o.rodape ? '<div style="padding:0 16px 16px;display:flex;align-items:center;gap:10px;pointer-events:auto;flex:none">' + o.rodape + '</div>' : '');
@@ -5946,6 +5954,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       g.contas.forEach(a => ops.push(linha(T, 'conta:' + a.id, ico(TIPO_ICO[a.tipo] || TIPO_ICO.corrente, 18), a.nome, (TIPO_NOME[a.tipo] || 'Conta') + ' · banco, tipo, nome e saldo')));
       g.cartoes.forEach(c => ops.push(linha(T, 'cartao:' + c.id, ico(D_CARTAO, 18), c.nick || c.n, 'Cartão ···· ' + c.fin + ' · apelido, limite e datas')));
       g.inv.forEach(a => ops.push(linha(T, 'conta:' + a.id, ico(TIPO_ICO.investimento, 18), a.nome, 'Investimento · nome e saldo')));
+      g.cartoes.filter(c => !M.accById[c.acc]).forEach(c => ops.push(linha(T, 'lig:' + c.id, ico('<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>', 18), 'Ligar a uma conta', (c.nick || c.n) + ' · escolher quem paga a fatura')));
       (g.cofres || []).forEach(x => ops.push(linha(T, 'cofre:' + x.id, ico(D_PIG, 18), x.nome, 'Cofrinho · ícone e corrigir saldo')));
       ops.push(linha(T, 'agrup', ico('<rect x="3" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8"/><path d="M17.2 13.5v7.5M13.5 17.2H21"/>', 18), 'Agrupamento', 'Quais contas aparecem neste card'));
       return { texto: 'O que você quer editar?', voltar: false, corpo: '<div style="flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:0 16px 16px;overflow:auto">' + ops.join('') + '</div>' };
@@ -6035,6 +6044,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (t.hasAttribute('data-fl-v')) return voltaP(gp);
     const k = t.getAttribute('data-fl-o');
     if (k.startsWith('conta:')) { const id = k.slice(6); return fechaP(gp, () => CT.editar(id)); }
+    if (k.startsWith('lig:')) { const id = k.slice(4); return fechaP(gp, () => CT.ligarCartao(id)); }
     if (k.startsWith('cofre:')) { const id = k.slice(6); return fechaP(gp, () => KD.cofres && KD.cofres.abre(id, { editar: true })); }
     if (k.startsWith('cartao:')) return abreCartao(gp, k.slice(7)), pintaP(gp, false);
     if (k === 'agrup') return vaiP(gp, 'agrup');
@@ -6540,21 +6550,33 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 
   /* ---------------------------------------------------------------- estilos (animações: ease-in-out, escalonadas) */
   const css = () => { if (document.getElementById('kd-cf-css')) return; const st = document.createElement('style'); st.id = 'kd-cf-css';
-    st.textContent = '@keyframes kdCfIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}'
+    /* abertura "Staggered Delayed": o gráfico começa primeiro (0) e termina por último (1,8s); o resto entra escalonado no meio */
+    st.textContent = '@keyframes kdCfIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}'
       + '@keyframes kdCfInQ{from{opacity:0;transform:translateY(1.4cqw)}to{opacity:1;transform:none}}'
+      + '@keyframes kdCfFade{from{opacity:0}to{opacity:1}}@keyframes kdCfDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}'
       + '[data-cf-bg]{position:fixed;inset:0;z-index:2147482000;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;opacity:0;transition:opacity .38s ' + EE + ';font-family:Helvetica,Arial,sans-serif;color:#F2F0EB}'
       + '[data-cf-bg][data-in]{opacity:1}'
       + '[data-cf-pn]{position:relative;width:min(1180px,100%);max-height:calc(100vh - 48px);overflow:auto;box-sizing:border-box;background:#111114;border:1px solid #2A2A2F;border-radius:30px;padding:28px 30px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:30px;transform:translateY(16px) scale(.985);transition:transform .5s ' + EE + '}'
       + '[data-cf-bg][data-in] [data-cf-pn]{transform:none}'
       + '@media (max-width:900px){[data-cf-pn]{grid-template-columns:minmax(0,1fr)}}'
-      + '[data-cf-st]{opacity:0;animation:kdCfIn .55s ' + EE + ' both}'
-      + '[data-cf-ln]{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.1s ' + EE + ' .15s}[data-cf-bg][data-in] [data-cf-ln]{stroke-dashoffset:0}'
-      + '[data-cf-ar]{opacity:0;transition:opacity .7s ' + EE + ' .7s}[data-cf-bg][data-in] [data-cf-ar]{opacity:1}'
-      + '[data-cf-bt]{transition:background .25s ' + EE + ',color .25s ' + EE + ',border-color .25s ' + EE + '}'
-      + '[data-cf-ic]{transition:background .25s ' + EE + ',border-color .25s ' + EE + '}';
+      + '[data-cf-st]{animation:kdCfIn .55s ' + EE + ' both}'
+      + '[data-cf-g]{animation:kdCfIn .7s ' + EE + ' both}'
+      + '[data-cf-ln]{stroke-dasharray:1;animation:kdCfDraw 1.75s ' + EE + ' both}'
+      + '[data-cf-ar]{animation:kdCfFade 1.65s ' + EE + ' .15s both}'
+      + '[data-cf-pk]{animation:kdCfFade .45s ' + EE + ' 1.35s both}'
+      + '[data-cf-quiet] [data-cf-st],[data-cf-quiet] [data-cf-g],[data-cf-quiet] [data-cf-ar],[data-cf-quiet] [data-cf-pk],[data-cf-quiet] [data-cf-ln]{animation:none}'
+      /* painel de editar: a interface desliza pra abrir espaço e os campos entram escalonados */
+      + '[data-cf-edw]{display:grid;grid-template-rows:0fr;transition:grid-template-rows .7s ' + EE + '}[data-cf-edw][data-open]{grid-template-rows:1fr}'
+      + '[data-cf-edw]>div{overflow:hidden;min-height:0}'
+      + '[data-cf-e]{opacity:0;transform:translateY(-10px);transition:opacity .25s ' + EE + ',transform .3s ' + EE + '}'
+      + '[data-cf-edw][data-open] [data-cf-e]{opacity:1;transform:none;transition:opacity .4s ' + EE + ' var(--d),transform .45s ' + EE + ' var(--d)}'
+      + '[data-cf-tip]{position:fixed;left:0;top:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .22s ' + EE + ',left .22s ' + EE + ',top .22s ' + EE + ';background:#F2F0EB;color:#0A0A0A;border-radius:16px;padding:10px 13px;box-shadow:0 12px 28px rgba(0,0,0,.5);white-space:nowrap}'
+      + '[data-cf-tip][data-on]{opacity:1}'
+      + '[data-cf-hv]{opacity:0;transition:opacity .2s ' + EE + '}[data-cf-hv][data-on]{opacity:1}'
+      + '[data-cf-bt]{transition:background .25s ' + EE + ',color .25s ' + EE + ',border-color .25s ' + EE + '}';
     document.head.appendChild(st); };
   CF.css = css;
-  const st = (i, extra) => 'data-cf-st style="animation-delay:' + Math.min(i, 14) * 55 + 'ms;' + (extra || '') + '"';
+  const st = (i, extra) => 'data-cf-st style="animation-delay:' + (140 + Math.min(i, 12) * 55) + 'ms;' + (extra || '') + '"';
 
   /* ---------------------------------------------------------------- vista do cofrinho */
   let vista = null;   // { id, bg, editar, msg, busy }
@@ -6574,14 +6596,21 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     let grid = '', lbl = ''; for (let v = passo; v <= top + 1e-6; v += passo) { const y = Y(v); grid += '<line x1="0" y1="' + y + '" x2="1000" y2="' + y + '" stroke-dasharray="3 5"/>'; lbl += '<text x="1000" y="' + (y - 6) + '" text-anchor="end">R$ ' + Math.round(v).toLocaleString('pt-BR') + '</text>'; }
     let meses = '', ultX = -99;
     for (let d = new Date(ini.getFullYear(), ini.getMonth(), 1); d <= fim; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) { const x = Math.min(X(d), 974); if (x - ultX < 45) continue; ultX = x; meses += '<text x="' + x + '" y="224">' + MESC[d.getMonth()] + '</text>'; }
+    /* um ponto por dia com movimento, pro hover (data, quanto entrou/saiu, saldo no fim do dia) */
+    const dias = new Map(); let acc = Number(c.k) || 0;
+    movs.forEach(m => { acc += (m[2] === 'guardou' ? 1 : -1) * Number(m[3]); const d = dIso(m[1]); if (d < ini) return; const k = String(m[1]).slice(0, 10), o = dias.get(k) || { d: k, x: X(d), movs: [] };
+      o.movs.push([m[2], Number(m[3]), Number(m[5]) || 0]); o.s = Math.round(acc * 100) / 100; o.y = Y(o.s); dias.set(k, o); });
+    const hv = [...dias.values()], bolas = hv.map(o => '<circle cx="' + o.x + '" cy="' + o.y + '" r="2.8" fill="#111114" stroke="#9D85FF" stroke-width="1.6"/>').join('');
     const px = X(mxP[0]), py = Y(mxP[1]), dir = px > 600;
     const pico = mx > 0 ? '<circle cx="' + px + '" cy="' + py + '" r="5" fill="#9D85FF"/><text x="' + (dir ? px - 12 : px + 12) + '" y="' + Math.max(14, py - 12) + '" fill="#F2F0EB" font-size="12" font-weight="700" text-anchor="' + (dir ? 'end' : 'start') + '">' + ddmm(KD.iso(mxP[0])) + ' · ' + R(mxP[1]) + '</text>' : '';
-    const svgH = '<svg viewBox="0 0 1000 230" width="100%" style="display:block;margin-top:22px;overflow:visible" aria-label="Saldo do cofrinho ao longo do tempo">'
+    const svgH = '<svg data-cf-svg viewBox="0 0 1000 230" width="100%" style="display:block;margin-top:22px;overflow:visible;cursor:crosshair" aria-label="Saldo do cofrinho ao longo do tempo">'
       + '<g stroke="#1F1F24" stroke-width="1"><line x1="0" y1="200" x2="1000" y2="200"/>' + grid + '</g><g fill="#6E6E78" font-size="11" font-weight="700">' + lbl + '</g>'
       + '<polygon data-cf-ar fill="rgba(106,75,255,.16)" points="' + area + '"/><polyline data-cf-ln pathLength="1" fill="none" stroke="#9D85FF" stroke-width="2.5" stroke-linejoin="round" points="' + L + '"/>'
-      + '<g data-cf-ar>' + pico + '<circle cx="1000" cy="' + Y(pts[pts.length - 1][1]) + '" r="5" fill="#F2F0EB"/></g>'
+      + '<g data-cf-pk>' + bolas + pico + '<circle cx="1000" cy="' + Y(pts[pts.length - 1][1]) + '" r="5" fill="#F2F0EB"/></g>'
+      + '<g data-cf-hv style="pointer-events:none"><line y1="0" y2="200" stroke="#55555C" stroke-width="1"/><circle r="6" fill="#9D85FF" stroke="#F2F0EB" stroke-width="2"/></g>'
+      + '<rect x="-6" y="-12" width="1012" height="220" fill="transparent"/>'
       + '<g fill="#6E6E78" font-size="11" font-weight="800" letter-spacing=".08em">' + meses + '</g></svg>';
-    return { svg: svgH, mx, mxD: mxP[0] };
+    return { svg: svgH, mx, mxD: mxP[0], hv };
   }
   const ICS = ['piggy-bank', 'shield', 'shopping-cart', 'plane', 'sofa', 'car-front', 'gift', 'graduation-cap', 'heart', 'baby', 'umbrella', 'sailboat', 'wallet', 'gem', 'dog', 'landmark'];
   function conteudo(c) {
@@ -6590,7 +6619,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const kv = (i, t, v, s) => '<div ' + st(i + 3, 'border:1px solid #2A2A2F;border-radius:18px;padding:12px 14px') + '><small style="display:block;font-size:10px;font-weight:800;letter-spacing:.1em;color:#8A8A93">' + t + '</small><b style="display:block;font-size:22px;letter-spacing:-.03em;margin-top:5px;font-variant-numeric:tabular-nums;white-space:nowrap">' + v + '</b>' + (s ? '<span style="font-size:11.5px;color:#8A8A93">' + s + '</span>' : '') + '</div>';
     const ic = '<span style="width:40px;height:40px;border-radius:50%;background:#F2F0EB;flex:none;display:flex;align-items:center;justify-content:center"><span style="width:20px;height:20px;background:' + CF.icoUri(c, '#111114') + ' center/contain no-repeat"></span></span>';
     const bt = (attr, txt, cheio) => '<span ' + attr + ' data-cf-bt role="button" style="height:36px;display:inline-flex;align-items:center;gap:7px;padding:0 15px;border-radius:9999px;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;cursor:pointer;box-sizing:border-box;' + (cheio ? 'background:#F2F0EB;color:#0A0A0A;border:1.5px solid #F2F0EB' : 'border:1.5px solid #3A3A40;color:#F2F0EB') + '" ' + (cheio ? '' : 'onmouseover="this.style.borderColor=\'#8A8A93\'" onmouseout="this.style.borderColor=\'#3A3A40\'"') + '>' + txt + '</span>';
-    const campoV = (k, ph) => '<label style="flex:1;min-width:160px;height:40px;border-radius:9999px;border:2px solid #2A2A2F;background:#000;display:flex;align-items:center;gap:6px;padding:0 16px;box-sizing:border-box;font-size:14px;color:#8A8A93">R$<input data-cf-in="' + k + '" inputmode="decimal" placeholder="' + ph + '" value="' + esc(vista[k] || '') + '" style="flex:1;min-width:0;background:transparent;border:0;outline:0;color:#F2F0EB;font:inherit;font-size:15px;font-weight:700"></label>';
+    const campoV = (k, ph) => '<label style="flex:1;min-width:150px;height:44px;border-radius:9999px;border:2px solid #2A2A2F;background:#000;display:flex;align-items:center;gap:6px;padding:0 16px;box-sizing:border-box;font-size:14px;color:#8A8A93">R$<input data-cf-in="' + k + '" inputmode="decimal" placeholder="' + ph + '" value="' + esc(vista[k] || '') + '" style="flex:1;min-width:0;background:transparent;border:0;outline:0;color:#F2F0EB;font:inherit;font-size:15px;font-weight:700"></label>';
     const msg = vista.msg ? '<div style="margin-top:10px;font-size:12.5px;color:#FFB4A8">' + esc(vista.msg) + '</div>' : '';
     let novo = '';
     if (!c.baseOk) {
@@ -6602,41 +6631,72 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     let ed = '';
     if (vista.editar) {
-      const atual = CF.icone(c), ics = ICS.filter(k => KD.icSvg && KD.icSvg(k));
-      ed = '<div ' + st(0, 'margin:0 0 22px;background:#141417;border:1px solid #2A2A2F;border-radius:24px;padding:18px 20px') + '><div style="font-size:15px;font-weight:800">Editar cofrinho</div>'
-        + '<div style="font-size:10.5px;font-weight:800;letter-spacing:.12em;color:#8A8A93;margin:14px 0 8px">ÍCONE</div><div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px">'
-        + ics.map(k => '<span data-cf-ic="' + k + '" role="button" title="' + esc(k) + '" style="width:40px;height:40px;border-radius:50%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (k === atual ? '#F2F0EB' : '#1E1E22') + ';border:1.5px solid ' + (k === atual ? '#F2F0EB' : '#2A2A2F') + '"><span style="width:19px;height:19px;background:url(\'' + KD.icUri(k, k === atual ? '#0A0A0A' : '#C9C7C2') + '\') center/contain no-repeat"></span></span>').join('') + '</div>'
-        + '<div style="font-size:10.5px;font-weight:800;letter-spacing:.12em;color:#8A8A93;margin:16px 0 8px">CORRIGIR SALDO</div><div style="font-size:12.5px;color:#9A9AA3;margin:-2px 0 10px;line-height:1.45">Se o saldo ficou estranho (o banco perdeu algum movimento), diga quanto tem nele hoje: o Kontar recomeça daí.</div>'
-        + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' + campoV('hoje', 'Quanto tem hoje?') + bt('data-cf-a="corrige"', vista.busy ? 'Salvando…' : 'Salvar', true) + bt('data-cf-a="fechaEd"', 'Cancelar') + '</div>' + msg + '</div>';
+      const atual = vista.icone || CF.icone(c);
+      const rot = t => '<div style="font-size:10px;font-weight:800;letter-spacing:.12em;color:#8A8A93;margin:0 0 6px 4px">' + t + '</div>';
+      const e = (d, h, ex) => '<div data-cf-e style="--d:' + d + 'ms;' + (ex || '') + '">' + h + '</div>';
+      const icBt = '<span data-cf-a="icone" data-cf-bt role="button" title="Trocar ícone" style="height:44px;display:flex;align-items:center;gap:8px;padding:0 12px 0 5px;border-radius:9999px;border:1.5px solid #3A3A40;cursor:pointer;box-sizing:border-box" onmouseover="this.style.borderColor=\'#8A8A93\'" onmouseout="this.style.borderColor=\'#3A3A40\'"><span style="width:34px;height:34px;border-radius:50%;background:#F2F0EB;display:flex;align-items:center;justify-content:center"><span style="width:17px;height:17px;background:url(\'' + KD.icUri(atual, '#0A0A0A').replace(/'/g, '%27') + '\') center/contain no-repeat"></span></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="m6 9 6 6 6-6"/></svg></span>';
+      ed = '<div data-cf-edw' + (vista.edOpen ? ' data-open' : '') + '><div><div style="padding:0 0 18px"><div style="background:#141417;border:1px solid #2A2A2F;border-radius:24px;padding:14px 16px">'
+        + '<div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">' + e(120, rot('ÍCONE') + icBt)
+        + e(180, rot('SALDO HOJE') + '<div style="display:flex">' + campoV('hoje', 'Quanto tem hoje?') + '</div>', 'flex:1;min-width:150px')
+        + e(240, bt('data-cf-a="corrige"', vista.busy ? 'Salvando…' : 'Salvar', true)) + e(290, bt('data-cf-a="fechaEd"', 'Cancelar')) + '</div>'
+        + e(330, '<div style="font-size:12px;color:#9A9AA3;margin:9px 4px 0;line-height:1.45">Já vem com o saldo calculado. Se estiver errado, corrija: o Kontar recomeça de hoje.</div>') + msg + '</div></div></div></div>';
     }
     const esq = '<div style="min-width:0">' + novo + ed
       + '<div ' + st(0, 'display:flex;align-items:center;gap:14px') + '>' + ic + '<div style="min-width:0"><div style="font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#8A8A93">Cofrinho · ' + esc(banco) + '</div><div style="font-size:24px;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(c.nome) + '</div></div></div>'
       + '<div ' + st(1, 'display:flex;align-items:flex-end;gap:16px;margin-top:14px;flex-wrap:wrap') + '><span style="font-size:64px;line-height:.9;font-weight:700;letter-spacing:-.05em;font-variant-numeric:tabular-nums;white-space:nowrap">R$ ' + Math.floor(Math.abs(saldo)).toLocaleString('pt-BR') + '<span style="font-size:30px">,' + String(Math.round((Math.abs(saldo) % 1) * 100)).padStart(2, '0') + '</span></span><span style="font-size:13px;font-weight:700;color:#9A9AA3;padding-bottom:6px">hoje · ' + esc(CF.frase(c).replace(/^Novo: .*/, 'ponto de partida a confirmar')) + '</span></div>'
-      + '<div ' + st(2) + '>' + g.svg + '</div>'
+      + '<div data-cf-g>' + g.svg + '</div>'
       + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:22px">' + kv(0, 'GUARDOU EM ' + ano, R(ga)) + kv(1, 'TIROU EM ' + ano, R(ta)) + kv(2, 'MAIOR SALDO', R(g.mx), g.mx > 0 ? 'em ' + ddmm(KD.iso(g.mxD)) : '') + '</div></div>';
     const linhas = movs.map((m, i) => { const tira = m[2] === 'tirou', rend = Number(m[5]) || 0;
       return '<div ' + st(i + 2, 'display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #1F1F24;font-size:13.5px') + '><span style="color:#8A8A93;font-size:12.5px;font-weight:700">' + ddmm(m[1]) + '</span><span style="font-weight:700;min-width:0">' + (tira ? 'Tirou' : 'Guardou')
         + (rend > 0 ? '<small style="display:block;font-weight:500;color:#8A8A93;font-size:11.5px;margin-top:2px">+ ' + R(rend) + ' de rendimento junto</small>' : '') + '</span><span style="font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;color:' + (tira ? '#C9C7C2' : '#9D85FF') + '">' + (tira ? '− ' : '+ ') + R(m[3]) + '</span></div>'; }).join('');
     const dir = '<div style="min-width:0;display:flex;flex-direction:column;min-height:0">'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;padding-right:44px"><span style="flex:1;font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#8A8A93">Guardou e tirou</span>'
-      + (vista.editar ? '' : '<span data-cf-a="edita" data-cf-bt role="button" title="Ícone e saldo" style="height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:9999px;border:1.5px solid #3A3A40;font-size:11.5px;font-weight:800;letter-spacing:.04em;cursor:pointer;white-space:nowrap" onmouseover="this.style.borderColor=\'#8A8A93\'" onmouseout="this.style.borderColor=\'#3A3A40\'">' + svg('pen', 12) + 'EDITAR</span>') + '</div>'
+      + ('<span data-cf-a="edita" data-cf-bt role="button" title="Ícone e saldo" style="height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:9999px;border:1.5px solid #3A3A40;font-size:11.5px;font-weight:800;letter-spacing:.04em;cursor:pointer;white-space:nowrap" onmouseover="this.style.borderColor=\'#8A8A93\'" onmouseout="this.style.borderColor=\'#3A3A40\'">' + svg('pen', 12) + 'EDITAR</span>') + '</div>'
       + (movs.length ? '<div style="max-height:460px;overflow:auto;padding:0 2px' + (movs.length > 11 ? ';padding-bottom:18px;-webkit-mask:linear-gradient(#000 calc(100% - 34px),transparent);mask:linear-gradient(#000 calc(100% - 34px),transparent)' : '') + '">' + linhas + '</div>' : '<div style="font-size:13px;color:#8A8A93;padding:12px 4px">Nenhum movimento ainda.</div>')
       + '<p ' + st(movs.length + 3, 'font-size:12px;color:#8A8A93;margin:12px 0 0;line-height:1.5') + '>Cinza = dinheiro saindo do cofrinho, roxo = entrando. Nada aqui é gasto nem renda: é seu dinheiro mudando de gaveta.</p></div>';
     const x = '<span data-cf-a="fecha" role="button" aria-label="Fechar" data-cf-bt style="position:absolute;right:18px;top:18px;width:34px;height:34px;border-radius:50%;background:#F2F0EB;color:#111114;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2">' + svg('x', 15) + '</span>';
+    vista.hv = g.hv;
     return x + esq + dir;
   }
   function pintaVista(anima) {
     if (!vista) return; const c = CF.porId(vista.id); if (!c) return fechaVista();
-    const pn = vista.bg.querySelector('[data-cf-pn]'), y = pn.scrollTop; pn.innerHTML = conteudo(c); pn.scrollTop = y;
-    if (!anima) pn.querySelectorAll('[data-cf-st]').forEach(e => { e.style.animation = 'none'; e.style.opacity = '1'; });
+    const pn = vista.bg.querySelector('[data-cf-pn]'), y = pn.scrollTop; pn.toggleAttribute('data-cf-quiet', !anima); pn.innerHTML = conteudo(c); pn.scrollTop = y; esconde();
+    if (vista.editar && !vista.edOpen) abreEd();
   }
+  const abreEd = () => { const v = vista; requestAnimationFrame(() => requestAnimationFrame(() => { if (vista !== v || !v.editar) return; v.edOpen = true; const w = v.bg.querySelector('[data-cf-edw]'); if (w) w.setAttribute('data-open', ''); })); };
+  const iniciaEd = c => { vista.editar = true; vista.edOpen = false; vista.msg = ''; vista.icone = null; vista.hoje = brl(Math.max(0, Number(c.saldo) || 0)); };
+  function fechaEd() { const v = vista; if (!v || !v.editar) return; if (KD.icPicker) KD.icPicker.fecha(); const w = v.bg.querySelector('[data-cf-edw]'); if (w) w.removeAttribute('data-open'); v.edOpen = false;
+    setTimeout(() => { if (vista !== v || v.edOpen) return; v.editar = false; v.msg = ''; pintaVista(false); }, 720); }
   CF.abre = (id, o) => {
     css(); if (vista) fechaVista(true);
-    const bg = document.createElement('div'); bg.setAttribute('data-cf-bg', '1'); bg.innerHTML = '<div data-cf-pn role="dialog" aria-modal="true"></div>';
-    document.body.appendChild(bg); vista = { id, bg, editar: !!(o && o.editar), msg: '', busy: false };
+    const bg = document.createElement('div'); bg.setAttribute('data-cf-bg', '1'); bg.innerHTML = '<div data-cf-pn role="dialog" aria-modal="true"></div><div data-cf-tip></div>';
+    document.body.appendChild(bg); vista = { id, bg, editar: false, edOpen: false, msg: '', busy: false };
+    const c = CF.porId(id); if (c && o && o.editar) iniciaEd(c);
     pintaVista(true); requestAnimationFrame(() => requestAnimationFrame(() => bg.setAttribute('data-in', '1')));
+    bg.addEventListener('pointermove', passa); bg.addEventListener('pointerleave', esconde); bg.querySelector('[data-cf-pn]').addEventListener('scroll', esconde, { passive: true });
   };
-  function fechaVista(seco) { const v = vista; vista = null; if (!v) return; if (seco) { v.bg.remove(); return; } v.bg.removeAttribute('data-in'); setTimeout(() => v.bg.remove(), 420); }
+  function fechaVista(seco) { const v = vista; vista = null; if (!v) return; if (KD.icPicker) KD.icPicker.fecha(); if (seco) { v.bg.remove(); return; } v.bg.removeAttribute('data-in'); setTimeout(() => v.bg.remove(), 420); }
+
+  /* hover no gráfico: o dia com movimento mais perto do mouse */
+  function esconde() { if (!vista) return; vista.hvK = null; const t = vista.bg.querySelector('[data-cf-tip]'), g = vista.bg.querySelector('[data-cf-hv]'); if (t) t.removeAttribute('data-on'); if (g) g.removeAttribute('data-on'); }
+  function passa(ev) {
+    const s = ev.target.closest && ev.target.closest('[data-cf-svg]'); if (!vista || !s || !vista.hv || !vista.hv.length) return esconde();
+    const r = s.getBoundingClientRect(), k = r.width / 1000, vx = (ev.clientX - r.left) / k;
+    let o = null, d = 1e9; vista.hv.forEach(p => { const q = Math.abs(p.x - vx), qy = Math.abs(p.y * k + r.top - ev.clientY) / 40; if (q + qy < d) { d = q + qy; o = p; } });
+    if (!o || Math.abs(o.x - vx) * k > 28) return esconde();
+    const t = vista.bg.querySelector('[data-cf-tip]'), g = vista.bg.querySelector('[data-cf-hv]');
+    if (vista.hvK !== o.d) {
+      const novo = !t.hasAttribute('data-on'); vista.hvK = o.d; const p = o.d.split('-');
+      t.innerHTML = '<div style="font-size:10px;font-weight:800;letter-spacing:.1em;color:#6E6E78">' + p[2] + '/' + p[1] + '/' + p[0] + '</div>'
+        + o.movs.map(m => '<div style="display:flex;justify-content:space-between;gap:18px;font-size:13px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums"><span style="color:' + (m[0] === 'guardou' ? '#5B3DF5' : '#0A0A0A') + '">' + (m[0] === 'guardou' ? 'Guardou' : 'Tirou') + '</span><span style="color:' + (m[0] === 'guardou' ? '#5B3DF5' : '#0A0A0A') + '">' + (m[0] === 'guardou' ? '+ ' : '− ') + R(m[1]) + '</span></div>').join('')
+        + '<div style="display:flex;justify-content:space-between;gap:18px;font-size:11.5px;font-weight:600;color:#6E6E78;margin-top:6px;padding-top:6px;border-top:1px solid #D8D5CE;font-variant-numeric:tabular-nums"><span>Saldo no dia</span><span>' + R(o.s) + '</span></div>';
+      const w = t.offsetWidth, h = t.offsetHeight, cx = r.left + o.x * k, cy = r.top + o.y * k;
+      const x = Math.max(8, Math.min(innerWidth - w - 8, cx - w / 2)), yy = cy - h - 14 >= 8 ? cy - h - 14 : cy + 16;
+      if (novo) { t.style.transition = 'none'; t.style.left = Math.round(x) + 'px'; t.style.top = Math.round(yy) + 'px'; void t.offsetWidth; t.style.transition = ''; } else { t.style.left = Math.round(x) + 'px'; t.style.top = Math.round(yy) + 'px'; }
+      const ln = g.querySelector('line'), cir = g.querySelector('circle'); ln.setAttribute('x1', o.x); ln.setAttribute('x2', o.x); cir.setAttribute('cx', o.x); cir.setAttribute('cy', o.y);
+    }
+    t.setAttribute('data-on', ''); g.setAttribute('data-on', '');
+  }
   const num = s => { const t = String(s || '').replace(/[^\d,.-]/g, ''); if (!t) return NaN; return Number(t.indexOf(',') >= 0 ? t.replace(/\./g, '').replace(',', '.') : t); };
   async function grava(patch) {
     if (KD.isDemo && KD.isDemo()) { vista.msg = 'Conta de demonstração: editar fica travado.'; pintaVista(false); return false; }
@@ -6648,18 +6708,21 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   document.addEventListener('click', async ev => {
     const bg = ev.target.closest && ev.target.closest('[data-cf-bg]'); if (!bg || !vista || bg !== vista.bg) return;
     if (ev.target === bg) return fechaVista();
-    const ic = ev.target.closest('[data-cf-ic]'); if (ic) { await grava({ icone: ic.getAttribute('data-cf-ic') }); return; }
     const a = ev.target.closest('[data-cf-a]'); if (!a || vista.busy) return; const k = a.getAttribute('data-cf-a'), c = CF.porId(vista.id); if (!c) return;
     if (k === 'fecha') return fechaVista();
-    if (k === 'edita') { vista.editar = true; vista.msg = ''; pintaVista(false); const pn = vista.bg.querySelector('[data-cf-pn]'); if (pn) pn.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    if (k === 'fechaEd') { vista.editar = false; vista.msg = ''; pintaVista(false); return; }
+    if (k === 'edita') { if (vista.editar) return fechaEd(); iniciaEd(c); pintaVista(false); const pn = vista.bg.querySelector('[data-cf-pn]'); if (pn) pn.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (k === 'fechaEd') return fechaEd();
+    if (k === 'icone') { const v0 = vista; if (KD.icPicker) KD.icPicker.abre(a, { atual: vista.icone || CF.icone(c), cor: '#FFFFFF', onPick: ic => { if (vista !== v0) return; v0.icone = ic; pintaVista(false); } }); return; }
     if (k === 'zero') { await grava({ base_ok: true }); return; }
     if (k === 'antes') { const v = num(vista.antes); if (!(v >= 0)) { vista.msg = 'Escreva quanto tinha, por exemplo 1.250,00.'; return pintaVista(false); } await grava({ saldo_base: v, base_ok: true }); return; }
     if (k === 'corrige') { const v = num(vista.hoje); if (!(v >= 0)) { vista.msg = 'Escreva quanto tem hoje, por exemplo 1.250,00.'; return pintaVista(false); }
-      if (await grava({ saldo_base: v, base_em: hoje(), base_ok: true }) && vista) { vista.editar = false; vista.hoje = ''; pintaVista(false); } }
+      const patch = {}; if (Math.abs(v - Math.max(0, Number(c.saldo) || 0)) >= 0.005) Object.assign(patch, { saldo_base: v, base_em: hoje(), base_ok: true });   // saldo igual ao calculado: não mexe no ponto de partida
+      if (vista.icone && vista.icone !== c.icone) patch.icone = vista.icone;
+      if (!Object.keys(patch).length) return fechaEd();
+      const v0 = vista; if (await grava(patch) && vista === v0) fechaEd(); }
   });
   document.addEventListener('input', ev => { const k = ev.target.getAttribute && ev.target.getAttribute('data-cf-in'); if (k && vista) vista[k] = ev.target.value; }, true);
-  window.addEventListener('keydown', ev => { if (ev.key === 'Escape' && vista) fechaVista(); });
+  window.addEventListener('keydown', ev => { if (ev.key === 'Escape' && vista && !(KD.icPicker && KD.icPicker.aberto())) fechaVista(); }, true);
 
   /* ---------------------------------------------------------------- Extrato: a cara das linhas de cofrinho e de rendimentos */
   const abertos = new Set();
