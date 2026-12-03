@@ -1868,7 +1868,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const TI = (KD.contas && KD.contas._u && KD.contas._u.TIPO_ICO) || {}, ts = KD.kInfo(nome).ts; if (!ts.length) return null;
     const P = { cartao: D_CARTAO_I, conta: TI.corrente, reserva: TI.poupanca };
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + ts.length * 24 + ' 24" fill="none" stroke="#7A7A84" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ts.map((t, i) => '<g transform="translate(' + i * 24 + ' 0)">' + (P[t] || '') + '</g>').join('') + '</svg>';
-    return { w: ts.length * 18, img: 'url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '")' };
+    return { w: ts.length * 18, img: 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")' };
   };
   function abreCartoes(el) {
     const opts = contaOpts();
