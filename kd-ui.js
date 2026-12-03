@@ -3241,6 +3241,18 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     return (opCache[k] = doms.slice(0, 6).map(d => ({ dom: d, url: doG.has(d) ? 'https://www.google.com/s2/favicons?domain=' + d + '&sz=128' : 'https://cdn.brandfetch.io/domain/' + d + '/w/128/h/128/icon?c=' + CID })));
   };
 
+  /* Segunda fonte: imagens do Google (edge function imagens-google; a chave fica nos Secrets do Supabase, nunca no navegador).
+     Só roda quando a pessoa clica em "Buscar ícone" (a cota do Google é limitada). Devolve { itens:[{thumb,titulo,site}] } ou { erro, msg }. */
+  KD.estGoogle = async nome => {
+    const q = String(nome || '').trim(); if (!q) return { itens: [] };
+    try { const r = await KD.sb.functions.invoke('imagens-google', { body: { q } }); if (r.error) return { erro: 'rede' }; const d = r.data || {};
+      if (d.erro) return { erro: d.erro, msg: d.msg || '' }; return { itens: (d.itens || []).slice(0, 6) }; } catch (e) { return { erro: 'rede' }; }
+  };
+  // baixa a miniatura escolhida (pelo servidor, que o Google não libera pra o navegador) e devolve um endereço blob: pronto pra tela
+  KD.estGoogleBaixa = async thumb => {
+    try { const r = await KD.sb.functions.invoke('imagens-google', { body: { baixar: thumb } }); const d = r.data || {}; return d.data ? KD.safeImg(d.data) : null; } catch (e) { return null; }
+  };
+
   /* menu do ícone aberto: ⌘V cola a imagem copiada (ou um link de imagem) — o componente expõe _esPaste (build.py, "icone: colar") */
   document.addEventListener('paste', e => { const c = KD.comp; if (c && c.state && c.state.es && c.state.es.lgm && c._esPaste) c._esPaste(e); });
 
