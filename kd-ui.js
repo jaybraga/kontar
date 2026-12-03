@@ -6665,8 +6665,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
   const abreEd = () => { const v = vista; requestAnimationFrame(() => requestAnimationFrame(() => { if (vista !== v || !v.editar) return; v.edOpen = true; const w = v.bg.querySelector('[data-cf-edw]'); if (w) w.setAttribute('data-open', ''); })); };
   const iniciaEd = c => { vista.editar = true; vista.edOpen = false; vista.msg = ''; vista.icone = null; vista.hoje = brl(Math.max(0, Number(c.saldo) || 0)); };
-  function fechaEd() { const v = vista; if (!v || !v.editar) return; if (KD.icPicker) KD.icPicker.fecha(); const w = v.bg.querySelector('[data-cf-edw]'); if (w) w.removeAttribute('data-open'); v.edOpen = false;
-    setTimeout(() => { if (vista !== v || v.edOpen) return; v.editar = false; v.msg = ''; pintaVista(false); }, 720); }
+  function fechaEd() { const v = vista; if (!v || !v.editar) return; if (KD.icPicker) KD.icPicker.fecha(); const w = v.bg.querySelector('[data-cf-edw]'); v.edOpen = false;
+    const fim = () => { if (vista !== v || v.edOpen || !v.editar) return; v.editar = false; v.msg = ''; pintaVista(false); };
+    if (!w) return fim(); w.addEventListener('transitionend', ev => { if (ev.target === w) fim(); }); setTimeout(fim, 1200); w.removeAttribute('data-open'); }   // só repinta quando o deslize terminou
   CF.abre = (id, o) => {
     css(); if (vista) fechaVista(true);
     const bg = document.createElement('div'); bg.setAttribute('data-cf-bg', '1'); bg.innerHTML = '<div data-cf-pn role="dialog" aria-modal="true"></div><div data-cf-tip></div>';
