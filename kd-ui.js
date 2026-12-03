@@ -925,7 +925,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
    Fecha clicando em qualquer lugar fora (esse clique só fecha) ou com Esc (só o dropdown, nunca o card de baixo).
    Também aqui: a ordem das categorias (alfabética; a ordem que a pessoa arrastar na página Categorias vale por cima)
    e o fechar-por-fora/Esc dos menus de template ([data-dd], ex.: filtros do Extrato).
-   API: KD.pdd.open(anchor, { itens: [{ v, n, sub, dot, cor }]   (sub: texto discreto depois do nome), atual, cols, onPick, morph })
+   API: KD.pdd.open(anchor, { itens: [{ v, n, sub, ico, dot, cor }]   (sub: texto discreto depois do nome; ico: path SVG 24x24 à direita, tip: nome do tipo pra leitor de tela), atual, cols, onPick, morph })
         KD.catPick(anchor, atual, onPick, { morph, excluir })   KD.ordemCats(nomes)   KD.salvaOrdemCats(nomes|null) */
 (function () {
   'use strict';
@@ -968,7 +968,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const itemCss = (on, cor) => 'display:flex;align-items:center;gap:12px;height:' + ITH + 'px;box-sizing:border-box;min-width:0;padding:0 12px;border-radius:' + IRAD + 'px;'
     + 'border:' + BRD + 'px solid ' + (on ? tom(cor, 55) : '#2A2A2F') + ';box-shadow:' + (on ? '0 0 0 1px ' + tom(cor, 55) : 'none') + ';background:' + (on ? tom(cor, 14, '#0D0D10') : '#0D0D10') + ';'
     + 'font-size:15px;font-weight:700;color:' + FG + ';white-space:nowrap;overflow:hidden;cursor:pointer';
-  const inner = (it, on, d) => it.dot + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + esc(it.n) + (it.sub ? '<span style="font-weight:500;color:#7A7A84;margin-left:8px;font-size:.86em">' + esc(it.sub) + '</span>' : '') + '</span>' + (on ? ckSvg(d || CHECK) : '');
+  const inner = (it, on, d) => it.dot + '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">' + esc(it.n) + (it.sub ? '<span style="font-weight:500;color:#7A7A84;margin-left:8px;font-size:.86em">' + esc(it.sub) + '</span>' : '') + '</span>' + (it.ico ? '<svg aria-label="' + esc(it.tip || '') + '" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7A7A84" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none">' + it.ico + '</svg>' : '') + (on ? ckSvg(d || CHECK) : '');
 
   function fades() {
     if (!A) return; const sc = A.sc, t = A.box.querySelector('[data-pdd-ft]'), b = A.box.querySelector('[data-pdd-fb]');
@@ -1844,19 +1844,28 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   // (Component.LGC) só tem a marca-mãe — sem esse mapa, essas variantes caíam num logo em branco.
   const LOGOKEY = { 'Itaú Azul': 'Itaú', 'Nubank PJ': 'Nubank', 'Nubank Pessoal': 'Nubank', 'CDB Mercado Pago': 'Mercado Pago' };
   const bankChip = (bank, cor) => KD.logo.slot(LOGOKEY[bank] || bank, { forma: 'compacta', fundo: 'escuro', estilo: 'cor' }, 18, 34, cor);   // tokens de logo (src/logos.js);
+  // cartões e contas pro seletor: agrupados por banco (a ordem dos bancos é alfabética), e dentro do banco conta → cartão → reserva
+  const D_CARTAO_I = '<rect x="2.5" y="5" width="19" height="14" rx="2.6"/><path d="M2.5 9.6h19"/><path d="M6.2 14.6h3.4"/><path d="M14.6 14.6h3.2"/>';
+  function contaOpts() {
+    const TI = (KD.contas && KD.contas._u && KD.contas._u.TIPO_ICO) || {}, alfa = (a, b) => String(a).localeCompare(String(b), 'pt-BR');
+    const banco = b => LOGOKEY[b] || b || '', ord = { conta: 0, cartao: 1, reserva: 2 };
+    return KD.M.cards.map(c => ({ k: 'c:' + c.id, n: c.nick || c.n, sub: 'cartão', t: 'cartao', ico: D_CARTAO_I, cor: c.cor, bank: c.bank }))
+      .concat(KD.M.accs.map(a => { const inv = a.tipo === 'investimento'; return { k: 'a:' + a.id, n: a.nome, sub: inv ? 'reserva' : 'conta', t: inv ? 'reserva' : 'conta', ico: TI[inv ? 'poupanca' : a.tipo] || TI.corrente, cor: a.cor, bank: a.bank }; }))
+      .sort((x, y) => alfa(banco(x.bank), banco(y.bank)) || ord[x.t] - ord[y.t] || alfa(x.n, y.n));
+  }
   function abreCartoes(el) {
-    const opts = KD.M.cards.map(c => ({ k: 'c:' + c.id, n: c.nick || c.n, sub: 'cartão', cor: c.cor, bank: c.bank })).concat(KD.M.accs.map(a => ({ k: 'a:' + a.id, n: a.nome, sub: a.tipo === 'investimento' ? 'reserva' : 'conta', cor: a.cor, bank: a.bank }))).sort((x, y) => String(x.n).localeCompare(String(y.n), 'pt-BR'));
+    const opts = contaOpts();
     const cur = S.cardId ? 'c:' + S.cardId : S.accId ? 'a:' + S.accId : null;
-    KD.pdd.open(el, { cols: 1, atual: cur, morph: true, itens: opts.map(o => ({ v: o.k, n: o.n, sub: o.sub, cor: o.cor || '#F2F0EB', dot: bankChip(o.bank, o.cor) })),
+    KD.pdd.open(el, { cols: 1, atual: cur, morph: true, itens: opts.map(o => ({ v: o.k, n: o.n, tip: o.sub, ico: o.ico, cor: o.cor || '#F2F0EB', dot: bankChip(o.bank, o.cor) })),
       onPick: k => { if (!S) return; const [t, id] = k.split(':'); if (t !== 'c') S.parc = 1; S.cardId = t === 'c' ? id : null; S.accId = t === 'a' ? id : null; if (S.alertField === 'card') S.alertField = null; render(); if (S.inline && !S.cheio) salvarReduzido(); } });
   }
   function popCard() {
-    const opts = KD.M.cards.map(c => ({ k: 'c:' + c.id, n: c.nick || c.n, sub: 'cartão', cor: c.cor, bank: c.bank })).concat(KD.M.accs.map(a => ({ k: 'a:' + a.id, n: a.nome, sub: a.tipo === 'investimento' ? 'reserva' : 'conta', cor: a.cor, bank: a.bank }))).sort((x, y) => String(x.n).localeCompare(String(y.n), 'pt-BR'));   // alfabética; só o que a pessoa cadastrou
+    const opts = contaOpts();   // alfabética; só o que a pessoa cadastrou
     const cur = S.cardId ? 'c:' + S.cardId : S.accId ? 'a:' + S.accId : '';
     return '<div data-pop style="position:absolute;z-index:6;left:-14px;right:-14px;top:0;max-height:' + POPMAXH + 'px;overflow:hidden;background:#151518;border:1px solid #2A2A2F;border-radius:' + PR + 'px;box-shadow:0 24px 48px rgba(0,0,0,.6);display:flex;flex-direction:column;animation:txin .22s ' + E + '">'
       + '<div class="kscroll" data-popscroll style="flex:1;min-height:0;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:7px">'
       + (S.isNew ? '<div style="display:flex;gap:6px;padding:2px 2px 6px;flex-wrap:wrap">' + [['pix', 'Pix'], ['debito', 'Débito'], ['boleto', 'Boleto'], ['dinheiro', 'Dinheiro']].map(m => '<span data-a="forma" data-v="' + m[0] + '" style="padding:6px 12px;border-radius:9999px;border:1px solid ' + (S.meio === m[0] && !S.cardId ? '#F2F0EB' : '#2A2A2F') + ';font-size:12px;font-weight:700;cursor:pointer">' + m[1] + '</span>').join('') + '</div>' : '')
-      + opts.map(o => '<span data-a="meio" data-v="' + o.k + '"' + (o.k === cur ? ' data-dd-on="1"' : '') + ' style="flex:none;display:flex;align-items:center;gap:12px;height:46px;border-radius:16px;border:1px solid ' + (o.k === cur ? '#F2F0EB' : '#2A2A2F') + ';background:#0D0D10;padding:0 12px;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap;overflow:hidden">' + bankChip(o.bank, o.cor) + '<span style="overflow:hidden;text-overflow:ellipsis">' + esc(o.n) + '<span style="font-weight:500;color:#7A7A84;margin-left:8px;font-size:13px">' + o.sub + '</span></span></span>').join('') + '</div>'
+      + opts.map(o => '<span data-a="meio" data-v="' + o.k + '"' + (o.k === cur ? ' data-dd-on="1"' : '') + ' style="flex:none;display:flex;align-items:center;gap:12px;height:46px;border-radius:16px;border:1px solid ' + (o.k === cur ? '#F2F0EB' : '#2A2A2F') + ';background:#0D0D10;padding:0 12px;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap;overflow:hidden">' + bankChip(o.bank, o.cor) + '<span style="overflow:hidden;text-overflow:ellipsis">' + esc(o.n) + '</span><svg aria-label="' + o.sub + '" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7A7A84" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-left:auto;display:block;flex:none">' + o.ico + '</svg></span>').join('') + '</div>'
       + '<i data-fadetop style="position:absolute;left:0;right:0;top:0;height:40px;background:linear-gradient(#151518,rgba(21,21,24,0));pointer-events:none;opacity:0;transition:opacity .2s ease"></i>'
       + '<i data-fadebot style="position:absolute;left:0;right:0;bottom:0;height:40px;background:linear-gradient(rgba(21,21,24,0),#151518);pointer-events:none;opacity:0;transition:opacity .2s ease"></i>'
       + '</div>';
