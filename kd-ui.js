@@ -6563,16 +6563,17 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const primeiro = movs.length ? dIso(movs[0][1]) : new Date(fim.getFullYear(), fim.getMonth(), 1);
     const ini = new Date(Math.max(new Date(primeiro.getFullYear(), primeiro.getMonth(), primeiro.getDate() - 1), new Date(fim.getFullYear() - 1, fim.getMonth(), fim.getDate())));
     let s = Number(c.k) || 0; const pts = [[ini, s]];
-    movs.forEach(m => { const d = dIso(m[1]); s += (m[2] === 'guardou' ? 1 : -1) * Number(m[3]); if (d < ini) { pts[0][1] = s; return; } pts.push([d, Math.round(s * 100) / 100]); });
+    movs.forEach(m => { const d = dIso(m[1]); s += (m[2] === 'guardou' ? 1 : -1) * Number(m[3]); const v = Math.round(s * 100) / 100, u = pts[pts.length - 1];
+      if (d < ini) { pts[0][1] = v; return; } if (pts.length > 1 && +u[0] === +d) u[1] = v; else pts.push([d, v]); });
     let mx = 0, mxP = pts[0]; pts.forEach(p => { if (p[1] > mx) { mx = p[1]; mxP = p; } });
-    const passo = (() => { const alvo = Math.max(mx, 1) / 2.4, e = Math.pow(10, Math.floor(Math.log10(alvo))), f = alvo / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; })();
+    const passo = (() => { const alvo = Math.max(mx, 1) / 3, e = Math.pow(10, Math.floor(Math.log10(alvo))), f = alvo / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; })();
     const top = Math.max(passo * Math.ceil((mx * 1.08) / passo), passo), W = 1000, H = 200, span = Math.max(1, fim - ini);
     const X = d => Math.round(Math.max(0, Math.min(1, (d - ini) / span)) * W * 10) / 10, Y = v => Math.round((H - Math.max(0, v) / top * H) * 10) / 10;
     let linha = []; pts.forEach((p, i) => { if (i) linha.push(X(p[0]) + ',' + Y(pts[i - 1][1])); linha.push(X(p[0]) + ',' + Y(p[1])); }); linha.push(W + ',' + Y(pts[pts.length - 1][1]));
     const L = linha.join(' '), area = '0,' + H + ' ' + L + ' ' + W + ',' + H;
     let grid = '', lbl = ''; for (let v = passo; v <= top + 1e-6; v += passo) { const y = Y(v); grid += '<line x1="0" y1="' + y + '" x2="1000" y2="' + y + '" stroke-dasharray="3 5"/>'; lbl += '<text x="1000" y="' + (y - 6) + '" text-anchor="end">R$ ' + Math.round(v).toLocaleString('pt-BR') + '</text>'; }
-    let meses = ''; const m0 = new Date(ini.getFullYear(), ini.getMonth() + (ini.getDate() > 1 ? 1 : 0), 1); let ultX = -99;
-    for (let d = m0; d <= fim; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) { const x = X(d); if (x - ultX < 60 || x > 970) continue; ultX = x; meses += '<text x="' + x + '" y="224">' + MESC[d.getMonth()] + '</text>'; }
+    let meses = '', ultX = -99;
+    for (let d = new Date(ini.getFullYear(), ini.getMonth(), 1); d <= fim; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) { const x = Math.min(X(d), 974); if (x - ultX < 45) continue; ultX = x; meses += '<text x="' + x + '" y="224">' + MESC[d.getMonth()] + '</text>'; }
     const px = X(mxP[0]), py = Y(mxP[1]), dir = px > 600;
     const pico = mx > 0 ? '<circle cx="' + px + '" cy="' + py + '" r="5" fill="#9D85FF"/><text x="' + (dir ? px - 12 : px + 12) + '" y="' + Math.max(14, py - 12) + '" fill="#F2F0EB" font-size="12" font-weight="700" text-anchor="' + (dir ? 'end' : 'start') + '">' + ddmm(KD.iso(mxP[0])) + ' · ' + R(mxP[1]) + '</text>' : '';
     const svgH = '<svg viewBox="0 0 1000 230" width="100%" style="display:block;margin-top:22px;overflow:visible" aria-label="Saldo do cofrinho ao longo do tempo">'
@@ -6619,7 +6620,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const dir = '<div style="min-width:0;display:flex;flex-direction:column;min-height:0">'
       + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;padding-right:44px"><span style="flex:1;font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#8A8A93">Guardou e tirou</span>'
       + (vista.editar ? '' : '<span data-cf-a="edita" data-cf-bt role="button" title="Ícone e saldo" style="height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:9999px;border:1.5px solid #3A3A40;font-size:11.5px;font-weight:800;letter-spacing:.04em;cursor:pointer;white-space:nowrap" onmouseover="this.style.borderColor=\'#8A8A93\'" onmouseout="this.style.borderColor=\'#3A3A40\'">' + svg('pen', 12) + 'EDITAR</span>') + '</div>'
-      + (movs.length ? '<div style="max-height:460px;overflow:auto;padding:0 2px">' + linhas + '</div>' : '<div style="font-size:13px;color:#8A8A93;padding:12px 4px">Nenhum movimento ainda.</div>')
+      + (movs.length ? '<div style="max-height:460px;overflow:auto;padding:0 2px' + (movs.length > 11 ? ';padding-bottom:18px;-webkit-mask:linear-gradient(#000 calc(100% - 34px),transparent);mask:linear-gradient(#000 calc(100% - 34px),transparent)' : '') + '">' + linhas + '</div>' : '<div style="font-size:13px;color:#8A8A93;padding:12px 4px">Nenhum movimento ainda.</div>')
       + '<p ' + st(movs.length + 3, 'font-size:12px;color:#8A8A93;margin:12px 0 0;line-height:1.5') + '>Cinza = dinheiro saindo do cofrinho, roxo = entrando. Nada aqui é gasto nem renda: é seu dinheiro mudando de gaveta.</p></div>';
     const x = '<span data-cf-a="fecha" role="button" aria-label="Fechar" data-cf-bt style="position:absolute;right:18px;top:18px;width:34px;height:34px;border-radius:50%;background:#F2F0EB;color:#111114;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2">' + svg('x', 15) + '</span>';
     return x + esq + dir;
