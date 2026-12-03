@@ -258,7 +258,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   KD.isDemo = () => !!(KD.user && KD.user.email === 'teste@kontar.app');
   const DEMO_MSG = 'Esta é a conta de demonstração: isso fica travado para todo mundo poder testar.';
   KD.since = () => new Date((KD.user && KD.user.created_at) || Date.now());
-  KD.kList = () => { const o = KD.xt && KD.xt.on() && KD.xt.opts(); if (o) return o.k.slice(); if (KD.leve && KD.leve()) return ((KD.srv.geral || {}).kl || []).slice(); return [...new Set(KD.M.rows.map(r => r.k))].filter(k => k && k !== '—'); };
+  KD.kList = () => { const o = KD.xt && KD.xt.on() && KD.xt.opts(); const L = o ? o.k.slice() : KD.leve && KD.leve() ? ((KD.srv.geral || {}).kl || []).slice() : [...new Set(KD.M.rows.map(r => r.k))].filter(k => k && k !== '—'); return KD.kSort ? KD.kSort(L) : L; };
   KD.lastAte = P => { let best = null, bi = -1; P.forEach(p => { const q = p.ate.split('/'), i = (2000 + +q[1]) * 12 + MES.indexOf(q[0]); if (i > bi) { bi = i; best = p.ate; } }); return best || '—'; };
   KD.noFat = mi => ({ n: '—', v: '0', sub: 'nenhuma fatura vence em ' + mShort(mi), cor: '#1C1C20', ink: '#FFFFFF' });
   KD.cardMap = key => { const o = {}; KD.M.cards.forEach(c => { const n = c.nick || c.n; o[n] = key === 'code' ? KD.CODE(c.n) : c[key]; if (n !== c.n) o[c.n] = o[n]; }); return o; };
@@ -1854,6 +1854,22 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       .concat(KD.M.accs.map(a => { const inv = a.tipo === 'investimento'; return { k: 'a:' + a.id, n: a.nome, sub: inv ? 'reserva' : 'conta', t: inv ? 'reserva' : 'conta', ico: TI[inv ? 'poupanca' : a.tipo] || TI.corrente, cor: a.cor, bank: a.bank }; }))
       .sort((x, y) => alfa(banco(x.bank), banco(y.bank)) || ord[x.t] - ord[y.t] || alfa(x.n, y.n));
   }
+  // filtro do Extrato: o nome ("Itaú") pode ser conta e cartão ao mesmo tempo. kInfo diz o banco e os tipos; kSort agrupa por banco; kIco desenha os ícones.
+  const TORD = { conta: 0, cartao: 1, reserva: 2 };
+  KD.kInfo = nome => {
+    const M = KD.M, ts = [], bank = [];
+    M.cards.forEach(c => { if (c.nick === nome || c.n === nome) { ts.push('cartao'); bank.push(c.bank); } });
+    M.accs.forEach(a => { if (a.nome === nome) { ts.push(a.tipo === 'investimento' ? 'reserva' : 'conta'); bank.push(a.bank); } });
+    return { ts: ts.sort((a, b) => TORD[a] - TORD[b]), bank: KD.bancoMae(bank[0] || nome) };
+  };
+  KD.kSort = lista => { const alfa = (a, b) => String(a).localeCompare(String(b), 'pt-BR'), I = {}; lista.forEach(k => { I[k] = KD.kInfo(k); });
+    return lista.slice().sort((x, y) => alfa(I[x].bank, I[y].bank) || (TORD[I[x].ts[0]] || 0) - (TORD[I[y].ts[0]] || 0) || alfa(x, y)); };
+  KD.kIco = nome => {
+    const TI = (KD.contas && KD.contas._u && KD.contas._u.TIPO_ICO) || {}, ts = KD.kInfo(nome).ts; if (!ts.length) return null;
+    const P = { cartao: D_CARTAO_I, conta: TI.corrente, reserva: TI.poupanca };
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + ts.length * 24 + ' 24" fill="none" stroke="#7A7A84" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + ts.map((t, i) => '<g transform="translate(' + i * 24 + ' 0)">' + (P[t] || '') + '</g>').join('') + '</svg>';
+    return { w: ts.length * 18, img: 'url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '")' };
+  };
   function abreCartoes(el) {
     const opts = contaOpts();
     const cur = S.cardId ? 'c:' + S.cardId : S.accId ? 'a:' + S.accId : null;
