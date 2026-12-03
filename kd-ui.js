@@ -6828,7 +6828,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (r.error) throw r.error; if (my !== B._seq) return;
     const d = r.data || {}, rows = (d.rows || []).map(x => linha(x, d.flags));
     if (mais && X) { const ids = new Set(X.rows.map(x => x.id)); X.rows = X.rows.concat(rows.filter(x => !ids.has(x.id))); X.fim = !rows.length || X.rows.length >= (d.nLista || 0); }
-    else { const dias = {}; (d.dias || []).forEach(x => { dias[String(x[0]).slice(0, 10)] = Number(x[1]) || 0; }); S.xt = { rows, pend: (d.pend || []).map(x => linha(x, d.flags)), dias, tot: Number(d.tot) || 0, n: d.n || 0, top: d.top || null, fim: rows.length >= (d.nLista || 0) }; }
+    else { const dias = {}; (d.dias || []).forEach(x => { dias[String(x[0]).slice(0, 10)] = Number(x[2]) || 0; }); S.xt = { rows, pend: (d.pend || []).map(x => linha(x, d.flags)), dias, tot: Number(d.tot) || 0, n: d.n || 0, top: d.top || null, fim: rows.length >= (d.nLista || 0) }; }
     desenha(false);
   }
   const pendentes = () => (S.xt ? S.xt.pend : []).filter(r => r.stPend !== false && r.pend !== false && !(comp().state.cats || {})[r.id]);
@@ -6908,7 +6908,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (X) {
       const dias = {}; X.rows.forEach(r => { (dias[r.iso] = dias[r.iso] || []).push(r); });
       const DS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
-      corpo = Object.keys(dias).sort().reverse().map((d, i) => { const dt = new Date(d + 'T12:00'), t = X.dias[d]; return '<div ' + (i < 3 ? s() : '') + '><div class="kb-bloco"><div class="kb-dia"><b>' + d.slice(8) + '<small>' + DS[dt.getDay()] + (dt.getMonth() !== KD.today.getMonth() ? ' · ' + MES[dt.getMonth()].slice(0, 3) : '') + '</small></b>' + (t ? '<span>– R$ ' + n2(t) + '</span>' : '') + '</div>' + dias[d].map(linhaTx).join('') + '</div></div>'; }).join('')
+      corpo = Object.keys(dias).sort().reverse().map((d, i) => { const dt = new Date(d + 'T12:00'), t = X.dias[d]; return '<div ' + (i < 3 ? s() : '') + '><div class="kb-bloco"><div class="kb-dia"><b>' + d.slice(8) + '<small>' + DS[dt.getDay()] + (dt.getMonth() !== KD.today.getMonth() ? ' · ' + MES[dt.getMonth()].slice(0, 3) : '') + '</small></b>' + (t ? '<span class="' + (t > 0 ? 'in' : '') + '">' + sinal(t) + '</span>' : '') + '</div>' + dias[d].map(linhaTx).join('') + '</div></div>'; }).join('')
         + (X.fim ? '' : '<div class="kb-vazio" data-mais>Carregando mais…</div>');
       if (!X.rows.length) corpo = '<div class="kb-vazio">Nada encontrado.</div>';
     }
@@ -7261,7 +7261,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-tx b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-tx small{display:block;font-size:11.5px;color:#8A8A93;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kb-tx .v{font-size:14px;font-weight:700;color:#FF6B57;font-variant-numeric:tabular-nums;white-space:nowrap}.kb-tx .v.in{color:#5FD08A}
 .kb-bloco{background:#131316;border-radius:26px;padding:4px 16px;margin-top:8px}
-.kb-dia{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0 8px;border-bottom:1px solid #232327}.kb-dia b{font-size:22px;letter-spacing:-.04em}.kb-dia b small{font-size:12px;color:#9A9AA3;letter-spacing:0;margin-left:8px}.kb-dia span{font-size:13px;font-weight:700;color:#FF6B57}
+.kb-dia{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0 8px;border-bottom:1px solid #232327}.kb-dia b{font-size:22px;letter-spacing:-.04em}.kb-dia b small{font-size:12px;color:#9A9AA3;letter-spacing:0;margin-left:8px}.kb-dia span{font-size:13px;font-weight:700;color:#FF6B57}.kb-dia span.in{color:#5FD08A}
 .kb-kpi{background:#573EF2;color:#fff;border-radius:28px;padding:16px 18px;margin-top:12px;display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
 .kb-kpi b{font-size:46px;letter-spacing:-.065em;line-height:.95;display:block;margin-top:10px}.kb-kpi b span{font-size:14px;letter-spacing:0;margin-left:4px;opacity:.8}.kb-kpi .o{text-align:right;font-size:12px;font-weight:700;opacity:.9;line-height:1.4}
 .kb-tagl{display:inline-flex;align-items:center;height:22px;padding:0 9px;border:1.5px solid currentColor;border-radius:99px;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
