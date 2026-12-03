@@ -221,7 +221,7 @@
     const M = KD.M;
     const dt = pd(l.data_compra), amt = (l.direcao === 'entrada' ? 1 : -1) * Number(l.valor_total);
     const card = l.cartao || null, k = l.cartao || l.conta || '—';
-    return { id: l.id, dt, d: ddmm(dt), y: dt.getFullYear(), mi: mIdx(dt), t: METH[l.meio] || 'Pix', meio: l.meio, e: l.nome || l.apelido_global || l.nome_fatura || '—', chave: l.chave, nomeFat: l.nome_fatura || '',
+    return { id: l.id, dt, d: ddmm(dt), y: dt.getFullYear(), mi: mIdx(dt), t: METH[l.meio] || 'Pix', meio: l.meio, e: l.nome || l.apelido_global || l.nome_fatura || '—', chave: l.chave, nomeFat: l.nome_fatura || '', stPend: l.status === 'pendente_revisao' && !t.tipo,
       sub: !!l.assinatura, atyp: !!t.fora_do_comum, c: (t.category_id && M.catById[t.category_id] ? M.catById[t.category_id].nome : l.categoria) || 'Outros', catId: t.category_id || null, k, card, cardId: t.card_id || null, accId: t.account_id || null,
       v: signed(amt), amt, out: amt < 0 ? -amt : 0, inn: amt > 0 ? amt : 0, pend: (l.status === 'pendente_revisao' && !t.tipo) || !!(t.mesclada_em && (t.mescla_conferir || (t.mescla_antes && t.mescla_antes.conferir))), proc: t.of_status === 'PENDING', trab: !!l.trabalho, x: Number(l.parcelas_total) || 1,
       obs: l.observacao || '', dom: l.dominio || null, logo: l.logo_url || null, created: t.created_at || '', iso: String(l.data_compra).slice(0, 10), xfer: t.transfer_id || null, total: Number(l.valor_total), origem: l.origem || '', mescla: t.mesclada_em && t.mescla_origem ? t.mescla_origem : null, mconf: !!(t.mesclada_em && (t.mescla_conferir || (t.mescla_antes && t.mescla_antes.conferir))), mbanco: t.mescla_banco || '',

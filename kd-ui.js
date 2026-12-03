@@ -846,8 +846,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if ((d.obs || '') !== (r.obs || '')) p.observacao = d.obs || null;
     if (d.iso && d.iso !== r.iso) p.data_compra = d.iso;
     if (d.cardId !== (r.cardId || null) || d.accId !== (r.accId || null)) { p.card_id = d.cardId || null; p.account_id = d.cardId ? null : (d.accId || null); }
-    // escolheu a categoria na edição de um lançamento "pra revisar" (mesmo a que o banco já sugeriu): confirma, e ele sai da lista
-    if (d.catId && (d.catId !== r.catId || (d.catTouched && r.pend))) { p.category_id = d.catId; p.status = 'confirmado'; p.categoria_origem = 'usuario'; }
+    // lançamento "pra revisar" salvo no painel: a categoria que está lá (a que o banco/lugar já sugeriu, ou a que a pessoa trocou) é a confirmada, e ele sai da lista.
+    // Não depende de a pessoa ter mexido na categoria: ver que está certa e salvar também confirma (1091 pendentes já vinham com categoria automática).
+    if (d.catId && (d.catId !== r.catId || r.stPend)) { p.category_id = d.catId; p.status = 'confirmado'; p.categoria_origem = 'usuario'; }
     if (d.trab != null && !!d.trab !== !!r.trab) p.trabalho = !!d.trab;   // é trabalho: não mexe na categoria
     // valor e direção só são editáveis (no painel) pra lançamento manual; mesmo assim confere de novo aqui.
     if (r.origem === 'manual') {
