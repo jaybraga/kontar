@@ -710,7 +710,34 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     try { const i = u.indexOf(','), h = u.slice(0, i), d = u.slice(i + 1), mime = (h.match(/^data:([^;,]+)/) || [])[1] || 'image/png', bin = /;base64/i.test(h) ? atob(d) : decodeURIComponent(d), a = new Uint8Array(bin.length);
       for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k); b = URL.createObjectURL(new Blob([a], { type: mime })); } catch (e) { return u; }
     SAFE.set(u, b); return b; };
-  KD.smallImage = src => new Promise(res => { if (/^data:/.test(src) || /^https?:/.test(src)) return res(src); const im = new Image(); im.onload = () => { const s = 128, cv = document.createElement('canvas'); cv.width = cv.height = s; const g = cv.getContext('2d'), k = Math.min(s / im.width, s / im.height); g.drawImage(im, (s - im.width * k) / 2, (s - im.height * k) / 2, im.width * k, im.height * k); res(cv.toDataURL('image/png')); }; im.onerror = () => res(null); im.src = src; });
+  /* Imagem do estabelecimento pronta pra guardar: 128×128, SEM transparência (03/12/2026).
+     PNG de logo com fundo transparente aparecia preto no preto (o avatar é escuro). Agora o fundo é escolhido pela leitura do logo:
+       · borda da imagem opaca (a imagem já tem fundo) → o fundo estendido é a cor média da borda;
+       · borda transparente → logo claro (luminância média > 0,72) ganha fundo escuro; qualquer outro, fundo branco.
+     Imagem de outro site sem CORS não dá pra ler: fica como veio (endereço). */
+  KD.logoFundo = (cv, x0, y0, w, h) => {
+    const g = cv.getContext('2d'), s = cv.width, d = g.getImageData(0, 0, s, s).data;
+    let ba = 0, bn = 0, br = 0, bg = 0, bb = 0, lum = 0, lw = 0;
+    const px = (x, y) => (y * s + x) * 4;
+    for (let y = Math.floor(y0); y < Math.ceil(y0 + h); y++) for (let x = Math.floor(x0); x < Math.ceil(x0 + w); x++) {
+      if (x < 0 || y < 0 || x >= s || y >= s) continue; const i = px(x, y), a = d[i + 3] / 255;
+      if (a > 0.16) { const L = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; lum += L * a; lw += a; }
+      const borda = x < x0 + 2 || y < y0 + 2 || x >= x0 + w - 2 || y >= y0 + h - 2;
+      if (borda) { bn++; if (d[i + 3] >= 200) { ba++; br += d[i]; bg += d[i + 1]; bb += d[i + 2]; } }
+    }
+    if (bn && ba / bn >= 0.8) return 'rgb(' + Math.round(br / ba) + ',' + Math.round(bg / ba) + ',' + Math.round(bb / ba) + ')';
+    return lw && lum / lw > 0.72 ? '#16161A' : '#FFFFFF';
+  };
+  KD.smallImage = src => new Promise(res => {
+    const im = new Image(), http = /^https?:/.test(src); if (http) im.crossOrigin = 'anonymous';
+    const t = setTimeout(() => res(src), 8000);
+    im.onload = () => { clearTimeout(t); try {
+      const s = 128, cv = document.createElement('canvas'); cv.width = cv.height = s; const g = cv.getContext('2d'), k = Math.min(s / im.width, s / im.height), w = im.width * k, h = im.height * k, x0 = (s - w) / 2, y0 = (s - h) / 2;
+      g.drawImage(im, x0, y0, w, h); const fundo = KD.logoFundo(cv, x0, y0, w, h);
+      g.globalCompositeOperation = 'destination-over'; g.fillStyle = fundo; g.fillRect(0, 0, s, s);
+      res(cv.toDataURL('image/png')); } catch (e) { res(src); } };
+    im.onerror = () => { clearTimeout(t); res(/^(data:|https?:)/.test(src) ? src : null); };
+    im.src = src; });
   /* força da senha + dicas curtas: UMA função, usada na Conta e na tela Nova senha (boot.js) */
   KD.pwCheck = (pw, c) => {
     pw = pw || ''; c = c || ''; const cls = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(r => r.test(pw)).length, pts = (pw.length >= 8) + (pw.length >= 12) + cls,
