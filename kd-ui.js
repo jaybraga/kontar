@@ -6525,7 +6525,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (/viag|f[eé]rias/.test(n)) return tem('plane') || 'piggy-bank';
     return tem('piggy-bank') || tem('wallet') || 'piggy-bank';
   };
-  CF.icoUri = (c, cor) => (KD.icUri ? 'url("' + KD.icUri(CF.icone(c), cor) + '")' : 'none');
+  CF.icoUri = (c, cor) => (KD.icUri ? 'url(\'' + KD.icUri(CF.icone(c), cor).replace(/'/g, '%27') + '\')' : 'none');
   /* frase curta do cofrinho no cartão */
   CF.frase = c => {
     const m = (c.movs || [])[0], h = hoje(), saldo = Math.round((Number(c.saldo) || 0) * 100) / 100;
@@ -6582,7 +6582,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + '<g fill="#6E6E78" font-size="11" font-weight="800" letter-spacing=".08em">' + meses + '</g></svg>';
     return { svg: svgH, mx, mxD: mxP[0] };
   }
-  const ICS = ['piggy-bank', 'shield', 'shopping-cart', 'plane', 'house', 'car', 'gift', 'graduation-cap', 'heart', 'baby', 'umbrella', 'palmtree', 'wallet', 'gem', 'dog', 'landmark'];
+  const ICS = ['piggy-bank', 'shield', 'shopping-cart', 'plane', 'sofa', 'car-front', 'gift', 'graduation-cap', 'heart', 'baby', 'umbrella', 'sailboat', 'wallet', 'gem', 'dog', 'landmark'];
   function conteudo(c) {
     const banco = nomeConta(c.acc), saldo = Number(c.saldo) || 0, ano = KD.today.getFullYear(), g = grafico(c), movs = c.movs || [];
     let ga = 0, ta = 0; movs.forEach(m => { if (String(m[1]).slice(0, 4) === String(ano)) { if (m[2] === 'guardou') ga += +m[3]; else ta += +m[3]; } });
