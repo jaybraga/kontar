@@ -2904,13 +2904,23 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       const cands = (S.cands || []).filter(c => !row.par || c.id !== row.par.id);
       const lista = cands.map(c => caixa(c.card || c.conta || 'outra conta', ddmm(c.data) + ' · ' + (c.e || ''), S.parSel === c.id, 'parsel', c.id)).join('');
       const msg = !atual && !cands.length ? '<div style="font-size:12.5px;color:#8A8A93;line-height:1.45">' + (S.cands ? 'Não achei a outra ponta (mesmo valor, até 3 dias). Se ela está numa conta fora do Kontar, tudo bem: fica só esta.' : 'Procurando a outra ponta…') + '</div>' : '';
-      return caixaWrap(lbl(saida ? 'Foi para' : 'Veio de', 'mv') + '<div class="kscroll" style="display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:1px 1px 3px">' + atual.replace('display:flex;', 'display:flex;min-width:230px;') + lista.replace(/display:flex;align-items:center;gap:10px;min-height:48px/g, 'display:flex;align-items:center;gap:10px;min-width:230px;min-height:48px') + '</div>' + msg, 76);
+      const mv = T.estMov(row), tg = row.e ? '<span data-a="movest" title="' + esc('Toda vez que vier de ' + row.e + ', vira movimentação sozinho') + '" style="flex:none;display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 10px 0 6px;border-radius:9999px;border:1.5px solid ' + (mv ? '#F2F0EB' : '#2E2E34') + ';background:#18181C;cursor:pointer;font-size:12px;font-weight:700;color:' + (mv ? '#F2F0EB' : '#9A9AA3') + ';white-space:nowrap;box-sizing:border-box;transition:border-color .25s ease,color .25s ease"><span style="width:14px;height:14px;border-radius:4px;flex:none;display:grid;place-items:center;box-sizing:border-box;transition:background .25s ease;' + (mv ? 'background:#F2F0EB;border:2px solid #F2F0EB;color:#000' : 'border:2px solid #4A4A52') + '">' + (mv ? svg('chk', 9, 3.4) : '') + '</span>Sempre deste lugar</span>' : '';
+      return caixaWrap('<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0">' + lbl(saida ? 'Foi para' : 'Veio de', 'mv') + tg + '</div>' + '<div class="kscroll" style="display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:1px 1px 3px">' + atual.replace('display:flex;', 'display:flex;min-width:230px;') + lista.replace(/display:flex;align-items:center;gap:10px;min-height:48px/g, 'display:flex;align-items:center;gap:10px;min-width:230px;min-height:48px') + '</div>' + msg, 76);
     }
     return '';
   };
   /* card pequeno: rótulo e valor alinhados à esquerda entre si; o bloco todo fica no centro do card.
      A largura do bloco é a de "R$ 99.999,99" (fantasma invisível), igual em todos os cards. */
   const kv = (t, v, mini) => '<div style="border:1px solid #2A2A2F;border-radius:18px;padding:10px;display:flex;align-items:center;justify-content:center"><span style="display:inline-flex;flex-direction:column;align-items:flex-start;text-align:left"><b aria-hidden="true" style="font-size:22px;letter-spacing:-.02em;height:0;overflow:hidden;visibility:hidden;white-space:nowrap">R$ 99.999,99</b><small style="font-size:10px;font-weight:800;letter-spacing:.1em;color:#8A8A93">' + t + '</small><b style="' + (mini ? 'font-size:14px;font-weight:600;margin-top:7px;color:#B4B4BA' : 'font-size:22px;margin-top:5px;color:#F2F0EB') + ';letter-spacing:-.02em;white-space:nowrap">' + esc(v) + '</b></span></div>';
+  /* "sempre que vier deste lugar, é movimentação" (estabelecimentos.sempre_mov, kontar_49) */
+  T.estMov = row => { const e = row && KD.M.estByName && KD.M.estByName[row.e]; return !!(e && (e.chaves || []).some(k => (KD.M.maByChave[k] || {}).sempre_mov)); };
+  T.movEst = async (S, render) => {
+    if (KD.isDemo && KD.isDemo()) return;
+    const novo = !T.estMov(S.row), e = KD.M.estByName && KD.M.estByName[S.row.e];
+    try { await KD.estSalvar(e ? e.chaves : [S.row.chave], { sempre_mov: novo }); KD._ver = (KD._ver || 0) + 1; if (KD.refresh && KD.comp) KD.refresh(KD.comp); }
+    catch (err) { console.error('[kontar] sempre movimentação', err); }
+    render();
+  };
   T.estIgnora = row => { const e = row && KD.M.estByName && KD.M.estByName[row.e]; return !!(e && (e.chaves || []).some(k => (KD.M.maByChave[k] || {}).ignorar)); };
 
   /* clique dentro do painel: devolve true se tratou */
@@ -2921,6 +2931,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (a === 'mvde') { S.mvDe = v; if (S.mvPara === v) S.mvPara = null; render(); return true; }
     if (a === 'mvpara') { S.mvPara = v; if (S.mvDe === v) S.mvDe = null; render(); return true; }
     if (a === 'ignest') { T.ignoraEst(S, render); return true; }
+    if (a === 'movest') { T.movEst(S, render); return true; }
     return false;
   };
   T.buscaPar = async (S, render) => {
