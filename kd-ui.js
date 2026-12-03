@@ -7020,6 +7020,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (!novo && S.xt && KD._ver !== B._verX) { B._verX = KD._ver; S.xt = null; }   // dados mudaram: busca o extrato de novo
     if (novo) B._verX = KD._ver;
     desenha(novo);
+    if (!S.xt && !B._xb) { B._xb = 1; buscaExtrato().catch(e => console.error(e)).finally(() => { B._xb = 0; }); }   // pendentes para o aviso e o selo do Revisar
   };
   mq.addEventListener && mq.addEventListener('change', () => { sigData = ''; B.atualiza(); });
   const vai = tela => { S.tela = tela; S.folha = null; S.pick = null; S.msg = ''; desenha(true); };
@@ -7170,8 +7171,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 html.kb-on,html.kb-on body{background:#000!important;overflow:hidden!important;height:100%}
 html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1440px;pointer-events:none;visibility:hidden}
 #kb{position:fixed;inset:0;z-index:2147480000;background:#000;color:#F2F0EB;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden}
-:where(#kb *){box-sizing:border-box;margin:0;padding:0}:where(#kb svg){display:block;flex:none}:where(#kb a){color:inherit;text-decoration:none;cursor:pointer}
-:where(#kb input){font:inherit;color:inherit;background:none;border:0;outline:0;min-width:0;flex:1;font-size:16px}
+:where(#kb) *{box-sizing:border-box;margin:0;padding:0}:where(#kb) svg{display:block;flex:none}:where(#kb) a{color:inherit;text-decoration:none;cursor:pointer}
+:where(#kb) input{font:inherit;color:inherit;background:none;border:0;outline:0;min-width:0;flex:1;font-size:16px}
 #kb input::placeholder{color:#7C7C85}#kb input[type=date]{color-scheme:dark}
 .kb-sb{position:absolute;left:0;right:0;top:0;height:env(safe-area-inset-top);background:#000;z-index:6}
 .kb-tela{position:absolute;inset:0;padding:env(safe-area-inset-top) 0 0}
