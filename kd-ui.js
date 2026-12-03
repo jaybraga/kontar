@@ -3174,64 +3174,70 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const nz = s => (KD.norm ? KD.norm(s) : String(s || '').toLowerCase()).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-  /* ---------- ícone pelo nome ---------- */
+  /* ---------- ícone pelo nome ----------
+     Regra (03/12/2026, pedido do Jay): vale o nome INTEIRO que a pessoa escreveu, com traço, símbolo, número, com ou sem espaço.
+     Nada de usar só a primeira palavra ou só as palavras "grandes". Uma marca só entra se TODAS as partes do nome aparecem nela
+     (no nome da marca ou no domínio); marca que só tem uma parte do nome não entra. Sem marca que bata, fica sem ícone. */
   const cache = {};
-  const busca = async q => { try { const r = await fetch('https://api.brandfetch.io/v2/search/' + encodeURIComponent(q) + '?c=' + CID); return r.ok ? await r.json() : []; } catch (e) { return []; } };
-  // a marca achada precisa bater com o NOME INTEIRO digitado: todas as palavras dele (3+ letras) aparecem no nome da marca ou no domínio.
-  // Antes bastava uma palavra (e ainda se buscava só pela primeira): "Droga Raia" pegava "droga-run.pl". Sem marca que bata, fica sem ícone.
-  // 01/12: sigla de estado conta como palavra ("Detran SP" não aceita detran.es.gov.br) e o domínio vale inteiro, sem o final (detran.sp.gov.br → "detran sp")
   const UF = new Set(['ac', 'al', 'ap', 'am', 'ba', 'ce', 'df', 'es', 'go', 'ma', 'mt', 'ms', 'mg', 'pa', 'pb', 'pr', 'pe', 'pi', 'rj', 'rn', 'rs', 'ro', 'rr', 'sc', 'sp', 'se', 'to']);
   const FIM = new Set(['com', 'br', 'gov', 'org', 'net', 'io', 'app', 'co', 'www']);
-  const toksQ = q => nz(q).split(' ').filter(t => t.length >= 3 || /\d/.test(t) || UF.has(t));   // "c6" e "sp" contam como palavra
+  const LIGA = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'a', 'o']);   // só as ligações do português ficam de fora ("Secretaria da Fazenda")
+  const so = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' e ');
+  const palavras = t => so(t).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  const junto = t => palavras(t).join('');
   const labels = d => String(d || '').toLowerCase().split('.').filter(x => x && !FIM.has(x));
-  // 03/12: o domínio/nome da marca não pode ser de OUTRO estado (SEFAZ-SP trazia a Secretaria da Fazenda da Bahia: sefaz.ba.gov.br) e, se a busca traz uma sigla de estado, a marca precisa ser desse estado
-  const ufOk = (b, q) => { const qu = nz(q).split(' ').filter(t => UF.has(t)), lb = labels(b && b.domain), nb = nz(b && b.name).split(' ');
-    const bu = lb.filter(t => UF.has(t)); if (bu.some(t => !qu.includes(t))) return false; if (qu.length && !qu.some(t => lb.includes(t) || nb.includes(t))) return false; return true; };
-  const bate = (b, q) => { if (!b || !b.domain) return 0; const nb = nz(b.name).replace(/ /g, ''), lb = labels(b.domain), nd = lb.join('').replace(/[^a-z0-9]/g, ''), nq = nz(q).replace(/ /g, ''), tk = toksQ(q);
-    if (!nq || !ufOk(b, q)) return 0; if (nd === nq || nb === nq) return 2;   // igual: melhor resultado
-    const alvo = nb + '|' + nd + '|' + lb.join(' '); if (!tk.length) return 0;   // nome curto ("C&A", "Oi"): só vale a marca com o nome igual (acima)
-    return tk.every(t => UF.has(t) ? lb.includes(t) || nb.endsWith(t) : alvo.includes(t)) ? 1 : 0; };
-  /* nome → termo de busca. Tira o que vem depois de * ou #, números soltos de 3+ dígitos (nº da loja: "SAO PAULO 2231") e dígitos colados
-     no fim de uma palavra (RAIA1822 → RAIA). Números que fazem parte da marca ficam: "C6 Bank", "99", "7-Eleven".
-     (Antes todo número sumia: "C6 BANK" virava "C BANK" e a busca trazia C&A.) */
+  const buscaUma = async q => { try { const r = await fetch('https://api.brandfetch.io/v2/search/' + encodeURIComponent(q) + '?c=' + CID); const j = r.ok ? await r.json() : []; return Array.isArray(j) ? j : []; } catch (e) { return []; } };
+  // busca o texto como foi escrito e também com as partes separadas por espaço (SEFAZ-SP → "SEFAZ SP"); junta sem repetir domínio
+  const busca = async q => { const qs = [...new Set([q, palavras(q).join(' ')].filter(Boolean))]; const R = await Promise.all(qs.map(buscaUma)), vistos = new Set(), out = [];
+    R.forEach(l => l.forEach(b => { if (b && b.domain && !vistos.has(b.domain)) { vistos.add(b.domain); out.push(b); } })); return out; };
+  // 0 = não é essa marca; 1 = tem todas as partes do nome; 2 = é exatamente o nome (sem espaço/símbolo)
+  const bate = (b, q) => { if (!b || !b.domain) return 0;
+    const nq = junto(q), pq = palavras(q).filter(t => !LIGA.has(t)), lb = labels(b.domain), nb = junto(b.name), nd = lb.join('').replace(/[^a-z0-9]/g, '');
+    if (!nq) return 0; if (nb === nq || nd === nq) return 2;
+    if (nq.length <= 3 || !pq.length) return 0;   // nome curto ("C&A", "Oi", "99"): só vale a marca com o nome igual
+    const pb = palavras(b.name).concat(lb.flatMap(l => palavras(l)), lb), alvo = nb + '|' + nd + '|' + pb.join(' ');
+    // sigla de estado e parte curta (até 2 letras) precisam ser uma palavra inteira da marca/domínio; as outras podem estar dentro ("drogaraia")
+    if (!pq.every(t => (UF.has(t) || t.length <= 2) ? pb.includes(t) : alvo.includes(t))) return 0;
+    const dono = new Set(pq.filter(t => UF.has(t)));   // marca de OUTRO estado não vale (sefaz.ba.gov.br para "SEFAZ-SP")
+    if (lb.some(l => UF.has(l) && !dono.has(l))) return 0;
+    return 1; };
+  /* a segunda tentativa tira o que costuma ser lixo de extrato (depois de * ou #, nº de loja: "RAIA1822", "SAO PAULO 2231"); a primeira usa o nome inteiro */
   const limpa = nome => String(nome || '').replace(/[*#].*$/, '').replace(/\b\d{3,}\b/g, ' ').replace(/\b([a-zA-ZÀ-ú]{3,})\d{2,}\b/g, '$1').replace(/\s+/g, ' ').trim();
-  /* palavras genéricas não identificam a marca (banco, mercado, posto...): pra completar a lista, o resultado precisa ter a palavra que identifica */
-  const GEN = new Set(['bank', 'banco', 'supermercado', 'supermercados', 'mercado', 'loja', 'lojas', 'posto', 'drogaria', 'farmacia', 'padaria', 'restaurante', 'bar', 'atacadista', 'atacado', 'comercio', 'servicos', 'pagamentos', 'brasil', 'ltda', 'sao', 'paulo', 'bra', 'pago', 'pay', 'store', 'shop', 'delivery']);
-  // sem mínimo de letras (01/12): qualquer nome busca, inclusive só números ou símbolos ("99", "7-Eleven", "&")
-  const termo = nome => limpa(nome) || String(nome || '').trim();
-  const chaveDe = q => nz(q) || String(q).toLowerCase();
+  const termos = nome => { const a = String(nome || '').trim(), b = limpa(nome); return [...new Set([a, b].filter(Boolean))]; };
+  const chaveDe = q => junto(q) || String(q).toLowerCase();
+  const melhor = (res, qs) => { let hit = null, best = 0; qs.forEach(q => res.forEach(b => { const v = bate(b, q); if (v > best) { best = v; hit = b; } })); return hit; };
   KD.estIcon = async nome => {
-    const q = termo(nome), k = chaveDe(q);
-    if (!q) return null; if (k in cache) return cache[k];
-    const res = await busca(q); let hit = null, best = 0;
-    res.forEach(b => { const v = bate(b, q); if (v > best) { best = v; hit = b; } });
+    const qs = termos(nome), k = chaveDe(qs[0]);
+    if (!qs.length) return null; if (k in cache) return cache[k];
+    let hit = null; for (const q of qs) { hit = melhor(await busca(q), [q]); if (hit) break; }
     if (!hit) { const op = await KD.estIcones(nome); return (cache[k] = op[0] || null); }   // sem marca no Brandfetch: o primeiro site provável que existe (ex.: detran.sp.gov.br)
     return (cache[k] = { url: 'https://cdn.brandfetch.io/domain/' + hit.domain + '/w/128/h/128/icon?c=' + CID, dom: hit.domain });
   };
 
   /* até 6 opções de ícone pra pessoa escolher (menu do logo → "Buscar ícone de novo"):
-     1) marcas da busca que batem com o nome inteiro; 2) sites prováveis montados do nome (drogaraia.com.br, drogaraia.com, raia.com.br…),
-     só os que existem de verdade; 3) o resto da busca. "Existe" = o Google tem favicon próprio do site (o genérico tem 16px). */
+     1) marcas da busca que batem com o nome inteiro; 2) sites prováveis montados do NOME INTEIRO (drogaraia.com.br, detran.sp.gov.br…),
+     só os que existem de verdade. "Existe" = o Google tem favicon próprio do site (o genérico tem 16px). */
   const favOk = d => new Promise(res => { const i = new Image(); let ok = false; const fim = v => { if (!ok) { ok = true; res(v); } };
     i.onload = () => fim(i.naturalWidth > 16); i.onerror = () => fim(false); setTimeout(() => fim(false), 4000); i.src = 'https://www.google.com/s2/favicons?domain=' + d + '&sz=64'; });
   const opCache = {};
   KD.estIcones = async nome => {
-    const q = termo(nome), k = chaveDe(q);
-    if (!q) return []; if (opCache[k]) return opCache[k];
-    const nq = k.replace(/ /g, ''), tk = k.split(' ').filter(t => t.length >= 4);
-    // nome que já é um site ("amazon.com.br", "detran.sp.gov.br") vai direto; órgão de estado: nome.uf.gov.br ("Detran SP" → detran.sp.gov.br)
-    const site = String(nome || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
-    const uf = k.split(' ').find(t => UF.has(t)), base = k.split(' ').filter(t => !UF.has(t) && !GEN.has(t)).join('');
-    const palpites = [...new Set((/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(site) ? [site] : []).concat(uf && base ? [base + '.' + uf + '.gov.br', base + uf + '.com.br'].concat(base === 'sefaz' ? ['fazenda.' + uf + '.gov.br'] : []) : [])
-      .concat(/^[a-z0-9]/.test(nq) && !/[^a-z0-9-]/.test(nq) ? [nq + '.com.br', nq + '.com'] : []).concat(tk.length > 1 ? tk.filter(t => !GEN.has(t)).map(t => t + '.com.br') : []))];
-    const [res, vivos] = await Promise.all([busca(q), Promise.all(palpites.map(favOk))]);
-    const doms = [], doG = new Set(), add = (d, g) => { d = String(d || '').toLowerCase(); if (d && !doms.includes(d)) { doms.push(d); if (g) doG.add(d); } };   // g: site que o Brandfetch não conhece → ícone do Google
-    (res || []).map(b => ({ b, v: bate(b, q) })).filter(x => x.v).sort((a, b) => b.v - a.v).forEach(x => add(x.b.domain));
-    const iCom = palpites.indexOf(nq + '.com'), iBr = palpites.indexOf(nq + '.com.br');
-    const conhecidos = new Set((res || []).map(b => String(b && b.domain || '').toLowerCase()));
-    palpites.forEach((d, i) => { if (vivos[i] && !(i === iCom && vivos[iBr])) add(d, !conhecidos.has(d)); });   // nome.com só se não houver nome.com.br (costuma só redirecionar e o ícone vem em branco)
-    const chave = nz(q).split(' ').filter(t => t.length >= 2 && !GEN.has(t))[0];   // a palavra que identifica a marca ("c6", "droga", "spani")
-    if (chave) (res || []).forEach(b => { if (b && b.domain && ufOk(b, q) && (nz(b.name).replace(/ /g, '') + '|' + nz(b.domain.split('.')[0]).replace(/[^a-z0-9]/g, '')).includes(chave)) add(b.domain); });
+    const qs = termos(nome), k = chaveDe(qs[0]);
+    if (!qs.length) return []; if (opCache[k]) return opCache[k];
+    const palp = new Set(), doms = [], doG = new Set(), add = (d, g) => { d = String(d || '').toLowerCase(); if (d && !doms.includes(d)) { doms.push(d); if (g) doG.add(d); } };
+    qs.forEach(q => {
+      const nq = junto(q), pq = palavras(q), site = String(q).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+      const uf = pq.find(t => UF.has(t)), base = pq.filter(t => !UF.has(t)).join('');   // o nome inteiro, só sem a sigla do estado
+      if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(site)) palp.add(site);   // o nome já é um site
+      if (uf && base) { palp.add(base + '.' + uf + '.gov.br'); palp.add(base + uf + '.com.br'); if (base === 'sefaz') palp.add('fazenda.' + uf + '.gov.br'); }   // órgão de estado: nome.uf.gov.br
+      if (nq) { palp.add(nq + '.com.br'); palp.add(nq + '.com'); }
+      if (pq.length > 1) palp.add(pq.join('-') + '.com.br');   // com traço
+    });
+    const palpites = [...palp];
+    const [res, vivos] = await Promise.all([Promise.all(qs.map(busca)).then(l => l.flat()), Promise.all(palpites.map(favOk))]);
+    const marcas = []; res.forEach(b => { if (b && !marcas.some(x => x.domain === b.domain)) marcas.push(b); });
+    marcas.map(b => ({ b, v: Math.max(...qs.map(q => bate(b, q))) })).filter(x => x.v).sort((a, b) => b.v - a.v).forEach(x => add(x.b.domain));
+    const conhecidos = new Set(marcas.map(b => String(b.domain || '').toLowerCase()));
+    palpites.forEach((d, i) => { if (!vivos[i]) return; const base = d.replace(/\.com$/, ''); if (d.endsWith('.com') && palpites.some((x, j) => vivos[j] && x === base + '.com.br')) return; add(d, !conhecidos.has(d)); });   // nome.com só se não houver nome.com.br (costuma só redirecionar e o ícone vem em branco)
     return (opCache[k] = doms.slice(0, 6).map(d => ({ dom: d, url: doG.has(d) ? 'https://www.google.com/s2/favicons?domain=' + d + '&sz=128' : 'https://cdn.brandfetch.io/domain/' + d + '/w/128/h/128/icon?c=' + CID })));
   };
 
