@@ -902,7 +902,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   };
   const linha = (d, flags) => {
     const r = KD.mkRow(d.l, d.t || {}, d.parts, d.items, d.nota); KD.aplicaEstorno(r);
-    const f = flags && flags[r.id]; if (f) { r.atyp = !!f[0]; r.interna = !!f[1]; r.xtra = f[2] || null; }
+    const f = flags && flags[r.id]; if (f) { r.atyp = !!f[0]; r.interna = !!f[1]; r.xtra = f[2] || null; if (r.xtra) { r.pend = false; r.stPend = false; } }   // cofrinho e rendimentos do mês: não vão pro "Pra revisar"
     if (KD.M && KD.M.rowById) KD.M.rowById[r.id] = r;   // o painel da transação procura por aqui
     return r;
   };
