@@ -693,15 +693,15 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       im.onload = () => { try { const n = 24, cv = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, n, n); const d = g.getImageData(0, 0, n, n).data; let r = 0, gg = 0, b = 0, a = 0, c = 0;
           for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (y > 1 && y < n - 2 && x > 1 && x < n - 2) continue; const i = (y * n + x) * 4; r += d[i]; gg += d[i + 1]; b += d[i + 2]; a += d[i + 3]; c++; }
           a /= c; const col = a < 128 ? '#000000' : 'rgb(' + Math.round(r / c) + ',' + Math.round(gg / c) + ',' + Math.round(b / c) + ')'; const lum = a < 128 ? 0 : (0.2126 * r + 0.7152 * gg + 0.0722 * b) / c / 255;
-          KD.lg.info[u] = { ok: true, col: col, dark: lum < 0.16 }; } catch (e) { KD.lg.info[u] = { ok: false }; } KD.lgPass(); };
+          KD.lg.info[u] = { ok: true, col: col, dark: lum < 0.16, sq: Math.abs((im.naturalWidth || 1) / (im.naturalHeight || 1) - 1) < 0.06 }; } catch (e) { KD.lg.info[u] = { ok: false }; } KD.lgPass(); };
       im.onerror = () => { KD.lg.info[u] = { ok: false }; KD.lgPass(); }; im.src = u; return null; } };
   KD.lgPass = function () {
     document.querySelectorAll('[data-lg]').forEach(el => { const m = /url\(["']?(.*?)["']?\)/.exec(el.style.backgroundImage || ''); if (!m) return; const u = m[1].replace(/&amp;/g, '&');
       if (!el.dataset.lgS) el.dataset.lgS = el.style.backgroundSize || '';
-      const mode = KD.lg.fit(u), inf = mode === 'cor' ? KD.lg.probe(u) : null, base = el.dataset.lgS;
+      const mode = KD.lg.fit(u), inf = mode === 'cor' ? KD.lg.probe(u) : null, inf0 = mode === 'preencher' ? KD.lg.probe(u) : null, base = el.dataset.lgS;
       let size = base, bg = '#000', sh = 'none';   // fundo padrão do logo: preto
-      if (mode === 'preencher') size = '136%';
-      else if (mode === 'cor') { if (inf && inf.ok) { size = '104%'; bg = inf.col; } else if (inf) size = '136%'; }   // 104%: a imagem passa um pouco da borda do círculo (com 100% a borda dela aparecia nos 4 lados)
+      if (mode === 'preencher') size = (inf0 && inf0.ok && !inf0.sq) ? 'cover' : '136%';
+      else if (mode === 'cor') { if (inf && inf.ok) { size = inf.sq ? '104%' : 'contain'; bg = inf.col; } else if (inf) size = 'cover'; }   // 104%: a imagem passa um pouco da borda do círculo (com 100% a borda dela aparecia nos 4 lados)
       if (el.style.backgroundSize !== size) el.style.backgroundSize = size; if (el.style.backgroundColor !== bg) el.style.backgroundColor = bg; if (el.style.boxShadow !== sh) el.style.boxShadow = sh; }); };
   KD.imgFromUrl = u => new Promise(res => { fetch(u, { mode: 'cors' }).then(r => r.ok ? r.blob() : Promise.reject()).then(b => /^image\//.test(b.type) ? res(URL.createObjectURL(b)) : res(null)).catch(() => { const im = new Image(); im.onload = () => res(u); im.onerror = () => res(null); im.src = u; }); });
   /* imagem embutida (data:...;base64,...) → endereço blob: sem ";" (o motor das telas corta estilos no ";"). Mesma imagem, mesmo endereço. */
@@ -732,9 +732,19 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const im = new Image(), http = /^https?:/.test(src); if (http) im.crossOrigin = 'anonymous';
     const t = setTimeout(() => res(src), 8000);
     im.onload = () => { clearTimeout(t); try {
-      const s = 128, cv = document.createElement('canvas'); cv.width = cv.height = s; const g = cv.getContext('2d'), k = Math.min(s / im.width, s / im.height), w = im.width * k, h = im.height * k, x0 = (s - w) / 2, y0 = (s - h) / 2;
-      g.drawImage(im, x0, y0, w, h); const fundo = KD.logoFundo(cv, x0, y0, w, h);
-      g.globalCompositeOperation = 'destination-over'; g.fillStyle = fundo; g.fillRect(0, 0, s, s);
+      // 1) acha onde está o desenho: margem transparente em volta faz o logo parecer pequeno dentro do círculo, então corta (sx,sy,sw,sh)
+      const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height, q = Math.min(1, 256 / Math.max(W, H)), qw = Math.max(1, Math.round(W * q)), qh = Math.max(1, Math.round(H * q));
+      const pc = document.createElement('canvas'); pc.width = qw; pc.height = qh; const pg = pc.getContext('2d', { willReadFrequently: true }); pg.drawImage(im, 0, 0, qw, qh);
+      const pd = pg.getImageData(0, 0, qw, qh).data; let x1 = qw, y1 = qh, x2 = -1, y2 = -1;
+      for (let y = 0; y < qh; y++) for (let x = 0; x < qw; x++) if (pd[(y * qw + x) * 4 + 3] > 40) { if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y; }
+      let sx = 0, sy = 0, sw = W, sh = H;
+      if (x2 >= x1 && y2 >= y1 && (x2 - x1 + 1) * (y2 - y1 + 1) < qw * qh * 0.88) { sx = x1 / q; sy = y1 / q; sw = (x2 - x1 + 1) / q; sh = (y2 - y1 + 1) / q; }
+      // 2) desenha o recorte no quadro de 128 e escolhe o fundo (KD.logoFundo): desenho com fundo próprio vai até a borda; desenho solto ganha respiro de 12%
+      const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d', { willReadFrequently: true });
+      const tent = pad => { g.clearRect(0, 0, S, S); const inner = S - 2 * pad, k = Math.min(inner / sw, inner / sh), w = sw * k, h = sh * k, x0 = (S - w) / 2, y0 = (S - h) / 2; g.drawImage(im, sx, sy, sw, sh, x0, y0, w, h); return [x0, y0, w, h]; };
+      let r = tent(0), fundo = KD.logoFundo(cv, r[0], r[1], r[2], r[3]);
+      if (!/^rgb/.test(fundo)) { r = tent(Math.round(S * 0.12)); fundo = KD.logoFundo(cv, r[0], r[1], r[2], r[3]); }   // fundo claro/escuro = o desenho não tem fundo: respira
+      g.globalCompositeOperation = 'destination-over'; g.fillStyle = fundo; g.fillRect(0, 0, S, S);
       res(cv.toDataURL('image/png')); } catch (e) { res(src); } };
     im.onerror = () => { clearTimeout(t); res(/^(data:|https?:)/.test(src) ? src : null); };
     im.src = src; });
