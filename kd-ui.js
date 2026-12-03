@@ -719,10 +719,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const g = cv.getContext('2d'), s = cv.width, d = g.getImageData(0, 0, s, s).data;
     let ba = 0, bn = 0, br = 0, bg = 0, bb = 0, lum = 0, lw = 0;
     const px = (x, y) => (y * s + x) * 4;
-    for (let y = Math.floor(y0); y < Math.ceil(y0 + h); y++) for (let x = Math.floor(x0); x < Math.ceil(x0 + w); x++) {
+    const X0 = Math.ceil(x0) + 1, Y0 = Math.ceil(y0) + 1, X1 = Math.floor(x0 + w) - 1, Y1 = Math.floor(y0 + h) - 1;   // 1px pra dentro: a borda suavizada do desenho não conta como transparente
+    for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
       if (x < 0 || y < 0 || x >= s || y >= s) continue; const i = px(x, y), a = d[i + 3] / 255;
       if (a > 0.16) { const L = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; lum += L * a; lw += a; }
-      const borda = x < x0 + 2 || y < y0 + 2 || x >= x0 + w - 2 || y >= y0 + h - 2;
+      const borda = x < X0 + 2 || y < Y0 + 2 || x >= X1 - 2 || y >= Y1 - 2;
       if (borda) { bn++; if (d[i + 3] >= 200) { ba++; br += d[i]; bg += d[i + 1]; bb += d[i + 2]; } }
     }
     if (bn && ba / bn >= 0.8) return 'rgb(' + Math.round(br / ba) + ',' + Math.round(bg / ba) + ',' + Math.round(bb / ba) + ')';
