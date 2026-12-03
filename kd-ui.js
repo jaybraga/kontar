@@ -1843,12 +1843,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   // "bank" vem do apelido pra cor (BANK, em kd.js: 'Itaú Azul', 'Nubank PJ'...) mas o acervo de logos
   // (Component.LGC) só tem a marca-mãe — sem esse mapa, essas variantes caíam num logo em branco.
   const LOGOKEY = { 'Itaú Azul': 'Itaú', 'Nubank PJ': 'Nubank', 'Nubank Pessoal': 'Nubank', 'CDB Mercado Pago': 'Mercado Pago' };
+  KD.bancoMae = b => LOGOKEY[b] || b || '';   // 'Nubank PJ' → 'Nubank': agrupar por banco
   const bankChip = (bank, cor) => KD.logo.slot(LOGOKEY[bank] || bank, { forma: 'compacta', fundo: 'escuro', estilo: 'cor' }, 18, 34, cor);   // tokens de logo (src/logos.js);
   // cartões e contas pro seletor: agrupados por banco (a ordem dos bancos é alfabética), e dentro do banco conta → cartão → reserva
   const D_CARTAO_I = '<rect x="2.5" y="5" width="19" height="14" rx="2.6"/><path d="M2.5 9.6h19"/><path d="M6.2 14.6h3.4"/><path d="M14.6 14.6h3.2"/>';
   function contaOpts() {
     const TI = (KD.contas && KD.contas._u && KD.contas._u.TIPO_ICO) || {}, alfa = (a, b) => String(a).localeCompare(String(b), 'pt-BR');
-    const banco = b => LOGOKEY[b] || b || '', ord = { conta: 0, cartao: 1, reserva: 2 };
+    const banco = KD.bancoMae, ord = { conta: 0, cartao: 1, reserva: 2 };
     return KD.M.cards.map(c => ({ k: 'c:' + c.id, n: c.nick || c.n, sub: 'cartão', t: 'cartao', ico: D_CARTAO_I, cor: c.cor, bank: c.bank }))
       .concat(KD.M.accs.map(a => { const inv = a.tipo === 'investimento'; return { k: 'a:' + a.id, n: a.nome, sub: inv ? 'reserva' : 'conta', t: inv ? 'reserva' : 'conta', ico: TI[inv ? 'poupanca' : a.tipo] || TI.corrente, cor: a.cor, bank: a.bank }; }))
       .sort((x, y) => alfa(banco(x.bank), banco(y.bank)) || ord[x.t] - ord[y.t] || alfa(x.n, y.n));
@@ -4657,7 +4658,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
         rows = (q.data || []).map(r => {
           const card = r.tipo === 'cartao' ? KD.M.cards.find(c => c.id === r.id) : null, acc = r.tipo === 'conta' ? KD.M.accs.find(a => a.id === r.id) : null;
           return card || acc ? Object.assign({}, r, { k: (r.tipo === 'cartao' ? 'c' : 'a') + r.id, card: r.tipo === 'cartao', bank: (card || acc || {}).bank || r.nome, cor: (card || acc || {}).cor, sub: card ? 'Cartão · final ' + (card.fin || '····') : 'Conta corrente' }) : null;
-        }).filter(Boolean).sort((x, y) => String(x.nome).localeCompare(String(y.nome), 'pt-BR', { sensitivity: 'base' }));   // só o que existe (arquivados somem) e em ordem alfabética
+        }).filter(Boolean).sort((x, y) => { const al = (a, b) => String(a).localeCompare(String(b), 'pt-BR', { sensitivity: 'base' }), bm = b => (KD.bancoMae ? KD.bancoMae(b) : b) || ''; return al(bm(x.bank), bm(y.bank)) || (x.card ? 1 : 0) - (y.card ? 1 : 0) || al(x.nome, y.nome); });   // só o que existe (arquivados somem); agrupado por banco (conta antes do cartão), bancos em ordem alfabética
       } catch (e) { console.error('[kontar] fontes', e); rows = rows || []; }
       carregando = null; window.dispatchEvent(new Event('kd:fontes'));
     })();
