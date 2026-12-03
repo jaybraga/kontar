@@ -902,7 +902,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   };
   const linha = (d, flags) => {
     const r = KD.mkRow(d.l, d.t || {}, d.parts, d.items, d.nota); KD.aplicaEstorno(r);
-    const f = flags && flags[r.id]; if (f) { r.atyp = !!f[0]; r.interna = !!f[1]; }
+    const f = flags && flags[r.id]; if (f) { r.atyp = !!f[0]; r.interna = !!f[1]; r.xtra = f[2] || null; }
     if (KD.M && KD.M.rowById) KD.M.rowById[r.id] = r;   // o painel da transação procura por aqui
     return r;
   };
@@ -2747,6 +2747,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   T.row = (r, o, nx) => {
     Object.assign(o, { rad: '12px', avR: '9999px', catOn: true, catOff: false, pathOn: false, kindOn: false, ncOn: false, subOn: false, isubOn: false, isub: [], iofOn: false, vDec: 'none', c3On: false });
     if (nx && nx.tipo === 'fatura') o.bd = '0';
+    if (r.xtra && KD.cofres) { const z = KD.cofres.linha(r, o); if (z) return z; }   // cofrinho e rendimentos do mês (src/cofrinhos.js)
     const tp = r.tipo;
     if (!tp) {
       if (r.iofs && r.iofs.length) {   // IOF junto da compra: o total na linha, o detalhe discreto embaixo
@@ -5806,6 +5807,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const D_PAG = '<rect x="2.5" y="6" width="19" height="12" rx="2.2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5h.01"/><path d="M18 14.5h.01"/>';
   const D_CARTAO = '<rect x="2.5" y="5" width="19" height="14" rx="2.6"/><path d="M2.5 9.6h19"/><path d="M6.2 14.6h3.4"/><path d="M14.6 14.6h3.2"/>';
   const D_PEN = '<path d="M4 20h4L19 9l-4-4L4 16z"/>';
+  const D_PIG = '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z"/><path d="M2 9v1c0 1.1.9 2 2 2h1"/><path d="M16 11h.01"/>';
 
   /* ---------- grupos ---------- */
   function grupos() {
@@ -5813,12 +5815,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const g0 = k => { if (!mapa.has(k)) mapa.set(k, { key: k, contas: [], inv: [], cartoes: [] }); return mapa.get(k); };
     M.accs.forEach(a => (a.tipo === 'investimento' ? g0(chave(a)).inv : g0(chave(a)).contas).push(a));
     M.cards.forEach(c => { if (ids.has(c.acc)) g0(chave(M.accById[c.acc])).cartoes.push(c); else g0('c:' + c.id).cartoes.push(c); });
-    const L = [...mapa.values()]; L.forEach(g => { g.prim = g.contas[0] || g.cartoes[0] || g.inv[0]; g.nome = g.contas[0] ? g.contas[0].nome : g.cartoes[0] ? (g.cartoes[0].nick || g.cartoes[0].n) : g.inv[0] ? g.inv[0].nome : ''; });
+    const CF = KD.cofres; if (CF) CF.garante();
+    const L = [...mapa.values()]; L.forEach(g => { const ids = g.contas.concat(g.inv).map(a => a.id); g.cofres = CF ? CF.doGrupo(ids) : []; g.accIds = ids; if (g.cofres.length) g.inv = g.inv.filter(a => !/cofrinho/i.test(a.nome || '')); g.prim = g.contas[0] || g.cartoes[0] || g.inv[0]; g.nome = g.contas[0] ? g.contas[0].nome : g.cartoes[0] ? (g.cartoes[0].nick || g.cartoes[0].n) : g.inv[0] ? g.inv[0].nome : ''; });
     return L.sort((a, b) => ALF(a.nome, b.nome));
   }
   const VW = (() => { try { return JSON.parse(localStorage.getItem('kd-gview') || '{}'); } catch (e) { return {}; } })(), CI = {};
   const salvaVW = () => { try { localStorage.setItem('kd-gview', JSON.stringify(VW)); } catch (e) { /* sem armazenamento */ } };
-  const viewDe = g => { const cc = g.contas.length || g.cartoes.length, inv = g.inv.length; const v = VW[g.key]; if (v === 'inv' && inv) return 'inv'; if (v === 'cc' && cc) return 'cc'; return cc ? 'cc' : 'inv'; };
+  const viewDe = g => { const cc = g.contas.length || g.cartoes.length, inv = g.inv.length || (g.cofres || []).length; const v = VW[g.key]; if (v === 'inv' && inv) return 'inv'; if (v === 'cc' && cc) return 'cc'; return cc ? 'cc' : 'inv'; };
 
   /* fatura atual = a fatura que fecha no próximo fechamento: tudo que vence no vencimento dela (compras desde o último fechamento,
      a parcela do mês das compras parceladas e estornos). M.cash guarda cada lançamento na data em que sai do caixa (o vencimento),
@@ -5840,11 +5843,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     + '<span data-tp-i style="position:relative;width:7.14cqw;height:7.14cqw;flex:none;display:flex;align-items:center;justify-content:center">' + icq(d, 3.7).replace('<svg ', '<svg opacity=".92" ') + '</span></span>';
   const casca = (attr, itens, ativo, clicavel) => '<span ' + attr + ' style="position:relative;display:flex;border-radius:9999px;flex:none;cursor:' + (clicavel ? 'pointer' : 'default') + '"><i style="position:absolute;inset:0;border-radius:9999px;background:currentColor;opacity:' + (ativo ? 1 : .16) + ';transition:opacity .3s ease"></i>' + itens + '</span>';
   function icones(g, view, cor) {
-    const temCC = g.contas.length || g.cartoes.length, temInv = g.inv.length, dois = temCC && temInv, nomeConta = TIPO_NOME[(g.contas[0] || {}).tipo] || 'Conta';
+    const temCC = g.contas.length || g.cartoes.length, temInv = g.inv.length || (g.cofres || []).length, dois = temCC && temInv, nomeConta = TIPO_NOME[(g.contas[0] || {}).tipo] || 'Conta';
     const ccItens = (g.contas.length ? [[nomeConta, TIPO_ICO[(g.contas[0] || {}).tipo] || TIPO_ICO.corrente]] : []).concat(g.cartoes.length ? [['Cartão de crédito', D_CARTAO]] : []);
     let h = '';
     if (temCC) { const at = dois && view === 'cc'; h += casca('data-gp-v="cc"', ccItens.map(x => tp(x[0], x[1], cor, at)).join(''), at, dois); }
-    if (temInv) { const at = dois && view === 'inv'; h += casca('data-gp-v="inv"', tp('Investimento', TIPO_ICO.investimento, cor, at), at, dois); }
+    if (temInv) { const at = dois && view === 'inv'; h += casca('data-gp-v="inv"', (g.cofres || []).length ? tp('Cofrinhos', D_PIG, cor, at) : tp('Investimento', TIPO_ICO.investimento, cor, at), at, dois); }
     return h;
   }
 
@@ -5864,7 +5867,18 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const lab = t => '<div style="font-size:1.96cqw;font-weight:700;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;opacity:.72">' + t + '</div>';
     const big = (v, cents) => '<div style="margin-top:1.43cqw;font-size:11.07cqw;font-weight:700;letter-spacing:-.055em;line-height:.86;font-variant-numeric:tabular-nums;white-space:nowrap">R$ ' + Math.floor(Math.abs(v)).toLocaleString('pt-BR') + (cents ? '<span style="font-size:5cqw;letter-spacing:-.03em">,' + String(Math.round((Math.abs(v) % 1) * 100)).padStart(2, '0') + '</span>' : '') + '</div>';
     const info = (d, t) => '<div style="display:flex;align-items:center;justify-content:flex-end;gap:1.3cqw;font-size:3.04cqw;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums">' + icq(d, 3.3) + t + '</div>';
-    if (view === 'inv') {
+    if (view === 'inv' && (g.cofres || []).length) {
+      const CF = KD.cofres, cs = g.cofres, tot = cs.reduce((a, x) => a + Math.max(0, Number(x.saldo) || 0), 0), dark = ink === '#000000' || ink === '#141414' || ink === '#0A0A0A' || /^#0/.test(ink);
+      if (CF.css) CF.css();
+      const linhas = cs.map((x, i) => '<div data-cf-o="' + esc(x.id) + '" role="button" title="Ver o cofrinho" style="flex:none;display:flex;align-items:center;gap:2.3cqw;padding:1.6cqw 2.3cqw;border-radius:3cqw;background:' + (dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.2)') + ';cursor:pointer;animation:kdCfInQ .55s cubic-bezier(.65,0,.35,1) both;animation-delay:' + (120 + i * 70) + 'ms;transition:background .25s cubic-bezier(.65,0,.35,1)" onmouseover="this.style.background=\'' + (dark ? 'rgba(255,255,255,.75)' : 'rgba(0,0,0,.3)') + '\'" onmouseout="this.style.background=\'' + (dark ? 'rgba(255,255,255,.55)' : 'rgba(0,0,0,.2)') + '\'">'
+        + '<span style="width:5.8cqw;height:5.8cqw;border-radius:50%;background:' + ink + ';flex:none;display:flex;align-items:center;justify-content:center"><span style="width:2.8cqw;height:2.8cqw;background:' + CF.icoUri(x, cor) + ' center/contain no-repeat"></span></span>'
+        + '<span style="min-width:0;flex:1"><b style="display:flex;align-items:center;gap:1.2cqw;font-size:2.7cqw;letter-spacing:-.01em;white-space:nowrap"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(x.nome) + '</span>' + (x.baseOk ? '' : '<span style="flex:none;font-size:1.7cqw;font-weight:800;letter-spacing:.08em;padding:.3cqw 1.2cqw;border-radius:9999px;background:' + ink + ';color:' + cor + '">NOVO</span>') + '</b><small style="display:block;font-size:2.2cqw;font-weight:600;opacity:.72;margin-top:.2cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(CF.frase(x)) + '</small></span>'
+        + '<span style="margin-left:auto;font-size:3.3cqw;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap">' + R(Math.max(0, Number(x.saldo) || 0)) + '</span></div>').join('');
+      const rola = cs.length > 2, mi = KD.today.getFullYear() * 12 + KD.today.getMonth(), rp = CF.rendMes(g.accIds || [], mi - 1), ra = rp[1] ? rp : CF.rendMes(g.accIds || [], mi), rmi = rp[1] ? mi - 1 : mi;
+      corpo = '<div style="flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:1.9cqw"><div style="flex:none;animation:kdCfInQ .55s cubic-bezier(.65,0,.35,1) both">' + lab('Guardado') + big(tot, true) + '</div>'
+        + '<div style="flex:0 1 auto;min-height:0;margin-top:2.3cqw;display:flex;flex-direction:column;gap:1.15cqw;' + (rola ? 'overflow:auto;padding-bottom:3cqw;-webkit-mask:linear-gradient(#000 calc(100% - 4cqw),transparent);mask:linear-gradient(#000 calc(100% - 4cqw),transparent);scrollbar-width:none' : '') + '">' + linhas + '</div></div>';
+      base = '<div style="display:flex;justify-content:space-between;gap:2cqw;font-size:2.23cqw;font-weight:700;white-space:nowrap;opacity:.8"><span>' + (ra[1] ? 'Rendeu em ' + CF.mesNome(rmi) + (rmi === mi ? ' até agora' : '') + ': ' + R(ra[0]) : '') + '</span><span>' + cs.length + (cs.length === 1 ? ' cofrinho' : ' cofrinhos') + '</span></div>';
+    } else if (view === 'inv') {
       const tot = g.inv.reduce((a, x) => a + KD.saldoAtual(x), 0);
       corpo = '<div style="flex:1;display:flex;align-items:flex-end;padding-bottom:3.57cqw"><div>' + lab('Investido') + big(tot, true) + '</div></div>';
       base = '<div style="display:flex;justify-content:space-between;gap:2cqw;font-size:2.23cqw;font-weight:600;white-space:nowrap"><span>' + esc(g.inv.map(x => x.nome).join(' · ')) + '</span><span style="opacity:.7;font-weight:500">' + g.inv.length + (g.inv.length === 1 ? ' investimento' : ' investimentos') + '</span></div>';
@@ -5901,7 +5915,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       const esc0 = d.querySelector('[data-fl-esc]'), aj = () => { const w = d.clientWidth; if (w) esc0.style.transform = 'scale(' + (w / 529) + ')'; }; aj(); if (window.ResizeObserver) new ResizeObserver(aj).observe(d); else window.addEventListener('resize', aj);
       return d;
     });
-    const tm = KD.tema(g.prim.cor, g.prim.bank, g.prim.ink), st = statusDe('c', (g.cartoes[0] || {}).id), sig = JSON.stringify([g.key, viewDe(g), CI[g.key] || 0, g.contas.map(a => [a.nome, KD.saldoAtual(a), a.cor, a.tipo, a.fin, a.bank, a.pj]), g.inv.map(a => [a.nome, a.saldo]), g.cartoes.map(c => [c.n, c.nick, c.fin, c.lim, c.used, c.fe, c.ve, c.cor]), g.contas[0] && (statusDe('a', g.contas[0].id) || {}).e, st && st.e, KD.M.cash && KD.M.cash.length]);
+    const tm = KD.tema(g.prim.cor, g.prim.bank, g.prim.ink), st = statusDe('c', (g.cartoes[0] || {}).id), sig = JSON.stringify([g.key, viewDe(g), KD.cofres ? KD.cofres.ver : 0, CI[g.key] || 0, g.contas.map(a => [a.nome, KD.saldoAtual(a), a.cor, a.tipo, a.fin, a.bank, a.pj]), g.inv.map(a => [a.nome, a.saldo]), g.cartoes.map(c => [c.n, c.nick, c.fin, c.lim, c.used, c.fe, c.ve, c.cor]), g.contas[0] && (statusDe('a', g.contas[0].id) || {}).e, st && st.e, KD.M.cash && KD.M.cash.length]);
     if (n.__sig !== sig) { n.__sig = sig; n.__g = g; n.__tm = tm; const f = n.querySelector('[data-gp-face]'); f.innerHTML = face(g, tm); }
     return n;
   }
@@ -5932,6 +5946,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       g.contas.forEach(a => ops.push(linha(T, 'conta:' + a.id, ico(TIPO_ICO[a.tipo] || TIPO_ICO.corrente, 18), a.nome, (TIPO_NOME[a.tipo] || 'Conta') + ' · banco, tipo, nome e saldo')));
       g.cartoes.forEach(c => ops.push(linha(T, 'cartao:' + c.id, ico(D_CARTAO, 18), c.nick || c.n, 'Cartão ···· ' + c.fin + ' · apelido, limite e datas')));
       g.inv.forEach(a => ops.push(linha(T, 'conta:' + a.id, ico(TIPO_ICO.investimento, 18), a.nome, 'Investimento · nome e saldo')));
+      (g.cofres || []).forEach(x => ops.push(linha(T, 'cofre:' + x.id, ico(D_PIG, 18), x.nome, 'Cofrinho · ícone e corrigir saldo')));
       ops.push(linha(T, 'agrup', ico('<rect x="3" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.8"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.8"/><path d="M17.2 13.5v7.5M13.5 17.2H21"/>', 18), 'Agrupamento', 'Quais contas aparecem neste card'));
       return { texto: 'O que você quer editar?', voltar: false, corpo: '<div style="flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:0 16px 16px;overflow:auto">' + ops.join('') + '</div>' };
     }
@@ -6008,9 +6023,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   /* cliques */
   document.addEventListener('click', e => {
     const gp = e.target.closest && e.target.closest('[data-gp]'); if (!gp) return;
-    const t = e.target.closest('[data-gp-v],[data-gp-ed],[data-gp-ac],[data-gp-nx],[data-fl-o],[data-fl-v],[data-fl-x]'); if (!t) return;
+    const t = e.target.closest('[data-gp-v],[data-gp-ed],[data-gp-ac],[data-gp-nx],[data-fl-o],[data-fl-v],[data-fl-x],[data-cf-o]'); if (!t) return;
     e.stopPropagation(); const key = gp.getAttribute('data-gp'), g = grupos().find(x => x.key === key);
     if (t.hasAttribute('data-gp-v')) { const v = t.getAttribute('data-gp-v'); if (!g || viewDe(g) === v) return; VW[key] = v; salvaVW(); const f = gp.querySelector('[data-gp-face]'); f.style.transition = 'opacity .16s ease'; f.style.opacity = '0'; setTimeout(() => { window.dispatchEvent(new Event('kd:fontes')); f.style.opacity = '1'; }, 170); return; }
+    if (t.hasAttribute('data-cf-o')) { if (KD.cofres) KD.cofres.abre(t.getAttribute('data-cf-o')); return; }
     if (t.hasAttribute('data-gp-nx')) { CI[key] = (CI[key] || 0) + 1; window.dispatchEvent(new Event('kd:fontes')); return; }
     if (t.hasAttribute('data-gp-ac')) { const [k, ac] = t.getAttribute('data-gp-ac').split('|'), FT = KD.fontes, r = FT && FT.rows && FT.rows().find(x => x.k === k); if (r && FT.agir) FT.agir(r, ac); return; }
     if (t.hasAttribute('data-gp-ed')) { const c = g && g.cartoes[(CI[key] || 0) % (g.cartoes.length || 1)]; CT.editarGrupo(key, t.getAttribute('data-gp-ed') === 'falta' && c ? c.id : null); return; }
@@ -6019,6 +6035,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (t.hasAttribute('data-fl-v')) return voltaP(gp);
     const k = t.getAttribute('data-fl-o');
     if (k.startsWith('conta:')) { const id = k.slice(6); return fechaP(gp, () => CT.editar(id)); }
+    if (k.startsWith('cofre:')) { const id = k.slice(6); return fechaP(gp, () => KD.cofres && KD.cofres.abre(id, { editar: true })); }
     if (k.startsWith('cartao:')) return abreCartao(gp, k.slice(7)), pintaP(gp, false);
     if (k === 'agrup') return vaiP(gp, 'agrup');
     if (k === 'rm') return vaiP(gp, 'rm');
@@ -6448,4 +6465,224 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   };
   if (document.body) arma(); else document.addEventListener('DOMContentLoaded', arma);
   KD.nomeOrig = { origDe, mostra };
+})();
+
+/* Kontar · cofrinhos com saldo vivo (kontar_50, mockups/cofrinhos.html, aprovado pelo Jay em 02/12/2026).
+   O banco não manda o saldo dos cofrinhos, só o vai e vem ("Dinheiro reservado/retirado <nome>"). O servidor (kontar_cofrinhos)
+   soma esse vai e vem a partir de um ponto conhecido (saldo_base em base_em) e devolve, pra cada cofrinho, o saldo, a constante k
+   (saldo antes do primeiro movimento) e os movimentos; o passado é refeito daqui: saldo(d) = k + soma dos movimentos até d.
+   Aqui: os dados (KD.cofres), a vista do cofrinho (modal com gráfico, números e a lista), o aviso de cofrinho novo,
+   "Corrigir saldo"/ícone, e a cara das linhas do Extrato (Tirou de X / Guardou em X / Rendimentos do mês). */
+(function () {
+  'use strict';
+  const KD = window.KD; if (!KD) return;
+  const CF = (KD.cofres = { d: null, ver: 0 });
+  const EE = 'cubic-bezier(.65,0,.35,1)';   // ease-in-out
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const brl = n => (Math.round(Math.abs(Number(n) || 0) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const R = n => 'R$ ' + brl(n);
+  const ddmm = iso => { const p = String(iso || '').slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] : ''; };
+  const hoje = () => KD.iso(KD.today);
+  const dIso = s => { const p = String(s).slice(0, 10).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); };
+  const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const MESC = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+  const miDe = d => d.getFullYear() * 12 + d.getMonth();
+  const P = {
+    up: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>', down: '<path d="M12 5v14"/><path d="m6 13 6 6 6-6"/>',
+    pct: '<path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/>'
+  };
+  const uri = (k, col) => 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + col + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + P[k] + '</svg>') + '")';
+  const svg = (k, w) => '<svg width="' + w + '" height="' + w + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none">' + P[k] + '</svg>';
+
+  /* ---------------------------------------------------------------- dados */
+  let carregando = null, verDados = null;
+  CF.carregar = async () => {
+    const r = await KD.sb.rpc('kontar_cofrinhos', { p_hoje: hoje() }); if (r.error) throw new Error('kontar_cofrinhos: ' + r.error.message);
+    CF.d = r.data || { cofres: [], rend: {} }; CF.ver++; window.dispatchEvent(new Event('kd:fontes'));
+    if (vista && vista.id) pintaVista(false);
+  };
+  /* chamado quando a página Contas desenha: busca uma vez por versão dos dados (KD._ver muda a cada edição/atualização) */
+  CF.garante = () => {
+    if (!KD.sb || !KD.user || carregando) return; const v = KD._ver || 0; if (verDados === v) return; verDados = v;
+    carregando = CF.carregar().catch(e => console.error(e)).finally(() => { carregando = null; });
+  };
+  CF.lista = () => (CF.d && CF.d.cofres) || [];
+  CF.porId = id => CF.lista().find(c => c.id === id) || null;
+  CF.doGrupo = accIds => CF.lista().filter(c => accIds.indexOf(c.acc) >= 0);
+  /* rendimentos (conta + cofrinhos) de um mês nas contas do grupo: [total, dias] */
+  CF.rendMes = (accIds, mi) => { const R0 = (CF.d && CF.d.rend) || {}; let s = 0, n = 0;
+    accIds.forEach(a => (R0[a] || []).forEach(x => { if (+x[0] === mi) { s += Number(x[1]) || 0; n += Number(x[2]) || 0; } })); return [Math.round(s * 100) / 100, n]; };
+  CF.mesNome = mi => MES[((mi % 12) + 12) % 12];
+  const nomeConta = acc => { const a = KD.M && KD.M.accById && KD.M.accById[acc]; return a ? a.nome : 'banco'; };
+  /* "do"/"no" pros nomes que começam com Cofrinho/Cofre ("Tirou do Cofrinho Mercado Livre"), "de"/"em" pros outros */
+  const art = (nome, tira) => /^cofr/i.test(nome) ? (tira ? 'do ' : 'no ') : (tira ? 'de ' : 'em ');
+  CF.icone = c => {
+    if (c.icone && KD.icSvg && KD.icSvg(c.icone)) return c.icone;
+    const n = String(c.nome || '').toLowerCase(), tem = k => KD.icSvg && KD.icSvg(k) ? k : null;
+    if (/emerg|reserva/.test(n)) return tem('shield') || tem('piggy-bank') || 'piggy-bank';
+    if (/mercado livre|compra/.test(n)) return tem('shopping-cart') || 'piggy-bank';
+    if (/viag|f[eé]rias/.test(n)) return tem('plane') || 'piggy-bank';
+    return tem('piggy-bank') || tem('wallet') || 'piggy-bank';
+  };
+  CF.icoUri = (c, cor) => (KD.icUri ? 'url("' + KD.icUri(CF.icone(c), cor) + '")' : 'none');
+  /* frase curta do cofrinho no cartão */
+  CF.frase = c => {
+    const m = (c.movs || [])[0], h = hoje(), saldo = Math.round((Number(c.saldo) || 0) * 100) / 100;
+    if (!c.baseOk) return 'Novo: diga quanto tinha antes';
+    if (!m) return 'Nenhum movimento ainda';
+    if (saldo <= 0 && Number(c.rendeu) > 0) return 'Rendeu ' + R(c.rendeu) + ' enquanto ficou guardado';
+    if (saldo <= 0 && m[2] === 'tirou') return 'Você tirou tudo em ' + ddmm(m[1]);
+    if (String(m[1]).slice(0, 10) === h) return (m[2] === 'tirou' ? 'Tirou ' : 'Guardou ') + R(m[2] === 'tirou' ? m[4] : m[3]) + ' hoje';
+    if ((KD.today - dIso(m[1])) / 864e5 > 30) return 'Parado desde ' + ddmm(m[1]);
+    return 'Último: ' + (m[2] === 'tirou' ? 'tirou ' : 'guardou ') + R(m[2] === 'tirou' ? m[4] : m[3]) + ' em ' + ddmm(m[1]);
+  };
+
+  /* ---------------------------------------------------------------- estilos (animações: ease-in-out, escalonadas) */
+  const css = () => { if (document.getElementById('kd-cf-css')) return; const st = document.createElement('style'); st.id = 'kd-cf-css';
+    st.textContent = '@keyframes kdCfIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}'
+      + '@keyframes kdCfInQ{from{opacity:0;transform:translateY(1.4cqw)}to{opacity:1;transform:none}}'
+      + '[data-cf-bg]{position:fixed;inset:0;z-index:2147482000;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;opacity:0;transition:opacity .38s ' + EE + ';font-family:Helvetica,Arial,sans-serif;color:#F2F0EB}'
+      + '[data-cf-bg][data-in]{opacity:1}'
+      + '[data-cf-pn]{position:relative;width:min(1180px,100%);max-height:calc(100vh - 48px);overflow:auto;box-sizing:border-box;background:#111114;border:1px solid #2A2A2F;border-radius:30px;padding:28px 30px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:30px;transform:translateY(16px) scale(.985);transition:transform .5s ' + EE + '}'
+      + '[data-cf-bg][data-in] [data-cf-pn]{transform:none}'
+      + '@media (max-width:900px){[data-cf-pn]{grid-template-columns:minmax(0,1fr)}}'
+      + '[data-cf-st]{opacity:0;animation:kdCfIn .55s ' + EE + ' both}'
+      + '[data-cf-ln]{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.1s ' + EE + ' .15s}[data-cf-bg][data-in] [data-cf-ln]{stroke-dashoffset:0}'
+      + '[data-cf-ar]{opacity:0;transition:opacity .7s ' + EE + ' .7s}[data-cf-bg][data-in] [data-cf-ar]{opacity:1}'
+      + '[data-cf-bt]{transition:background .25s ' + EE + ',color .25s ' + EE + ',border-color .25s ' + EE + '}'
+      + '[data-cf-ic]{transition:background .25s ' + EE + ',border-color .25s ' + EE + '}';
+    document.head.appendChild(st); };
+  CF.css = css;
+  const st = (i, extra) => 'data-cf-st style="animation-delay:' + Math.min(i, 14) * 55 + 'ms;' + (extra || '') + '"';
+
+  /* ---------------------------------------------------------------- vista do cofrinho */
+  let vista = null;   // { id, bg, editar, msg, busy }
+  function grafico(c) {
+    const movs = (c.movs || []).slice().reverse(), fim = KD.today;   // do mais antigo pro mais novo
+    const primeiro = movs.length ? dIso(movs[0][1]) : new Date(fim.getFullYear(), fim.getMonth(), 1);
+    const ini = new Date(Math.max(new Date(primeiro.getFullYear(), primeiro.getMonth(), primeiro.getDate() - 1), new Date(fim.getFullYear() - 1, fim.getMonth(), fim.getDate())));
+    let s = Number(c.k) || 0; const pts = [[ini, s]];
+    movs.forEach(m => { const d = dIso(m[1]); s += (m[2] === 'guardou' ? 1 : -1) * Number(m[3]); if (d < ini) { pts[0][1] = s; return; } pts.push([d, Math.round(s * 100) / 100]); });
+    let mx = 0, mxP = pts[0]; pts.forEach(p => { if (p[1] > mx) { mx = p[1]; mxP = p; } });
+    const passo = (() => { const alvo = Math.max(mx, 1) / 2.4, e = Math.pow(10, Math.floor(Math.log10(alvo))), f = alvo / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e; })();
+    const top = Math.max(passo * Math.ceil((mx * 1.08) / passo), passo), W = 1000, H = 200, span = Math.max(1, fim - ini);
+    const X = d => Math.round(Math.max(0, Math.min(1, (d - ini) / span)) * W * 10) / 10, Y = v => Math.round((H - Math.max(0, v) / top * H) * 10) / 10;
+    let linha = []; pts.forEach((p, i) => { if (i) linha.push(X(p[0]) + ',' + Y(pts[i - 1][1])); linha.push(X(p[0]) + ',' + Y(p[1])); }); linha.push(W + ',' + Y(pts[pts.length - 1][1]));
+    const L = linha.join(' '), area = '0,' + H + ' ' + L + ' ' + W + ',' + H;
+    let grid = '', lbl = ''; for (let v = passo; v <= top + 1e-6; v += passo) { const y = Y(v); grid += '<line x1="0" y1="' + y + '" x2="1000" y2="' + y + '" stroke-dasharray="3 5"/>'; lbl += '<text x="1000" y="' + (y - 6) + '" text-anchor="end">R$ ' + Math.round(v).toLocaleString('pt-BR') + '</text>'; }
+    let meses = ''; const m0 = new Date(ini.getFullYear(), ini.getMonth() + (ini.getDate() > 1 ? 1 : 0), 1); let ultX = -99;
+    for (let d = m0; d <= fim; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) { const x = X(d); if (x - ultX < 60 || x > 970) continue; ultX = x; meses += '<text x="' + x + '" y="224">' + MESC[d.getMonth()] + '</text>'; }
+    const px = X(mxP[0]), py = Y(mxP[1]), dir = px > 600;
+    const pico = mx > 0 ? '<circle cx="' + px + '" cy="' + py + '" r="5" fill="#9D85FF"/><text x="' + (dir ? px - 12 : px + 12) + '" y="' + Math.max(14, py - 12) + '" fill="#F2F0EB" font-size="12" font-weight="700" text-anchor="' + (dir ? 'end' : 'start') + '">' + ddmm(KD.iso(mxP[0])) + ' · ' + R(mxP[1]) + '</text>' : '';
+    const svgH = '<svg viewBox="0 0 1000 230" width="100%" style="display:block;margin-top:22px;overflow:visible" aria-label="Saldo do cofrinho ao longo do tempo">'
+      + '<g stroke="#1F1F24" stroke-width="1"><line x1="0" y1="200" x2="1000" y2="200"/>' + grid + '</g><g fill="#6E6E78" font-size="11" font-weight="700">' + lbl + '</g>'
+      + '<polygon data-cf-ar fill="rgba(106,75,255,.16)" points="' + area + '"/><polyline data-cf-ln pathLength="1" fill="none" stroke="#9D85FF" stroke-width="2.5" stroke-linejoin="round" points="' + L + '"/>'
+      + '<g data-cf-ar>' + pico + '<circle cx="1000" cy="' + Y(pts[pts.length - 1][1]) + '" r="5" fill="#F2F0EB"/></g>'
+      + '<g fill="#6E6E78" font-size="11" font-weight="800" letter-spacing=".08em">' + meses + '</g></svg>';
+    return { svg: svgH, mx, mxD: mxP[0] };
+  }
+  const ICS = ['piggy-bank', 'shield', 'shopping-cart', 'plane', 'house', 'car', 'gift', 'graduation-cap', 'heart', 'baby', 'umbrella', 'palmtree', 'wallet', 'gem', 'dog', 'landmark'];
+  function conteudo(c) {
+    const banco = nomeConta(c.acc), saldo = Number(c.saldo) || 0, ano = KD.today.getFullYear(), g = grafico(c), movs = c.movs || [];
+    let ga = 0, ta = 0; movs.forEach(m => { if (String(m[1]).slice(0, 4) === String(ano)) { if (m[2] === 'guardou') ga += +m[3]; else ta += +m[3]; } });
+    const kv = (i, t, v, s) => '<div ' + st(i + 3, 'border:1px solid #2A2A2F;border-radius:18px;padding:12px 14px') + '><small style="display:block;font-size:10px;font-weight:800;letter-spacing:.1em;color:#8A8A93">' + t + '</small><b style="display:block;font-size:22px;letter-spacing:-.03em;margin-top:5px;font-variant-numeric:tabular-nums;white-space:nowrap">' + v + '</b>' + (s ? '<span style="font-size:11.5px;color:#8A8A93">' + s + '</span>' : '') + '</div>';
+    const ic = '<span style="width:40px;height:40px;border-radius:50%;background:#F2F0EB;flex:none;display:flex;align-items:center;justify-content:center"><span style="width:20px;height:20px;background:' + CF.icoUri(c, '#111114') + ' center/contain no-repeat"></span></span>';
+    const bt = (attr, txt, cheio) => '<span ' + attr + ' data-cf-bt role="button" style="height:36px;display:inline-flex;align-items:center;gap:7px;padding:0 15px;border-radius:9999px;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;cursor:pointer;box-sizing:border-box;' + (cheio ? 'background:#F2F0EB;color:#0A0A0A;border:1.5px solid #F2F0EB' : 'border:1.5px solid #3A3A40;color:#F2F0EB') + '" ' + (cheio ? '' : 'onmouseover="this.style.borderColor=\'#8A8A93\'" onmouseout="this.style.borderColor=\'#3A3A40\'"') + '>' + txt + '</span>';
+    const campoV = (k, ph) => '<label style="flex:1;min-width:160px;height:40px;border-radius:9999px;border:2px solid #2A2A2F;background:#000;display:flex;align-items:center;gap:6px;padding:0 16px;box-sizing:border-box;font-size:14px;color:#8A8A93">R$<input data-cf-in="' + k + '" inputmode="decimal" placeholder="' + ph + '" value="' + esc(vista[k] || '') + '" style="flex:1;min-width:0;background:transparent;border:0;outline:0;color:#F2F0EB;font:inherit;font-size:15px;font-weight:700"></label>';
+    const msg = vista.msg ? '<div style="margin-top:10px;font-size:12.5px;color:#FFB4A8">' + esc(vista.msg) + '</div>' : '';
+    let novo = '';
+    if (!c.baseOk) {
+      const p = movs[movs.length - 1];
+      novo = '<div ' + st(0, 'margin:0 0 22px;background:#141417;border:1.5px solid #6A4BFF;border-radius:24px;padding:18px 20px') + '><div style="font-size:16px;font-weight:800">Cofrinho novo no ' + esc(banco) + ': “' + esc(c.nome) + '”</div>'
+        + (p ? '<div style="font-size:12.5px;color:#9A9AA3;margin-top:3px">Primeiro movimento: ' + (p[2] === 'tirou' ? 'tirou ' : 'guardou ') + R(p[3]) + ' em ' + ddmm(p[1]) + '</div>' : '')
+        + '<div style="font-size:13.5px;color:#C9C7C2;margin:14px 0 10px">Ele já tinha dinheiro antes disso? O banco não manda o saldo dos cofrinhos, então o Kontar precisa de um ponto de partida.</div>'
+        + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' + bt('data-cf-a="zero"', vista.busy ? 'Salvando…' : 'Começou do zero', true) + campoV('antes', 'Tinha quanto antes?') + bt('data-cf-a="antes"', 'Usar') + '</div>' + msg + '</div>';
+    }
+    let ed = '';
+    if (vista.editar) {
+      const atual = CF.icone(c), ics = ICS.filter(k => KD.icSvg && KD.icSvg(k));
+      ed = '<div ' + st(0, 'margin:0 0 22px;background:#141417;border:1px solid #2A2A2F;border-radius:24px;padding:18px 20px') + '><div style="font-size:15px;font-weight:800">Editar cofrinho</div>'
+        + '<div style="font-size:10.5px;font-weight:800;letter-spacing:.12em;color:#8A8A93;margin:14px 0 8px">ÍCONE</div><div style="display:flex;flex-wrap:wrap;gap:8px;padding:3px">'
+        + ics.map(k => '<span data-cf-ic="' + k + '" role="button" title="' + esc(k) + '" style="width:40px;height:40px;border-radius:50%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;cursor:pointer;background:' + (k === atual ? '#F2F0EB' : '#1E1E22') + ';border:1.5px solid ' + (k === atual ? '#F2F0EB' : '#2A2A2F') + '"><span style="width:19px;height:19px;background:url(\'' + KD.icUri(k, k === atual ? '#0A0A0A' : '#C9C7C2') + '\') center/contain no-repeat"></span></span>').join('') + '</div>'
+        + '<div style="font-size:10.5px;font-weight:800;letter-spacing:.12em;color:#8A8A93;margin:16px 0 8px">CORRIGIR SALDO</div><div style="font-size:12.5px;color:#9A9AA3;margin:-2px 0 10px;line-height:1.45">Se o saldo ficou estranho (o banco perdeu algum movimento), diga quanto tem nele hoje: o Kontar recomeça daí.</div>'
+        + '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' + campoV('hoje', 'Quanto tem hoje?') + bt('data-cf-a="corrige"', vista.busy ? 'Salvando…' : 'Salvar', true) + bt('data-cf-a="fechaEd"', 'Cancelar') + '</div>' + msg + '</div>';
+    }
+    const esq = '<div style="min-width:0">' + novo + ed
+      + '<div ' + st(0, 'display:flex;align-items:center;gap:14px') + '>' + ic + '<div style="min-width:0"><div style="font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#8A8A93">Cofrinho · ' + esc(banco) + '</div><div style="font-size:24px;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(c.nome) + '</div></div></div>'
+      + '<div ' + st(1, 'display:flex;align-items:flex-end;gap:16px;margin-top:14px;flex-wrap:wrap') + '><span style="font-size:64px;line-height:.9;font-weight:700;letter-spacing:-.05em;font-variant-numeric:tabular-nums;white-space:nowrap">R$ ' + Math.floor(Math.abs(saldo)).toLocaleString('pt-BR') + '<span style="font-size:30px">,' + String(Math.round((Math.abs(saldo) % 1) * 100)).padStart(2, '0') + '</span></span><span style="font-size:13px;font-weight:700;color:#9A9AA3;padding-bottom:6px">hoje · ' + esc(CF.frase(c).replace(/^Novo: .*/, 'ponto de partida a confirmar')) + '</span></div>'
+      + '<div ' + st(2) + '>' + g.svg + '</div>'
+      + '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:22px">' + kv(0, 'GUARDOU EM ' + ano, R(ga)) + kv(1, 'TIROU EM ' + ano, R(ta)) + kv(2, 'MAIOR SALDO', R(g.mx), g.mx > 0 ? 'em ' + ddmm(KD.iso(g.mxD)) : '') + '</div></div>';
+    const linhas = movs.map((m, i) => { const tira = m[2] === 'tirou', rend = Number(m[5]) || 0;
+      return '<div ' + st(i + 2, 'display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #1F1F24;font-size:13.5px') + '><span style="color:#8A8A93;font-size:12.5px;font-weight:700">' + ddmm(m[1]) + '</span><span style="font-weight:700;min-width:0">' + (tira ? 'Tirou' : 'Guardou')
+        + (rend > 0 ? '<small style="display:block;font-weight:500;color:#8A8A93;font-size:11.5px;margin-top:2px">+ ' + R(rend) + ' de rendimento junto</small>' : '') + '</span><span style="font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;color:' + (tira ? '#C9C7C2' : '#9D85FF') + '">' + (tira ? '− ' : '+ ') + R(m[3]) + '</span></div>'; }).join('');
+    const dir = '<div style="min-width:0;display:flex;flex-direction:column;min-height:0">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;padding-right:44px"><span style="flex:1;font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#8A8A93">Guardou e tirou</span>'
+      + (vista.editar ? '' : '<span data-cf-a="edita" data-cf-bt role="button" title="Ícone e saldo" style="height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:9999px;border:1.5px solid #3A3A40;font-size:11.5px;font-weight:800;letter-spacing:.04em;cursor:pointer;white-space:nowrap" onmouseover="this.style.borderColor=\'#8A8A93\'" onmouseout="this.style.borderColor=\'#3A3A40\'">' + svg('pen', 12) + 'EDITAR</span>') + '</div>'
+      + (movs.length ? '<div style="max-height:460px;overflow:auto;padding:0 2px">' + linhas + '</div>' : '<div style="font-size:13px;color:#8A8A93;padding:12px 4px">Nenhum movimento ainda.</div>')
+      + '<p ' + st(movs.length + 3, 'font-size:12px;color:#8A8A93;margin:12px 0 0;line-height:1.5') + '>Cinza = dinheiro saindo do cofrinho, roxo = entrando. Nada aqui é gasto nem renda: é seu dinheiro mudando de gaveta.</p></div>';
+    const x = '<span data-cf-a="fecha" role="button" aria-label="Fechar" data-cf-bt style="position:absolute;right:18px;top:18px;width:34px;height:34px;border-radius:50%;background:#F2F0EB;color:#111114;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2">' + svg('x', 15) + '</span>';
+    return x + esq + dir;
+  }
+  function pintaVista(anima) {
+    if (!vista) return; const c = CF.porId(vista.id); if (!c) return fechaVista();
+    const pn = vista.bg.querySelector('[data-cf-pn]'), y = pn.scrollTop; pn.innerHTML = conteudo(c); pn.scrollTop = y;
+    if (!anima) pn.querySelectorAll('[data-cf-st]').forEach(e => { e.style.animation = 'none'; e.style.opacity = '1'; });
+  }
+  CF.abre = (id, o) => {
+    css(); if (vista) fechaVista(true);
+    const bg = document.createElement('div'); bg.setAttribute('data-cf-bg', '1'); bg.innerHTML = '<div data-cf-pn role="dialog" aria-modal="true"></div>';
+    document.body.appendChild(bg); vista = { id, bg, editar: !!(o && o.editar), msg: '', busy: false };
+    pintaVista(true); requestAnimationFrame(() => requestAnimationFrame(() => bg.setAttribute('data-in', '1')));
+  };
+  function fechaVista(seco) { const v = vista; vista = null; if (!v) return; if (seco) { v.bg.remove(); return; } v.bg.removeAttribute('data-in'); setTimeout(() => v.bg.remove(), 420); }
+  const num = s => { const t = String(s || '').replace(/[^\d,.-]/g, ''); if (!t) return NaN; return Number(t.indexOf(',') >= 0 ? t.replace(/\./g, '').replace(',', '.') : t); };
+  async function grava(patch) {
+    if (KD.isDemo && KD.isDemo()) { vista.msg = 'Conta de demonstração: editar fica travado.'; pintaVista(false); return false; }
+    vista.busy = true; vista.msg = ''; pintaVista(false);
+    const r = await KD.sb.from('cofrinhos').update(patch).eq('id', vista.id);
+    vista.busy = false; if (r.error) { vista.msg = 'Não consegui salvar: ' + r.error.message; pintaVista(false); return false; }
+    await CF.carregar().catch(e => console.error(e)); return true;
+  }
+  document.addEventListener('click', async ev => {
+    const bg = ev.target.closest && ev.target.closest('[data-cf-bg]'); if (!bg || !vista || bg !== vista.bg) return;
+    if (ev.target === bg) return fechaVista();
+    const ic = ev.target.closest('[data-cf-ic]'); if (ic) { await grava({ icone: ic.getAttribute('data-cf-ic') }); return; }
+    const a = ev.target.closest('[data-cf-a]'); if (!a || vista.busy) return; const k = a.getAttribute('data-cf-a'), c = CF.porId(vista.id); if (!c) return;
+    if (k === 'fecha') return fechaVista();
+    if (k === 'edita') { vista.editar = true; vista.msg = ''; pintaVista(false); const pn = vista.bg.querySelector('[data-cf-pn]'); if (pn) pn.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    if (k === 'fechaEd') { vista.editar = false; vista.msg = ''; pintaVista(false); return; }
+    if (k === 'zero') { await grava({ base_ok: true }); return; }
+    if (k === 'antes') { const v = num(vista.antes); if (!(v >= 0)) { vista.msg = 'Escreva quanto tinha, por exemplo 1.250,00.'; return pintaVista(false); } await grava({ saldo_base: v, base_ok: true }); return; }
+    if (k === 'corrige') { const v = num(vista.hoje); if (!(v >= 0)) { vista.msg = 'Escreva quanto tem hoje, por exemplo 1.250,00.'; return pintaVista(false); }
+      if (await grava({ saldo_base: v, base_em: hoje(), base_ok: true }) && vista) { vista.editar = false; vista.hoje = ''; pintaVista(false); } }
+  });
+  document.addEventListener('input', ev => { const k = ev.target.getAttribute && ev.target.getAttribute('data-cf-in'); if (k && vista) vista[k] = ev.target.value; }, true);
+  window.addEventListener('keydown', ev => { if (ev.key === 'Escape' && vista) fechaVista(); });
+
+  /* ---------------------------------------------------------------- Extrato: a cara das linhas de cofrinho e de rendimentos */
+  const abertos = new Set();
+  const redesenha = () => { if (KD.comp) KD.comp.setState({}); };
+  CF.linha = (r, o) => {
+    const x = r.xtra; if (!x) return null;
+    if (!CF.d) CF.garante();
+    Object.assign(o, { catOn: false, catOff: true, pcOn: false, hasLg: false, pathOn: false, kindOn: false, ncOn: false, avR: '9999px' });
+    if (x.c) {
+      const tira = x.o === 'tirou', rend = Number(x.r) || 0, v = Number(x.v) || 0;
+      Object.assign(o, { t: 'Cofre', eN: (tira ? 'Tirou ' : 'Guardou ') + art(x.c, tira) + x.c, subOn: true,
+        subTxt: rend > 0 ? R(v - rend) + ' guardados + ' + R(rend) + ' de rendimento' : (tira ? 'pro saldo do ' : 'do saldo do ') + (r.k || 'banco'),
+        cc: '#2A2440', icBgImg: uri(tira ? 'up' : 'down', '#C9B8FF'), v: R(v), vc: '#C9C7C2', vDec: 'none' });
+      return o;
+    }
+    if (x.rd) {
+      const nd = +x.rd[0] || 0, tot = Number(x.rd[1]) || 0, dias = x.rd[2] || [], ab = abertos.has(r.id), temCf = CF.lista().some(c => c.acc === r.accId || nomeConta(c.acc) === r.k);
+      Object.assign(o, { t: 'Rend', eN: 'Rendimentos de ' + CF.mesNome(+x.mi), kindOn: true, kind: nd + (nd === 1 ? ' dia' : ' dias'), subOn: true,
+        subTxt: (temCf ? 'conta e cofrinhos do ' + r.k + ' · ' : '') + (ab ? 'clique pra fechar' : 'clique pra ver dia a dia'),
+        cc: '#1C1C20', icBgImg: uri('pct', '#6AFF2A'), v: '+ ' + R(tot), vc: '#C9C7C2', vDec: 'none',
+        isubOn: ab, isub: ab ? dias.map(d => ({ t: ddmm(d[0]), v: '+ ' + R(d[1]) })) : [],
+        txOpen: ev => { if (ev && ev.stopPropagation) ev.stopPropagation(); if (abertos.has(r.id)) abertos.delete(r.id); else abertos.add(r.id); redesenha(); } });
+      return o;
+    }
+    return null;
+  };
 })();
