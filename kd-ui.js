@@ -1857,7 +1857,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
   function header(eyebrow) {
     const cor = S.catId ? catCor(catAtual()) : '#F2F0EB';
-    return '<div style="display:flex;justify-content:space-between;align-items:flex-end;height:92px;flex:none"><div style="min-width:0;overflow:visible;position:relative;z-index:1"><div style="font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#9A9AA3">' + eyebrow + '</div><div data-ttl style="font-size:64px;font-weight:700;letter-spacing:-.06em;line-height:1;padding:.14em .08em .22em 0;margin:calc(6px - .14em) -.08em calc(-6px - .22em) 0;white-space:nowrap;overflow:visible">' + esc(S.nome || (S.isNew ? 'Nova transação' : '—')) + '</div>' + (parcSelo() || adSelo()) + '</div>'
+    return '<div style="display:flex;justify-content:space-between;align-items:flex-end;height:92px;flex:none"><div style="min-width:0;overflow:visible;position:relative;z-index:1"><div style="font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#9A9AA3">' + eyebrow + '</div><div data-ttl data-nm-id="' + esc((S.row && S.row.id) || '') + '" style="font-size:64px;font-weight:700;letter-spacing:-.06em;line-height:1;padding:.14em .08em .22em 0;margin:calc(6px - .14em) -.08em calc(-6px - .22em) 0;white-space:nowrap;overflow:visible">' + esc(S.nome || (S.isNew ? 'Nova transação' : '—')) + '</div>' + (parcSelo() || adSelo()) + '</div>'
       + (editavelValor() ? '<div data-tot style="display:flex;align-items:flex-end;gap:18px">' + dirToggle() + '<div style="display:flex;align-items:flex-end;gap:8px"><span data-in="total" data-alert-target="total" class="txtot ' + (S.alertField === 'total' ? 'txalert-text' : '') + '" contenteditable="plaintext-only" inputmode="decimal" spellcheck="false" style="display:block;min-width:150px;outline:0;text-align:right;font-family:inherit;font-size:96px;font-weight:700;letter-spacing:-.065em;line-height:.8;height:78px;white-space:nowrap;cursor:text;color:' + cor + '">' + (S.totalV ? brl(S.totalV) : '') + '</span><small style="font-size:20px;color:#F2F0EB;margin-bottom:2px">R$</small></div></div>'
       : '<div data-tot style="text-align:right;padding-right:' + 0 + 'px"><div style="font-size:76px;font-weight:700;letter-spacing:-.065em;line-height:.8;margin-top:12px;color:' + cor + ';transition:color .3s ease">' + brl(total()) + '<small style="font-size:20px;color:#F2F0EB;letter-spacing:0;margin-left:8px">R$</small></div></div>') + '</div>';
   }
@@ -6336,4 +6336,104 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       });
     }
   };
+})();
+
+/* Nome original da fatura (pedido do Jay, 02/12/2026).
+   O estabelecimento aparece com o nome que a pessoa deu ("Shopee"), mas o banco mandou outra coisa
+   ("SHOPEE *SLIMALICATES CAIEIRAS BRA"), que muitas vezes diz qual loja foi. Pra ver:
+     · deixar o mouse parado 3 segundos sobre o nome; ou
+     · segurar ⌘ (Mac) / Ctrl (Windows) com o mouse em cima: aparece na hora.
+   O nome fica em [data-nm-id="<id do lançamento>"] (linha do Extrato, linha do Pra revisar, título do painel);
+   o texto vem de KD.M.rowById[id].nomeFat. Só aparece se o nome da fatura for diferente do exibido.
+   O balão mora no <body> (position:fixed): nenhum ancestral com overflow corta.
+   Dica da primeira vez: balão roxo acima do título do painel, "Entendi" guarda em localStorage
+   (cookie de sessão sumiria ao fechar o navegador e a dica voltaria toda vez). */
+(() => {
+  const KEY = 'kontar:dicaNomeOrig', Z = 2147483000, MAC = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
+  const TECLA = MAC ? '⌘' : 'Ctrl';
+  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\b\d{1,2}\/\d{1,2}\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+  const limpa = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const visto = () => { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } };
+  const marca = () => { try { localStorage.setItem(KEY, '1'); } catch (e) { } };
+
+  const origDe = t => {
+    const id = t && t.getAttribute('data-nm-id'); if (!id) return '';
+    const r = KD.M && KD.M.rowById && KD.M.rowById[id]; if (!r) return '';
+    const o = limpa(r.nomeFat); if (!o) return '';
+    return norm(o) && norm(o) !== norm(t.textContent) ? o : '';
+  };
+
+  let bal = null, balDe = null, timer = null, vigia = null, cur = null, segura = false;
+  const css = () => { if (document.getElementById('kd-nmo-css')) return; const st = document.createElement('style'); st.id = 'kd-nmo-css';
+    st.textContent = '[data-nm-id]{cursor:default}[data-nmo]{position:fixed;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .2s ease,transform .25s cubic-bezier(.2,.7,.2,1);font-family:Helvetica,Arial,sans-serif}[data-nmo][data-in]{opacity:1}[data-nmo-dica]{pointer-events:auto}';
+    document.head.appendChild(st); };
+
+  function posiciona(b, alvo, gap) {
+    const r = alvo.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight, vw = innerWidth;
+    let x = r.left + Math.min(r.width, 420) / 2 - w / 2; x = Math.max(8, Math.min(vw - w - 8, x));
+    const cima = r.top - h - gap >= 8, y = cima ? r.top - h - gap : r.bottom + gap;
+    b.style.left = Math.round(x) + 'px'; b.style.top = Math.round(y) + 'px';
+    if (!b.hasAttribute('data-in')) b.style.transform = 'translateY(' + (cima ? 4 : -4) + 'px)';
+    const seta = b.querySelector('[data-seta]'); if (seta) { const cx = Math.max(14, Math.min(w - 14, r.left + Math.min(r.width, 420) / 2 - x)); seta.style.left = cx + 'px'; seta.style[cima ? 'bottom' : 'top'] = '-5px'; seta.style[cima ? 'top' : 'bottom'] = ''; }
+    return cima;
+  }
+  function some(b, depois) { if (!b) return; b.removeAttribute('data-in'); b.style.transform = ''; setTimeout(() => { b.remove(); if (depois) depois(); }, 280); }
+
+  function mostra(alvo, texto) {
+    css(); esconde(true);
+    const b = document.createElement('div'); b.setAttribute('data-nmo', '1');
+    b.style.cssText = 'z-index:' + Z + ';max-width:380px;box-sizing:border-box;padding:8px 14px 9px;border-radius:18px;background:#F2F0EB;color:#0A0A0A;box-shadow:0 10px 24px rgba(0,0,0,.45)';
+    b.innerHTML = '<div style="font-size:10px;font-weight:800;letter-spacing:.1em;color:#6E6E78">COMO VEIO DA FATURA</div><div style="font-size:13px;font-weight:600;line-height:1.35;word-break:break-word;margin-top:2px">' + esc(texto) + '</div>'
+      + '<i data-seta style="position:absolute;width:10px;height:10px;border-radius:2px;background:#F2F0EB;transform:translateX(-50%) rotate(45deg)"></i>';
+    document.body.appendChild(b); bal = b; balDe = alvo; posiciona(b, alvo, 10);
+    requestAnimationFrame(() => { b.setAttribute('data-in', '1'); b.style.transform = 'translateY(0)'; });
+    marca(); if (dica) fechaDica();   // quem achou sozinho não precisa da dica
+    clearInterval(vigia); vigia = setInterval(() => { if (!balDe || !balDe.isConnected) esconde(); }, 250);
+  }
+  function esconde(seco) { clearTimeout(timer); timer = null; clearInterval(vigia); const b = bal; bal = null; balDe = null; if (b) { if (seco) b.remove(); else some(b); } }
+
+  const alvoDe = ev => ev.target && ev.target.closest ? ev.target.closest('[data-nm-id]') : null;
+  document.addEventListener('mouseover', ev => {
+    const t = alvoDe(ev); if (!t || t === cur) return; cur = t; segura = !!(ev.metaKey || ev.ctrlKey);
+    clearTimeout(timer); const o = origDe(t); if (!o) return;
+    if (segura) mostra(t, o); else timer = setTimeout(() => { if (cur === t) mostra(t, o); }, 3000);
+  }, true);
+  document.addEventListener('mouseout', ev => {
+    const t = alvoDe(ev); if (!t || t !== cur) return; if (ev.relatedTarget && t.contains(ev.relatedTarget)) return;
+    cur = null; esconde();
+  }, true);
+  document.addEventListener('keydown', ev => {
+    if ((ev.key === 'Meta' || ev.key === 'Control') && cur && !bal) { const o = origDe(cur); if (o) mostra(cur, o); }
+  }, true);
+  ['mousedown', 'wheel', 'scroll'].forEach(n => document.addEventListener(n, () => { if (bal) esconde(); clearTimeout(timer); timer = null; }, { capture: true, passive: true }));
+
+  /* ---- dica da primeira vez: acima do título do painel ---- */
+  let dica = null, dicaId = null, obs = null, vigiaDica = null;
+  function fechaDica(grava) { if (grava) marca(); clearInterval(vigiaDica); const d = dica; dica = null; if (d) some(d); if (grava && obs) { obs.disconnect(); obs = null; } }
+  function tentaDica() {
+    if (visto()) { if (obs) { obs.disconnect(); obs = null; } return; }
+    const t = document.querySelector('[data-ttl][data-nm-id]:not([data-nm-id=""])');
+    if (!t) { dicaId = null; if (dica) fechaDica(); return; }
+    const id = t.getAttribute('data-nm-id'); if (dica || dicaId === id || !origDe(t)) return; dicaId = id;
+    setTimeout(() => {
+      if (dica || visto() || !t.isConnected || !origDe(t)) return; css();
+      const d = document.createElement('div'); d.setAttribute('data-nmo', '1'); d.setAttribute('data-nmo-dica', '1');
+      d.style.cssText = 'z-index:' + Z + ';width:320px;box-sizing:border-box;padding:12px 14px;border-radius:18px;background:#6A4BFF;color:#fff;box-shadow:0 14px 32px rgba(0,0,0,.5)';
+      d.innerHTML = '<div style="font-size:13.5px;font-weight:800">Nome original da fatura</div><div style="font-size:12.5px;font-weight:500;line-height:1.4;margin-top:3px;color:#EDE8FF">Deixe o mouse 3 segundos sobre o nome, ou segure <b>' + TECLA + '</b> em cima dele, pra ver como o banco escreveu essa compra.</div>'
+        + '<div style="display:flex;justify-content:flex-end;margin-top:9px"><span data-entendi style="cursor:pointer;height:30px;display:inline-flex;align-items:center;padding:0 14px;border-radius:9999px;background:#fff;color:#2A1A8A;font-size:12px;font-weight:800;letter-spacing:.04em">ENTENDI</span></div>'
+        + '<i data-seta style="position:absolute;width:10px;height:10px;border-radius:2px;background:#6A4BFF;transform:translateX(-50%) rotate(45deg)"></i>';
+      d.querySelector('[data-entendi]').addEventListener('click', ev => { ev.stopPropagation(); fechaDica(true); });
+      document.body.appendChild(d); dica = d; posiciona(d, t, 12);
+      requestAnimationFrame(() => { d.setAttribute('data-in', '1'); d.style.transform = 'translateY(0)'; });
+      clearInterval(vigiaDica); vigiaDica = setInterval(() => { if (!t.isConnected || !document.querySelector('[data-ttl][data-nm-id="' + id + '"]')) { clearInterval(vigiaDica); if (dica) fechaDica(); } else if (dica) posiciona(dica, document.querySelector('[data-ttl][data-nm-id="' + id + '"]'), 12); }, 400);
+    }, 900);
+  }
+  const arma = () => {
+    if (visto() || obs) return; let q = 0;
+    obs = new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; tentaDica(); }); });
+    obs.observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.body) arma(); else document.addEventListener('DOMContentLoaded', arma);
+  KD.nomeOrig = { origDe, mostra };
 })();
