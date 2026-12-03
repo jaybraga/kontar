@@ -402,8 +402,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     KD._applied = null;
   };
   KD.metas = () => KD.M.goals.map(g => {
-    const alvo = Number(g.alvo), gd = Number(g.guardado), pz = KD.pd(g.prazo), ink = (c => { const h = c.replace('#', ''), n = parseInt(h, 16), L = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; return L > 0.55 ? '#0A0A0A' : '#FFFFFF'; })(g.cor);
-    return { id: g.id, n: g.nome, p: alvo ? Math.round(gd / alvo * 100) : 0, ate: mShort(mIdx(pz)), g: brl0(gd), of: brl0(alvo), f: brl0(Math.max(0, alvo - gd)), c: g.cor, ink, i: g.icone, _v: alvo, _g: gd };
+    const alvo = Number(g.alvo), gd = KD.guardado(g), pz = KD.pd(g.prazo), ink = (c => { const h = c.replace('#', ''), n = parseInt(h, 16), L = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; return L > 0.55 ? '#0A0A0A' : '#FFFFFF'; })(g.cor);
+    return { id: g.id, n: g.nome, p: alvo ? Math.round(gd / alvo * 100) : 0, ate: mShort(mIdx(pz)), g: brl0(gd), of: brl0(alvo), f: brl0(Math.max(0, alvo - gd)), c: g.cor, ink, i: g.icone, _v: alvo, _g: g.cofrinho_id ? Math.floor(gd) : gd, cofId: g.cofrinho_id || null };
   });
 
   KD.apply = function (C, mi) {
@@ -665,9 +665,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (id && m) ck(await sb().from('card_cycles').insert({ user_id: uid(), card_id: id, vigencia_inicio: KD.iso(KD.today), dia_fechamento: +m[1], dia_vencimento: +m[2], regra: 'dia_fixo', origem: 'manual' })); }));
     if (ch.includes('mU')) (st.mU || []).slice((old.mU || []).length).forEach(m => { if (!m._new) return; queue(async () => {
       const ord = Math.max(0, ...M.goals.map(g => g.ordem || 0)) + 1, pz = KD.mStart(m._new.m);
-      ck(await sb().from('goals').insert({ user_id: uid(), nome: m.n, icone: m.i, cor: m.c, alvo: m._new.v, guardado: m._new.g, prazo: KD.iso(pz), ordem: ord })); }); });
+      ck(await sb().from('goals').insert({ user_id: uid(), nome: m.n, icone: m.i, cor: m.c, alvo: m._new.v, guardado: m._new.g, cofrinho_id: m._new.cof || null, prazo: KD.iso(pz), ordem: ord })); }); });
     if (ch.includes('mEd')) changedKeys(old.mEd, st.mEd).forEach(id => { const e = st.mEd[id]; if (!e) return; queue(async () => {
-      ck(await sb().from('goals').update({ nome: e.n, icone: e.i, cor: e.c, alvo: e.v, guardado: e.g, prazo: KD.iso(KD.mStart(e.m)) }).eq('id', id)); }); });
+      ck(await sb().from('goals').update({ nome: e.n, icone: e.i, cor: e.c, alvo: e.v, guardado: e.g, cofrinho_id: e.cof || null, prazo: KD.iso(KD.mStart(e.m)) }).eq('id', id)); }); });
     if (ch.includes('mDel')) (st.mDel || []).filter(id => !(old.mDel || []).includes(id)).forEach(id => queue(async () => ck(await sb().from('goals').update({ arquivada_em: new Date().toISOString() }).eq('id', id))));
     if (dataDirty) { dataDirty = false; dataQ.then(() => KD.refresh(comp)).catch(e => console.error('[kontar] releitura', e)); }   // fora da fila de gravação: a releitura espera a fila, não a si mesma
   };
@@ -884,6 +884,33 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     await fim();
   };
+})();
+
+/* Kontar · meta ligada a um cofrinho (kontar_52, 03/12/2026): o "já guardado" vem do saldo do cofrinho. */
+(function () {
+  'use strict';
+  const KD = window.KD; if (!KD) return;
+  const R = n => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const ddmm = s => String(s).slice(8, 10) + '/' + String(s).slice(5, 7);
+  const lum = h => { const m = /^#?([0-9a-f]{6})/i.exec(String(h || '')); if (!m) return 0; const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * (n >> 8 & 255) + 0.0722 * (n & 255)) / 255; };
+  const MC = KD.mc = {};
+  const cofre = id => (id && KD.cofres ? KD.cofres.porId(id) : null);
+  MC.lista = () => (KD.cofres ? KD.cofres.lista() : []);
+  /* o formulário trabalha em reais inteiros */
+  MC.saldo = id => { const c = cofre(id); return c ? Math.floor(Math.max(0, Number(c.saldo) || 0)) : 0; };
+  MC.info = id => {
+    const c = cofre(id); if (!c) return null; const a = (KD.M && KD.M.accById && KD.M.accById[c.acc]) || {};
+    const cor = a.destaque || a.cor || '#F2F0EB', bola = lum(cor) < 0.28 ? '#F2F0EB' : cor, banco = a.bank || a.inst || a.nome || 'Banco', saldo = Math.max(0, Number(c.saldo) || 0);
+    return { id: c.id, nome: c.nome, banco, rotulo: banco + ' · ' + c.nome, saldo, saldoTxt: R(saldo), bola, ic: KD.cofres.icoUri(c, '#0A0A0A'),
+      movs: (c.movs || []).slice(0, 6).map(m => { const g = m[2] === 'guardou'; return { d: ddmm(m[1]), t: g ? 'Guardou' : 'Tirou', v: (g ? '+ ' : '− ') + R(g ? m[3] : m[4]), c: g ? '#9D85FF' : '#F2F0EB' }; }) };
+  };
+  /* cofrinho -> nome da outra meta que já usa (cada um serve a uma meta só) */
+  const usados = (metas, menos) => { const u = {}; metas.forEach(m => { if (m.cofId && m !== menos && !(menos && menos.id && m.id === menos.id)) u[m.cofId] = m.n; }); return u; };
+  MC.livre = (metas, meta) => { const u = usados(metas, meta); const l = MC.lista().find(c => !u[c.id]); return l ? l.id : null; };
+  /* opções do seletor; atual = cofrinho escolhido no formulário */
+  MC.opcoes = (metas, meta, atual, escolhe) => { const u = usados(metas, meta);
+    return MC.lista().map(c => { const i = MC.info(c.id), em = u[c.id], on = c.id === atual;
+      return { nome: i.nome, sub: em ? i.banco + ' · já usado em "' + em + '"' : i.banco, v: i.saldoTxt, bola: i.bola, ic: i.ic, on: on ? '1' : '0', bg: on ? '#26262B' : 'transparent', op: em ? '.38' : '1', cur: em ? 'default' : 'pointer', go: () => { if (!em) escolhe(c.id); } }; }); };
 })();
 
 /* Kontar · Extrato em páginas.
@@ -6080,7 +6107,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (!sc || !KD.pool || !KD.M) { if (n && !sc) n.remove(); return; }
     if (KD.cofres) KD.cofres.garante();
     const P = KD.pool(); if (P.total <= 0 && P.alocado <= 0) { if (n) n.remove(); return; }
-    if (!n) { n = document.createElement('div'); n.setAttribute('data-pool', '1'); n.style.cssText = 'max-width:1080px;margin:0 auto 18px;font-family:Helvetica,Arial,sans-serif;color:#F2F0EB'; sc.insertBefore(n, sc.firstChild); }
+    if (!n) { n = document.createElement('div'); n.setAttribute('data-pool', '1'); n.style.cssText = 'max-width:1080px;margin:0 auto 18px;font-family:Helvetica,Arial,sans-serif;color:#F2F0EB'; sc.insertBefore(n, sc.firstChild); if (n.animate) n.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 600, delay: 140, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'backwards' }); }
     else if (n.parentElement !== sc || sc.firstChild !== n) sc.insertBefore(n, sc.firstChild);
     const sig = JSON.stringify(P); if (n.__sig === sig) return; n.__sig = sig;
     const bancos = Object.entries(P.por).sort((a, b) => b[1] - a[1]).map(([k, v]) => '<span style="font-size:12px;color:#B4B4BA;white-space:nowrap">' + esc(k) + ' <b style="color:#F2F0EB">' + R0(v) + '</b></span>').join('<span style="color:#3A3A40">·</span>');
@@ -6511,6 +6538,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   CF.carregar = async () => {
     const r = await KD.sb.rpc('kontar_cofrinhos', { p_hoje: hoje() }); if (r.error) throw new Error('kontar_cofrinhos: ' + r.error.message);
     CF.d = r.data || { cofres: [], rend: {} }; CF.ver++; window.dispatchEvent(new Event('kd:fontes'));
+    if (KD._C && KD.metas && KD.M && KD.M.goals) { KD._C.METAS = KD.metas(); if (KD.comp) KD.comp.setState({}); }
     if (vista && vista.id) pintaVista(false);
   };
   /* chamado quando a página Contas desenha: busca uma vez por versão dos dados (KD._ver muda a cada edição/atualização) */

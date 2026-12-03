@@ -111,6 +111,7 @@
     /* resumo do mês atual calculado no servidor: vem junto com as tabelas */
     const pS = KD.calcSrv() ? Promise.all([KD.srv.buscaGeral(), KD.srv.buscaMes(mIdx(KD.today)), leve ? KD.srv.buscaEst() : null]).catch(e => console.error(e)) : null;
     const pSob = KD.srv.buscaSobra().catch(e => console.error(e));   // sobra até o próximo salário (card Saldo)
+    const pCf = KD.cofres ? KD.cofres.carregar().catch(e => console.error(e)) : null;   // metas ligadas leem o saldo do cofrinho
     const [lanc, tx, inst, cards, cyc, accs, cats, ma, goals, prefs, prof, parts, items, notas, estabs] = await Promise.all([
       leve ? vazio : all(sb, 'v_lancamento'), leve ? vazio : all(sb, 'transactions', 'id,card_id,account_id,category_id,categoria_origem,fora_do_comum,chave,created_at,transfer_id,mesclada_em,mescla_origem,mescla_antes,of_status,of_vence,parcela_n,parcela_de,compra_valor,compra_data,compra_chave,tipo,tipo_auto,par_id,iof_de,fatura_card_id'),
       leve ? vazio : all(sb, 'installments', 'transaction_id,numero,valor,data_caixa'), all(sb, 'cards'), all(sb, 'card_cycles'), all(sb, 'accounts'),
@@ -123,7 +124,7 @@
     const estPor = Object.fromEntries((estabs || []).map(e => [e.id, e]));
     (ma || []).forEach(m => { const e = estPor[m.estab_id]; if (!e) return; EST_ATTRS.forEach(k => { m[k] = e[k]; }); m.casa_grupo = e.conta_casa ? e.nome : null; });
     build();
-    if (pS) await pS; await pSob;
+    if (pS) await pS; await pSob; await pCf;
     if (leve) aplicaLeve();
   };
   /* no modo leve, o que build() tiraria da lista de lançamentos vem do servidor */
@@ -359,12 +360,14 @@
   KD.rebuild = () => build();
   /* pool de investimentos: tudo que está em investimento (de todos os bancos) é uma reserva só. As metas "enxergam" o total; o que o usuário
      já separou para cada meta (goals.guardado) sai do que está livre para a próxima. Investimento não entra no saldo do dia a dia. */
+  /* quanto a meta tem: o saldo do cofrinho ligado, ou o valor informado */
+  KD.guardado = g => { const c = g.cofrinho_id && KD.cofres ? KD.cofres.porId(g.cofrinho_id) : null; return c ? Math.max(0, Number(c.saldo) || 0) : Number(g.guardado) || 0; };
   KD.pool = () => { const M = KD.M, por = {}; let total = 0; const banco = a => a.bank || a.inst || a.nome, cs = KD.cofres ? KD.cofres.lista() : [], comCofre = new Set(cs.map(c => M.accById[c.acc]).filter(Boolean).map(banco));
     const soma = (k, v) => { total += v; por[k] = (por[k] || 0) + v; };
     // onde há cofrinhos com saldo vivo, eles substituem a conta "Cofrinho" antiga (saldo informado + movimentos, que ficava errado)
     M.accs.filter(a => a.tipo === 'investimento' && !(/cofrinho/i.test(a.nome || '') && comCofre.has(banco(a)))).forEach(a => soma(banco(a), KD.saldoAtual(a)));
     cs.forEach(c => { const a = M.accById[c.acc]; if (a) soma(banco(a), Math.max(0, Number(c.saldo) || 0)); });
-    const alocado = (M.goals || []).reduce((s, g) => s + (Number(g.guardado) || 0), 0); return { total: Math.round(total * 100) / 100, alocado: Math.round(alocado * 100) / 100, disp: Math.round((total - alocado) * 100) / 100, por }; };
+    const alocado = (M.goals || []).reduce((s, g) => s + KD.guardado(g), 0); return { total: Math.round(total * 100) / 100, alocado: Math.round(alocado * 100) / 100, disp: Math.round((total - alocado) * 100) / 100, por }; };
 
   /* saldo de cada conta no fim do dia `d`, reconstruído a partir do saldo informado */
   function balAt(a, d) {
