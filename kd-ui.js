@@ -2886,7 +2886,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     if (S.tipo === 'fatura') {
       const cards = KD.M.cards || [];
-      if (S.isNew) return '<div style="display:flex;flex-direction:column;gap:8px;flex:none;min-height:60px">' + lbl('Paga a fatura de', 'card') + '<div style="display:flex;gap:6px;align-items:center">' + cards.map(c => pilula(c.nick || c.n, c.bank || c.n, c.id === S.fcard, 'fcard', c.id)).join('') + '<span style="font-size:12px;color:#8A8A93;margin-left:6px">Sai da conta escolhida ao lado.</span></div></div>';
+      if (S.isNew) return '<div style="display:flex;flex-direction:column;gap:8px;flex:none;min-height:60px"><div style="display:flex;align-items:baseline;gap:12px;min-width:0">' + lbl('Paga a fatura de', 'card') + '<span style="font-size:12px;color:#8A8A93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">Sai da conta escolhida ao lado.</span></div><div class="kscroll" style="display:flex;flex-wrap:nowrap;gap:6px;align-items:center;overflow-x:auto;overflow-y:hidden;padding:3px 3px 5px;margin:-3px -3px 0">' + cards.map(c => pilula(c.nick || c.n, c.bank || c.n, c.id === S.fcard, 'fcard', c.id)).join('') + '</div></div>';
       return '<div style="display:flex;align-items:stretch;gap:14px;flex:none;height:84px"><div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:8px">' + lbl('Paga a fatura de', 'card')
         + '<div style="display:flex;gap:6px;align-items:center">' + cards.map(c => pilula(c.nick || c.n, c.bank || c.n, c.id === S.fcard, 'fcard', c.id, true)).join('') + '</div></div>'
         + '<div style="display:flex;gap:8px;flex:none">' + kv('PAGO', fmt(S.totalV || row.total || 0)) + kv('NO CARTÃO', row.parId || S.par0 ? 'junto' : 'sem par', true) + '</div></div>';
@@ -2894,8 +2894,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (S.tipo === 'movimentacao') {
       if (S.isNew) {
         const accs = (KD.M.accs || []).filter(a => a.id !== S.accId);
-        return caixaWrap(lbl('Foi para', 'mv') + '<div style="display:flex;gap:6px;align-items:center">' + accs.map(x => pilula(x.nome, x.bank || x.nome, x.id === S.mvPara, 'mvpara', x.id)).join('')
-          + '<span style="font-size:12px;color:#8A8A93;margin-left:6px">Sai da conta escolhida ao lado.</span></div>', 60);
+        const ord = accs.slice().sort((x, y) => String(KD.bancoMae(x.bank || x.nome)).localeCompare(String(KD.bancoMae(y.bank || y.nome)), 'pt') || String(x.nome).localeCompare(String(y.nome), 'pt'));
+        return caixaWrap('<div style="display:flex;align-items:baseline;gap:12px;min-width:0">' + lbl('Foi para', 'mv') + '<span style="font-size:12px;color:#8A8A93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">Sai da conta escolhida ao lado.</span></div>'
+          + '<div class="kscroll" style="display:flex;flex-wrap:nowrap;gap:6px;align-items:center;overflow-x:auto;overflow-y:hidden;padding:3px 3px 5px;margin:-3px -3px 0">' + ord.map(x => pilula(x.nome, x.bank || x.nome, x.id === S.mvPara, 'mvpara', x.id)).join('') + '</div>', 60);
       }
       const saida = (S.dir || (row.amt < 0 ? 'saida' : 'entrada')) === 'saida';
       const atual = row.par && !S.parSel ? caixa(row.par.card || row.par.conta || 'outra conta', ddmm(row.par.data) + ' · ' + (row.par.e || ''), true) : '';
