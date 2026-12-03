@@ -6078,6 +6078,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   function passe() {
     const sc = document.querySelector('[data-page-scroll="metas"]'); let n = document.querySelector('[data-pool]');
     if (!sc || !KD.pool || !KD.M) { if (n && !sc) n.remove(); return; }
+    if (KD.cofres) KD.cofres.garante();
     const P = KD.pool(); if (P.total <= 0 && P.alocado <= 0) { if (n) n.remove(); return; }
     if (!n) { n = document.createElement('div'); n.setAttribute('data-pool', '1'); n.style.cssText = 'max-width:1080px;margin:0 auto 18px;font-family:Helvetica,Arial,sans-serif;color:#F2F0EB'; sc.insertBefore(n, sc.firstChild); }
     else if (n.parentElement !== sc || sc.firstChild !== n) sc.insertBefore(n, sc.firstChild);

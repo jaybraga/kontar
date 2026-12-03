@@ -359,7 +359,11 @@
   KD.rebuild = () => build();
   /* pool de investimentos: tudo que está em investimento (de todos os bancos) é uma reserva só. As metas "enxergam" o total; o que o usuário
      já separou para cada meta (goals.guardado) sai do que está livre para a próxima. Investimento não entra no saldo do dia a dia. */
-  KD.pool = () => { const M = KD.M, por = {}; let total = 0; M.accs.filter(a => a.tipo === 'investimento').forEach(a => { const v = KD.saldoAtual(a); total += v; const k = a.bank || a.inst || a.nome; por[k] = (por[k] || 0) + v; });
+  KD.pool = () => { const M = KD.M, por = {}; let total = 0; const banco = a => a.bank || a.inst || a.nome, cs = KD.cofres ? KD.cofres.lista() : [], comCofre = new Set(cs.map(c => M.accById[c.acc]).filter(Boolean).map(banco));
+    const soma = (k, v) => { total += v; por[k] = (por[k] || 0) + v; };
+    // onde há cofrinhos com saldo vivo, eles substituem a conta "Cofrinho" antiga (saldo informado + movimentos, que ficava errado)
+    M.accs.filter(a => a.tipo === 'investimento' && !(/cofrinho/i.test(a.nome || '') && comCofre.has(banco(a)))).forEach(a => soma(banco(a), KD.saldoAtual(a)));
+    cs.forEach(c => { const a = M.accById[c.acc]; if (a) soma(banco(a), Math.max(0, Number(c.saldo) || 0)); });
     const alocado = (M.goals || []).reduce((s, g) => s + (Number(g.guardado) || 0), 0); return { total: Math.round(total * 100) / 100, alocado: Math.round(alocado * 100) / 100, disp: Math.round((total - alocado) * 100) / 100, por }; };
 
   /* saldo de cada conta no fim do dia `d`, reconstruído a partir do saldo informado */
