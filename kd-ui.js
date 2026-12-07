@@ -6933,6 +6933,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       root = document.createElement('div'); root.id = 'kb'; document.body.appendChild(root);
       const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
       document.documentElement.classList.add('kb-on');
+      if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('kb-app');   // aberto pelo ícone da tela de início
       const vp = document.querySelector('meta[name=viewport]'); if (vp) vp.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
       root.addEventListener('click', clique); root.addEventListener('input', digita); root.addEventListener('change', muda);
       root.addEventListener('scroll', rolou, true);
@@ -7133,6 +7134,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 html.kb-on,html.kb-on body{background:#000!important;overflow:hidden!important;height:100%}
 html.kb-on body::before{content:"";display:block;height:100vh;background:#000}   /* conteúdo preto de verdade no topo: o iPhone pinta a barra do relógio com o que está no topo da página (fixo não conta) */
 html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1440px;pointer-events:none;visibility:hidden}
+html.kb-app #kb{bottom:auto;height:100vh}   /* app instalado (iPhone): com a barra transparente o "fixo até embaixo" para antes do fim da tela; 100vh é a tela inteira */
 #kb{position:fixed;inset:0;z-index:9000;background:#000;color:#F2F0EB;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden}
 :where(#kb) *{box-sizing:border-box;margin:0;padding:0}:where(#kb) svg{display:block;flex:none}:where(#kb) a{color:inherit;text-decoration:none;cursor:pointer}
 :where(#kb) input{font:inherit;color:inherit;background:none;border:0;outline:0;min-width:0;flex:1;font-size:16px}
