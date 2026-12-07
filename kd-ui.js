@@ -6951,7 +6951,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     // abertura "Staggered Delayed": se a tela for redesenhada no meio dela, continua de onde estava (atraso negativo)
     const agora = performance.now(); if (anima) B._t0 = agora; const dt = agora - (B._t0 || -9e9), indo = dt < 1800;
     root.className = indo ? 'go' : ''; root.style.setProperty('--dt', (indo ? Math.round(dt) : 0) + 'ms');
-    root.innerHTML = '<div class="kb-sb"><i></i><i></i><i></i><u></u></div>' + h + (S.msg ? '<div class="kb-toast" data-fl="toast">' + esc(S.msg) + '</div>' : '');
+    root.innerHTML = '<div class="kb-sb">' + BLUR + '<u></u></div>' + h + (S.msg ? '<div class="kb-toast" data-fl="toast">' + esc(S.msg) + '</div>' : '');
     const r2 = root.querySelector('.kb-rolo'); if (r2 && y) r2.scrollTop = y;
     if (r2) veu(r2);
     if (antes) flip(antes, indo);
@@ -7014,6 +7014,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   mq.addEventListener && mq.addEventListener('change', () => { sigData = ''; B.atualiza(); });
   const vai = tela => { if (tela === 'revisar' && (S.tela === 'inicio' || S.tela === 'extrato')) S.revVolta = S.tela; S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
   const aviso = t => { S.msg = t; desenha(false); clearTimeout(B._tm); B._tm = setTimeout(() => { S.msg = ''; desenha(false); }, 3200); };
+  // desfoque progressivo do topo: camadas empilhadas, cada uma mais forte e mais curta. A primeira é tão fraca (0,5px)
+  // que a emenda com o nítido não aparece (uma camada forte com transparência deixava ver os dois ao mesmo tempo).
+  const BLUR = [.5, 1, 2, 4, 8, 16].map((r, k) => '<i style="height:calc(env(safe-area-inset-top) + ' + (64 - k * 14) + 'px);-webkit-backdrop-filter:blur(' + r + 'px);backdrop-filter:blur(' + r + 'px)"></i>').join('');
   // véu do relógio: aparece aos poucos conforme rola (parado no topo, o cabeçalho fica limpo)
   const veu = el => { const v = root.querySelector('.kb-sb'); if (v) v.style.setProperty('--o', Math.min(1, el.scrollTop / 48)); };
   function rolou(e) {
@@ -7152,9 +7155,7 @@ html.kb-app .kb-dock{left:8px;right:8px;bottom:8px;height:94px;padding:0 14px;bo
 #kb input::placeholder{color:#7C7C85}#kb input[type=date]{color-scheme:dark}
 .kb-sb{position:fixed;left:0;right:0;top:0;height:0;pointer-events:none;z-index:6}
 .kb-sb>*{position:absolute;left:0;right:0;top:0;opacity:var(--o,0)}
-.kb-sb i{height:calc(env(safe-area-inset-top) + 64px);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);-webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent)}
-.kb-sb i+i{height:calc(env(safe-area-inset-top) + 32px);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
-.kb-sb i+i+i{height:calc(env(safe-area-inset-top) + 4px);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.kb-sb i{-webkit-mask-image:linear-gradient(#000 calc(100% - 32px),transparent);mask-image:linear-gradient(#000 calc(100% - 32px),transparent)}
 .kb-sb u{height:calc(env(safe-area-inset-top) + 40px);background:linear-gradient(#000 12%,rgba(0,0,0,.94) 30%,rgba(0,0,0,.76) 48%,rgba(0,0,0,.5) 66%,rgba(0,0,0,.22) 82%,rgba(0,0,0,.06) 92%,rgba(0,0,0,0))}
 .kb-tela{position:absolute;inset:0}
 .kb-rolo{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(8px + env(safe-area-inset-top)) 14px calc(120px + env(safe-area-inset-bottom));scrollbar-width:none}
