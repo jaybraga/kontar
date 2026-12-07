@@ -7972,7 +7972,13 @@ html.kb-on [data-kb-top]{--rh:201px!important;--ks:1!important;--kx:1!important;
 html.kb-on [data-kb-det],html.kb-on [data-kb-det2]{grid-template-columns:var(--kbw)!important;width:var(--kbw)!important}
 html.kb-on [data-kb-det]>*,html.kb-on [data-kb-det2]>*{grid-area:auto!important;min-width:0}
 .kb-esp{--rh:201px;--ks:1;--kx:1;--kt:1;--rh2:416px;--rhm:93.5px;position:relative;isolation:isolate;margin-top:12px}
-.kb-esp>*{grid-area:auto!important;transform:none!important;margin-left:0!important;margin-right:0!important}`;
+.kb-esp>*{grid-area:auto!important;transform:none!important;margin-left:0!important;margin-right:0!important}
+/* ajustes só de largura, pro que não cabe num card estreito */
+.kb-esp[data-esp="gastos"] div[style*="padding-top: 28px"]{gap:2px!important}
+.kb-esp [style*="scroll-snap-align"]{width:100%!important}
+.kb-esp[data-esp="det4"] th,.kb-esp[data-esp="det4"] td{padding-left:4px!important;padding-right:4px!important;width:auto!important}
+.kb-esp[data-esp="det4"] tr>:first-child{padding-left:0!important}.kb-esp[data-esp="det4"] tr>:last-child{padding-right:0!important}
+.kb-esp :has(>table){overflow-x:auto!important}`;
 
   function originais() {
     const raiz = document.getElementById('dc-root'); if (!raiz) return null;
