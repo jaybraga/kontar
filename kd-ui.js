@@ -7131,12 +7131,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   /* ---------------- estilo (mockup v4) ---------------- */
   const CSS = `
 html.kb-on,html.kb-on body{background:#000!important;overflow:hidden!important;height:100%}
+html.kb-on body::before{content:"";display:block;height:100vh;background:#000}   /* conteúdo preto de verdade no topo: o iPhone pinta a barra do relógio com o que está no topo da página (fixo não conta) */
 html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1440px;pointer-events:none;visibility:hidden}
 #kb{position:fixed;inset:0;z-index:9000;background:#000;color:#F2F0EB;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden}
 :where(#kb) *{box-sizing:border-box;margin:0;padding:0}:where(#kb) svg{display:block;flex:none}:where(#kb) a{color:inherit;text-decoration:none;cursor:pointer}
 :where(#kb) input{font:inherit;color:inherit;background:none;border:0;outline:0;min-width:0;flex:1;font-size:16px}
 #kb input::placeholder{color:#7C7C85}#kb input[type=date]{color-scheme:dark}
-.kb-sb{position:absolute;left:0;right:0;top:0;height:env(safe-area-inset-top);background:#000;z-index:6}
+.kb-sb{position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top);background:#000;z-index:6}
 .kb-tela{position:absolute;inset:0;padding:env(safe-area-inset-top) 0 0}
 .kb-rolo{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:8px 14px calc(120px + env(safe-area-inset-bottom));scrollbar-width:none}
 .kb-rolo::-webkit-scrollbar{display:none}
