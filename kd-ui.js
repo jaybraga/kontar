@@ -6947,7 +6947,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (!novo && S.xt && KD._ver !== B._verX) { B._verX = KD._ver; S.xt = null; }   // dados mudaram: busca o extrato de novo
     if (novo) B._verX = KD._ver;
     desenha(novo);
-    if (KD._ver !== B._verP) { B._verP = KD._ver; if (B.tx) B.tx.buscaPend(); }   // pendentes para o aviso e o selo do Revisar
+    if ((KD._ver || 0) !== B._verP) { B._verP = KD._ver || 0; if (B.tx) B.tx.buscaPend(); }   // pendentes para o aviso e o selo do Revisar
   };
   mq.addEventListener && mq.addEventListener('change', () => { sigData = ''; B.atualiza(); });
   const vai = tela => { S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
@@ -7381,7 +7381,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
     if (E.partes.length) {
       h += '<div class="kb-pbar">' + E.partes.filter(p => p.valor > 0).map(p => '<i style="flex:' + p.valor + ';background:' + ccor(cnome(p.catId)) + '"></i>').join('') + (resto > 0.004 ? '<i class="rs" style="flex:' + resto + '"></i>' : '') + '</div>'
         + '<div class="kb-pleg">' + E.partes.map((p, i) => { const cn = cnome(p.catId);
-          if (p.man) return '<div class="kb-pm">' + '<div class="kb-pill sm" data-k="edpcat" data-v="' + i + '">' + cdot(cn, 22) + (cn ? esc(p.rotulo || cn) : '<span class="mu">Categoria</span>') + I('down', 16) + '</div><label class="kb-pv"><span>R$</span><input data-in="edpv" data-i="' + i + '" inputmode="decimal" value="' + (p.valor ? n2(p.valor) : '') + '" placeholder="0,00"></label><a data-k="edprm" data-v="' + i + '" aria-label="Tirar parte">' + I('x', 16) + '</a></div>';
+          if (p.man) return '<div class="kb-pm">' + '<div class="kb-pill sm" data-k="edpcat" data-v="' + i + '">' + cdot(cn, 22) + (cn ? '<span class="tx">' + esc(p.rotulo || cn) + '</span>' : '<span class="tx mu">Categoria</span>') + I('down', 16) + '</div><label class="kb-pv"><span>R$</span><input data-in="edpv" data-i="' + i + '" inputmode="decimal" value="' + (p.valor ? n2(p.valor) : '') + '" placeholder="0,00"></label><a data-k="edprm" data-v="' + i + '" aria-label="Tirar parte">' + I('x', 16) + '</a></div>';
           return '<div class="kb-pl">' + cdot(cn, 18) + '<span>' + esc(p.rotulo || cn || 'Sem categoria') + '<small>' + p.itens.length + (p.itens.length === 1 ? ' item' : ' itens') + '</small></span><b>' + brl(p.valor) + '</b></div>'; }).join('')
         + (resto > 0.004 ? '<div class="kb-pl">' + cdot('Outros', 18) + '<span>O que sobra vira Outros</span><b>' + brl(resto) + '</b></div>' : '') + '</div>'
         + (over ? '<p class="kb-hint alerta">As partes passam do total em ' + brl(soma - t) + '.</p>' : '');
@@ -7412,16 +7412,16 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
       h += '<div ' + s() + '>' + campo('Tipo', '<div class="kb-tipo" style="grid-template-columns:repeat(' + ops.length + ',1fr)">' + ops.map(x => '<i data-k="edtipo" data-v="' + (x[0] || '') + '" class="' + (x[0] === tp ? 'on' : '') + '">' + J(x[1], 15) + x[2] + '</i>').join('') + '</div><p class="kb-hint">' + (E.isNew && tp === 'movimentacao' ? 'Mover dinheiro entre as suas contas. Não conta como gasto.' : o[3]) + '</p>') + '</div>'; }
     // categoria e trabalho (só gasto/entrada)
     if (!tp) {
-      h += '<div ' + s() + '>' + campo('Categoria', pill('edcat', cdot(cn, 26) + (cn ? '<span>' + esc(cn) + '</span>' : '<span class="mu">Escolher categoria</span>'), al === 'cat'), E.partes.length ? '' : '') + (E.partes.length ? '<p class="kb-hint">Dividida em ' + E.partes.length + (E.partes.length === 1 ? ' parte' : ' partes') + ' na nota, mais abaixo.</p>' : '') + '</div>';
+      h += '<div ' + s() + '>' + campo('Categoria', pill('edcat', cdot(cn, 26) + (cn ? '<span class="tx">' + esc(cn) + '</span>' : '<span class="tx mu">Escolher categoria</span>'), al === 'cat'), E.partes.length ? '' : '') + (E.partes.length ? '<p class="kb-hint">Dividida em ' + E.partes.length + (E.partes.length === 1 ? ' parte' : ' partes') + ' na nota, mais abaixo.</p>' : '') + '</div>';
       const lugar = (E.nome || '').trim() || 'deste lugar';
       h += '<div ' + s() + '><div class="kb-f"><div class="kb-trab' + (E.trab ? ' on' : '') + '" data-k="edtrab"><span>' + J('mala', 19) + 'É trabalho</span><i class="kb-sw' + (E.trab ? ' on' : '') + '" role="switch" aria-checked="' + !!E.trab + '"></i></div>'
         + (E.trab ? '<div class="kb-chk" data-k="edsempre"><i class="box' + (E.sempre ? ' on' : '') + '">' + (E.sempre ? I('check', 14) : '') + '</i><div><b>Sempre que vier de ' + esc(lugar) + '</b><small>As próximas já chegam marcadas.</small></div></div>' : '') + '</div></div>';
     }
     // detalhe do tipo
     if (tp === 'fatura') { const c = M().cardById[E.fcard];
-      h += '<div ' + s() + '>' + campo('Paga a fatura de', pill('edfcard', c ? chip(c.bank, c.cor) + '<span>' + esc(c.nick || c.n) + '</span>' : '<span class="mu">Escolher o cartão</span>', al === 'fcard')) + '</div>'; }
+      h += '<div ' + s() + '>' + campo('Paga a fatura de', pill('edfcard', c ? chip(c.bank, c.cor) + '<span class="tx">' + esc(c.nick || c.n) + '</span>' : '<span class="tx mu">Escolher o cartão</span>', al === 'fcard')) + '</div>'; }
     if (tp === 'movimentacao' && E.isNew) { const a = M().accs.find(x => x.id === E.mvPara);
-      h += '<div ' + s() + '>' + campo('Foi para', pill('edmvpara', a ? chip(a.bank, a.cor) + '<span>' + esc(a.nome) + '</span>' : '<span class="mu">Escolher a conta</span>', al === 'mvpara')) + '</div>'; }
+      h += '<div ' + s() + '>' + campo('Foi para', pill('edmvpara', a ? chip(a.bank, a.cor) + '<span class="tx">' + esc(a.nome) + '</span>' : '<span class="tx mu">Escolher a conta</span>', al === 'mvpara')) + '</div>'; }
     if (tp === 'movimentacao' && !E.isNew) {
       if (!E.cands && !E._busca && TP().buscaPar) { E._busca = true; TP().buscaPar(E, () => desenha(false)); }
       const r = E.row, sai = E.dir === 'saida', L = (E.cands || []).filter(c => !r.par || c.id !== r.par.id);
@@ -7433,7 +7433,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
       h += '<div ' + s() + '><div class="kb-chk" data-k="edign"><i class="box' + (ign ? ' on' : '') + '">' + (ign ? I('check', 14) : '') + '</i><div><b>Ignorar sempre que vier de ' + esc(E.row.e) + '</b><small>Vale na hora, pra este lugar inteiro.</small></div></div></div>'; }
     // cartão ou conta
     const rotF = tp === 'movimentacao' && E.isNew ? 'Saiu de' : tp === 'fatura' ? 'Pago com' : 'Cartão ou conta';
-    h += '<div ' + s() + '>' + campo(rotF, pill('edfonte', fo ? chip(fo.bank, fo.cor) + '<span>' + esc(fo.n) + ' <small>' + fo.sub + '</small></span>' : '<span class="mu">Escolher</span>', al === 'fonte'))
+    h += '<div ' + s() + '>' + campo(rotF, pill('edfonte', fo ? chip(fo.bank, fo.cor) + '<span class="tx">' + esc(fo.n) + ' <small>' + fo.sub + '</small></span>' : '<span class="tx mu">Escolher</span>', al === 'fonte'))
       + (E.isNew && E.accId && !tp ? '<div class="kb-formas">' + [['pix', 'Pix'], ['debito', 'Débito'], ['boleto', 'Boleto'], ['dinheiro', 'Dinheiro']].map(([k, l]) => '<i data-k="edforma" data-v="' + k + '" class="' + (E.meio === k ? 'on' : '') + '">' + l + '</i>').join('') + '</div>' : '') + '</div>';
     // parcelas
     const pc = E.row && E.row.pc;
@@ -7442,7 +7442,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
     else if (pc) { const vP = Math.abs(E.row.amt) || 0, tot = pc.val || pc.de * vP;
       h += '<div ' + s() + '>' + campo('Compra parcelada', '<div class="kb-pc"><div class="bl">' + Array.from({ length: Math.min(pc.de, 36) }, (_, i) => '<u class="' + (i + 1 < pc.n ? 'p' : i + 1 === pc.n ? 'c' : '') + '"></u>').join('') + '</div><div class="kv"><span>Parcela <b>' + pc.n + ' de ' + pc.de + '</b></span><span>' + brl(vP) + '/mês</span><span>Total <b>' + brl(tot) + '</b></span></div></div>') + '</div>'; }
     // data e observação
-    h += '<div ' + s() + '>' + campo('Data', '<label class="kb-pill">' + I('cal', 18) + '<span>' + quando(E.iso) + '</span><input type="date" data-in="ediso" value="' + esc(E.iso) + '" class="kb-dtin"></label>') + '</div>';
+    h += '<div ' + s() + '>' + campo('Data', '<label class="kb-pill">' + I('cal', 18) + '<span class="tx">' + quando(E.iso) + '</span><input type="date" data-in="ediso" value="' + esc(E.iso) + '" class="kb-dtin"></label>') + '</div>';
     h += '<div ' + s() + '>' + campo('Observação', '<textarea class="kb-obs" data-in="edobs" rows="2" placeholder="Adicionar observação">' + esc(E.obs) + '</textarea>') + '</div>';
     // nota e partes
     if (!tp || tp === null) h += '<div ' + s() + '>' + blocoNota(E) + '</div>';
@@ -7661,7 +7661,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-edv>span{font-size:22px;color:#6A6A72;font-weight:700;padding-bottom:7px}.kb-edv b{font-size:58px;letter-spacing:-.065em;line-height:1;transition:color .3s ease}.kb-edv small{margin-left:auto;display:flex;gap:5px;align-items:center;font-size:11.5px;color:#7C7C85;padding-bottom:9px;white-space:nowrap}
 .kb-f{margin-top:16px}.kb-f>.kb-lab{margin:0 4px 7px}
 .kb-pill{min-height:52px;border-radius:99px;border:1px solid #3A3A40;display:flex;align-items:center;gap:11px;padding:0 16px 0 12px;font-size:15px;font-weight:700;cursor:pointer;background:#0D0D10;position:relative;transition:border-color .25s ease}
-.kb-pill>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-pill small{font-weight:500;color:#7C7C85;font-size:12.5px}.kb-pill .mu{color:#7C7C85;font-weight:500}.kb-pill>svg:last-child{color:#8A8A93;flex:none}
+.kb-pill>.tx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-pill small{font-weight:500;color:#7C7C85;font-size:12.5px}.kb-pill .mu{color:#7C7C85;font-weight:500}.kb-pill>svg:last-child{color:#8A8A93;flex:none}
 .kb-pill.in{cursor:text;padding-left:16px}.kb-pill.in>svg{color:#8A8A93}.kb-pill.in input{font-weight:700}.kb-pill.alerta,.kb-nota.alerta{border-color:#FF6B57;box-shadow:0 0 0 1px #FF6B57}
 .kb-pill.sm{min-height:46px;font-size:14px;padding:0 12px 0 8px;gap:9px}
 .kb-dtin{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
@@ -7684,7 +7684,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-obs{display:block;width:100%;min-height:76px;border-radius:24px;border:1px solid #3A3A40;background:#0D0D10;padding:14px 16px;font:inherit;font-size:16px;color:#F2F0EB;resize:none;outline:0;line-height:1.4}.kb-obs::placeholder{color:#7C7C85}
 .kb-nota{background:#141417;border:1px solid #232327;border-radius:26px;padding:14px 14px 12px;margin-top:22px}
 .kb-nota .hd{display:flex;align-items:center;justify-content:space-between;gap:10px}.kb-nota .hd b{font-size:17px;display:block}.kb-nota .hd small{font-size:12px;color:#8A8A93}
-.kb-mini{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:99px;border:1px solid #3A3A40;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}.kb-mini.mu{border-color:transparent;color:#8A8A93;padding:0 6px}
+.kb-mini{color:#F2F0EB;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:99px;border:1px solid #3A3A40;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}.kb-mini.mu{border-color:transparent;color:#8A8A93;padding:0 6px}
 .kb-nacoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}.kb-nacoes.c{justify-content:center;margin-top:14px}
 .kb-lista2{margin-top:8px}
 .kb-it{display:grid;grid-template-columns:24px minmax(0,1fr) auto 14px;gap:10px;align-items:center;min-height:52px;border-bottom:1px solid #232327;cursor:pointer}.kb-it:last-child{border:0}.kb-it.fixo{cursor:default}
