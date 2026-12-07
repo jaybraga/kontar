@@ -7149,6 +7149,9 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 html.kb-app,html.kb-app body{height:100vh!important;overflow:hidden!important}
 html.kb-app body::before{display:none}
 html.kb-app #kb{position:absolute;top:0;left:0;right:0;bottom:auto;height:100vh}
+/* barra encostada embaixo, concêntrica com a tela (iPhone 15 Pro Max: cantos de ~55pt; a 8pt da borda, o canto de baixo é 55 − 8 = 47).
+   Fica mais alta e os ícones sobem pra não brigar com a linha de "home" do iPhone. */
+html.kb-app .kb-dock{left:8px;right:8px;bottom:8px;height:calc(70px + max(10px, env(safe-area-inset-bottom) - 12px));padding:0 6px max(10px, env(safe-area-inset-bottom) - 12px);border-radius:34px 34px 47px 47px}
 #kb{position:fixed;inset:0;z-index:9000;background:#000;color:#F2F0EB;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden}
 :where(#kb) *{box-sizing:border-box;margin:0;padding:0}:where(#kb) svg{display:block;flex:none}:where(#kb) a{color:inherit;text-decoration:none;cursor:pointer}
 :where(#kb) input{font:inherit;color:inherit;background:none;border:0;outline:0;min-width:0;flex:1;font-size:16px}
