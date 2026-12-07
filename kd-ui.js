@@ -6853,45 +6853,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   let di = 0; const s = () => 'class="s" style="--d:' + (140 + Math.min(di++, 12) * 70) + 'ms"';
 
   function inicio() {
-    const c = comp(), mi = c.state.mes, Sm = KD.month(mi), o = {}; KD.vals(c, o);
-    const T = KD.today, cur = mi === M().CUR, mn = MES[mi % 12], nd = new Date(Math.floor(mi / 12), mi % 12 + 1, 0).getDate();
-    const FT = KD.fontes, rows = (FT && FT.rows && FT.rows()) || [], ok = rows.filter(r => r.ok).length, lem = FT && FT.lembrete && FT.lembrete();
-    const segs = rows.map(r => '<u class="' + (r.ok ? '' : 'pend') + '"></u>').join('');
-    const tk = '<div ' + s() + '><div class="kb-tk"><div class="l">' + Math.floor(mi / 12) + '<s></s>' + (cur ? (nd - T.getDate()) + ' DIAS ATÉ O FIM DO MÊS' : 'MÊS FECHADO') + '</div><div class="m">' + mn.charAt(0).toUpperCase() + mn.slice(1) + '</div>'
-      + (rows.length ? '<div class="corte"></div><div class="f">' + (lem ? 'FECHAR ' + lem.nome.toUpperCase() + '<b>' + lem.pend.length + ' PENDENTE' + (lem.pend.length > 1 ? 'S' : '') + ' · ATRASADO</b>' : 'FONTES<b style="color:#2E8B4A">TUDO EM DIA</b>') + '</div><div class="segs">' + segs + '</div><p>' + ok + ' de ' + rows.length + ' fontes em dia</p>' : '') + '</div></div>';
-    const G = Sm.G[S.gModo] || Sm.G.mes, hs = (Sm.bars || []).map(b => parseFloat(b.h) || 0), hm = Math.max(1, ...hs);
-    const barras = (Sm.bars || []).map((b, i) => '<u style="height:' + Math.max(3, Math.round(hs[i] / hm * 92)) + 'px;background:' + (hs[i] > 4 ? '#fff' : 'rgba(255,255,255,.3)') + '"></u>').join('');
-    const gastos = '<div class="main"><div class="kb-g"><div class="aba"><div>' + [['mes', 'MÊS'], ['ciclo', 'CICLO'], ['comp', 'COMPET.']].map(([k, l]) => '<i data-k="gmodo" data-v="' + k + '" class="' + (S.gModo === k ? 'on' : '') + '">' + l + '</i>').join('') + '</div></div>'
-      + '<div class="tt">' + I('bars', 22) + 'Gastos</div><div class="kb-barras">' + barras + '</div><div class="eixo">' + (Sm.gL || []).map(x => '<span>' + esc(String(x).toUpperCase()) + '</span>').join('') + '</div>'
-      + '<div class="lg">' + esc(G.hint || '') + '</div><div class="val"><b>' + esc(G.v) + '</b><span>R$</span></div><div class="pe"><i>' + I('card', 16) + esc(G.a) + '</i><i>' + I('cash', 16) + esc(G.b) + '</i><span>' + esc(G.c || '') + '</span></div></div></div>';
-    const contas = (Sm.CONTAS || []).slice().sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 5);
-    const sobra = S.sModo === 'sobra', sv = sobra ? Sm.SVAL.sobra : Sm.SVAL.saldo;
-    const saldo = '<div ' + s() + '><div class="kb-saldo"><div class="top"><div class="tt">' + I('file', 20) + 'Saldo</div><div class="kb-mseg">' + [['sobra', 'SOBRA'], ['saldo', 'SALDO']].map(([k, l]) => '<i data-k="smodo" data-v="' + k + '" class="' + (S.sModo === k ? 'on' : '') + '">' + l + '</i>').join('') + '</div></div>'
-      + contas.map(a => '<div class="kb-bk"><u style="background:' + (a.cor || '#78788A') + '"></u><div>' + esc(a.nome) + '<small>' + (a.d ? (a.d > 0 ? '+ ' : '– ') + 'R$ ' + n0(a.d) + ' no mês' : 'sem mudança') + '</small></div><span>R$ ' + n0(a.v) + '</span></div>').join('')
-      + '<div class="kb-sobra' + (sv < 0 ? ' neg' : '') + '"><small>' + esc((sobra ? Sm.sCap : 'Saldo nas contas').toUpperCase()) + '</small><b>' + (sv < 0 ? '−' : '') + n0(sv) + '<span>R$</span></b><p>' + esc((Sm.sSub || {})[S.sModo] || '') + '</p></div></div></div>';
-    const fats = (Sm.FATS || []).map(f => '<div class="kb-fat" style="background:' + f.cor + ';color:' + (f.ink || '#000') + '"><div class="l">FATURA</div><h4><u></u>' + esc(f.n) + '</h4><div class="v">' + esc(f.v) + '<span>R$</span></div><p>' + esc(f.sub) + '</p></div>').join('');
-    const lim = '<div class="kb-lim"><div class="l">LIMITE DISPONÍVEL</div><div class="v">' + esc(o.hmLimDisp || '') + '<span>R$</span></div>' + (o.hmLim || []).filter(x => x.has).slice(0, 5).map(x => '<div class="lb">' + esc(x.n) + '<i style="--p:' + x.p + ';--c:' + x.cor + '"></i><span>' + x.p + '</span></div>').join('') + '</div>';
+    const c = comp(), mi = c.state.mes;
     const pend = pendentes().length;
     const rev = pend ? '<div ' + s() + '><div class="kb-aviso" data-k="tela" data-v="revisar"><span>' + I('swap', 18) + '</span>' + pend + ' pra revisar' + I('chev') + '</div></div>' : '';
-    const D = KD.casa && KD.casa.dados[mi]; if (KD.casa && !D) KD.casa.busca(mi);
-    const R = D && KD.casa.resumo ? KD.casa.resumo(D) : null;
-    const casa = R && R.cs.length ? '<div ' + s() + '><div class="kb-casa"><span class="kb-lab">Casa · ' + mn + '</span><div class="v">' + n0(R.tPago) + '<span>R$ pagos de contas fixas</span></div><div class="pills">' + R.cs.filter(x => x.st !== 'na').sort((a, b) => (+a.dia || 99) - (+b.dia || 99)).map(x => '<u class="' + (x.st === 'ok' ? '' : 'a') + '"></u>').join('') + '</div><div class="f"><b>' + R.pagas.length + (R.pagas.length === 1 ? ' paga' : ' pagas') + '</b>' + (R.esp.length ? '<span>' + R.esp.length + ' aguardando · ' + brl(R.tFalta).replace(/,\d\d$/, '') + '</span>' : '<b>tudo pago</b>') + '</div></div></div>' : '';
-    const par = '<div ' + s() + '><div class="kb-par"><div><span class="kb-lab">Assinaturas</span><b>' + esc(o.hmAssinV || '0') + '<span>R$</span></b><p>' + esc(o.hmAssinSub || '') + '</p></div><div><span class="kb-lab">Pessoal · Trabalho</span><b>' + n0(Sm.tp.pessoal) + '<span>R$</span></b><p>Trabalho: R$ ' + n0(Sm.tp.trabalho) + '</p></div></div></div>';
-    const flux = '<div ' + s() + '><div class="kb-flux"><div class="fl"><b>Entrou</b><span class="in">' + esc(o.fxIn) + '</span></div><div class="flb"><u style="width:' + esc(o.fxInW) + ';background:#5FD08A"></u></div><div class="fl"><b>Saiu</b><span>' + esc(o.fxOut) + '</span></div><div class="flb"><u style="width:' + esc(o.fxOutW) + '"></u></div><div class="t">Fluxo do mês<b style="color:' + (String(o.fxV).charAt(0) === '−' ? '#FF6B57' : '#5FD08A') + '">' + esc(o.fxV) + '</b></div></div></div>';
-    // Detalhamento: índice de metrô e os cards numerados
-    const CORES = ['#FFE459', '#FF5E54', '#2BBF5D', '#1283EB', '#7B61FF'], ONDE = Sm.ONDE || [], ot = ONDE.reduce((a, x) => a + x.v, 0) || 1, METAS = KD.metas ? KD.metas() : [];
-    const fut = (Sm.FUT || []).filter(f => Object.keys(f.s).length).slice(0, 6), fmax = Math.max(1, ...fut.map(f => Object.values(f.s).reduce((a, b) => a + b, 0)));
-    const nb = (i, sz) => '<i class="kb-nb" style="--c:' + CORES[i] + (sz ? ';width:' + sz + 'px;height:' + sz + 'px;font-size:10px' : '') + '">0' + (i + 1) + '</i>';
-    const idx = [['Para onde foi', ONDE[0] ? ONDE[0].n + ' ' + Math.round(ONDE[0].v / ot * 100) + '%' : '—'], ['Faturas futuras', fut[0] ? 'R$ ' + n0(Object.values(fut[0].s).reduce((a, b) => a + b, 0)) + ' ' + fut[0].m.split('/')[0] : '—'], ['Metas', METAS.length ? METAS.length + (METAS.length === 1 ? ' meta' : ' metas') : '—'], ['Lançamentos', String((Sm.LANC || []).length)], ['Parcelamentos', (Sm.PARC || []).length + ' ativos']];
-    const cab = (i, t, sub) => '<div class="h"><b>' + nb(i, 24) + t + '</b></div>' + (sub ? '<p>' + sub + '</p>' : '');
-    const det = '<div ' + s() + '><div class="kb-det">' + I('down', 22) + '<h3>Detalhamento</h3></div><div class="kb-idx">' + idx.map((x, i) => '<a data-k="ancora" data-v="' + i + '">' + nb(i) + '<b>' + x[0] + '</b><span>' + esc(x[1]) + '</span></a>').join('') + '</div></div>'
-      + '<div ' + s() + ' id="kb-a0"><div class="kb-cx">' + cab(0, 'Para onde foi', 'O valor cheio de cada compra, no mês em que você decidiu comprar.') + ONDE.slice(0, 6).map(x => { const p = Math.round(x.v / ot * 1000) / 10; return '<div class="kb-cat"><i style="background:' + catCor(x.n) + '"></i><div><b>' + esc(x.n) + '<small>' + String(p).replace('.', ',') + '%</small></b><em><u style="width:' + p + '%;background:' + catCor(x.n) + '"></u></em></div><span>R$ ' + n0(x.v) + '</span></div>'; }).join('') + '</div></div>'
-      + '<div ' + s() + ' id="kb-a1"><div class="kb-cx">' + cab(1, 'Faturas futuras', 'O que já está em cada fatura. A barra mais alta é o mês mais caro.') + '<div class="kb-ff">' + fut.map(f => { const t = Object.values(f.s).reduce((a, b) => a + b, 0); return '<div><b>' + n0(t) + '</b><i style="height:' + Math.max(6, t / fmax * 100) + '%">' + Object.entries(f.s).map(([k, v]) => '<u style="flex:' + v + ';background:' + contaCor(k) + '"></u>').join('') + '</i>' + esc(f.m.split('/')[0].toUpperCase()) + '</div>'; }).join('') + '</div></div></div>'
-      + '<div ' + s() + ' id="kb-a2"><div class="kb-cx">' + cab(2, 'Metas') + (METAS.length ? METAS.map(m => '<div class="kb-meta"><div class="anel" style="background:conic-gradient(' + (m.c || '#9BE05A') + ' 0 ' + Math.min(100, m.p) + '%,#26262B 0)"><b>' + m.p + '%</b></div><div><strong>' + esc(m.n) + '</strong><small>' + esc(m.g) + ' de ' + esc(m.of) + ' · até ' + esc(m.ate) + '</small></div></div>').join('') : '<p>Nenhuma meta ainda.</p>') + '</div></div>'
-      + '<div ' + s() + ' id="kb-a3"><div class="kb-cx">' + cab(3, 'Lançamentos do mês', 'Por data de compra.') + (Sm.LANC || []).slice(0, 6).map(l => '<div class="kb-tx" data-k="abre" data-v="' + esc(l[8]) + '"><span class="tp">' + esc(String(l[1]).toUpperCase()) + '</span>' + marca(l[2], 34) + '<div><b>' + esc(l[2]) + '</b><small>' + esc(l[0]) + ' · ' + esc(l[4]) + '</small></div><span class="v' + (String(l[5]).charAt(0) === '+' ? ' in' : '') + '">' + esc(l[5]) + '</span></div>').join('') + '<a class="kb-mais" data-k="tela" data-v="extrato">Ver no Extrato</a></div></div>'
-      + '<div ' + s() + ' id="kb-a4"><div class="kb-cx">' + cab(4, 'Parcelamentos ativos', 'O que ainda falta pagar de compras já feitas.') + (Sm.PARC || []).slice(0, 4).map(p => '<div class="kb-prc"><b>' + esc(p.n) + '<span>R$ ' + n0(p.r) + '</span></b><small>' + esc(p.tot) + ' · ' + esc(p.k) + ' · faltam ' + p.f + ' de ' + p.x + '</small><div class="bl">' + Array.from({ length: Math.min(p.x, 24) }, (_, i) => '<u class="' + (i < p.x - p.f ? 'p' : '') + '"></u>').join('') + '</div></div>').join('') + '</div></div>';
     const topo = '<div ' + s() + '><div class="kb-hd2"><span class="kb-logo">' + LOGO + 'Kontar</span><span class="kb-mes"><i data-k="mes" data-v="-1">' + I('back', 16) + '</i>' + MES[mi % 12].slice(0, 3) + '/' + String(Math.floor(mi / 12)).slice(2) + '<i data-k="mes" data-v="1">' + I('chev', 16) + '</i></span></div></div>';
-    return '<div class="kb-tela"><div class="kb-rolo">' + topo + tk + gastos + saldo + '<div ' + s() + '><div class="kb-carro">' + fats + lim + '</div></div>' + rev + casa + par + flux + det
+    return '<div class="kb-tela"><div class="kb-rolo">' + topo + (B.home ? B.home.html(s, rev) : rev)
       + '<a class="kb-desk" data-k="desk">' + I('monitor', 16) + 'Ver a versão do computador</a></div></div>' + dock('inicio');
   }
 
@@ -6955,6 +6921,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const r2 = root.querySelector('.kb-rolo'); if (r2 && y) r2.scrollTop = y;
     if (r2) veu(r2);
     bolha();
+    if (B.home && S.tela === 'inicio') B.home.pinta();
     if (antes) flip(antes, indo);
     if (foco) { const el = root.querySelector('[data-in="' + foco + '"]'); if (el && el.type !== 'file') { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } }
     if (S.tela === 'scan') camLiga(); else camDesliga();
@@ -7046,6 +7013,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const acha = id => (S.xt && (S.xt.rows.concat(S.xt.pend).find(r => r.id === id))) || (B.tx && (S.pendAll || []).find(r => r.id === id)) || M().rowById[id] || null;
   async function abre(id) { let r = acha(id); if (!r && KD.buscaLinha) { try { r = await KD.buscaLinha(id); } catch (e) { console.error(e); } } if (!r) return aviso('Não achei esse lançamento.'); B.tx.edita(r); }
   function clique(e) {
+    if (B.home && B.home.clique(e)) return;   // toques nos cards da home (src/bolso-home.js)
     const a = e.target.closest('[data-k]'); if (!a) return;
     const k = a.dataset.k, v = a.dataset.v;
     if (B.tx && B.tx.clique(k, v, a)) return;   // criar, editar e revisar (src/bolso-tx.js)
@@ -7986,4 +7954,79 @@ html.k-load .kb-sb{display:none}
 .kb-volta{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483000;background:#F2F0EB;color:#000;font:800 14px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:15px 22px;border-radius:99px;box-shadow:0 6px 24px rgba(0,0,0,.35);cursor:pointer;white-space:nowrap}
 `;
   const st = document.createElement('style'); st.textContent = MX.CSS; document.head.appendChild(st);
+})();
+
+/* Kontar · celular: os cards da home são os do computador, 1:1 (pedido do Jay, 07/12/2026).
+   A versão do computador continua montada fora da tela (#dc-root). Aqui ela é diagramada com cada card na largura do
+   celular (o recorte dos cards se redesenha sozinho) e a home do celular mostra um espelho de cada um. Assim não existe
+   um segundo desenho pra manter: mudou no computador, muda no celular. Só a ordem e a largura dos cards são daqui.
+   Toques que trocam o que o card mostra (Mês/Ciclo, Sobra/Saldo, trocar fatura) são repassados pro card de verdade. */
+(function () {
+  'use strict';
+  const KD = window.KD, B = KD.bolso; if (!B || !B._u) return;
+  const S = B._u.S, H = B.home = {};
+
+  // largura de card = tela − as margens de 14px
+  const CSS = `
+html.kb-on [data-kb-top]{--rh:201px!important;--ks:1!important;--kx:1!important;grid-template-columns:repeat(3,var(--kbw))!important;width:max-content!important}
+html.kb-on [data-kb-det],html.kb-on [data-kb-det2]{grid-template-columns:var(--kbw)!important;width:var(--kbw)!important}
+html.kb-on [data-kb-det]>*,html.kb-on [data-kb-det2]>*{grid-area:auto!important;min-width:0}
+.kb-esp{--rh:201px;--ks:1;--kx:1;--kt:1;--rh2:416px;--rhm:93.5px;position:relative;isolation:isolate;margin-top:12px}
+.kb-esp>*{grid-area:auto!important;transform:none!important;margin-left:0!important;margin-right:0!important}`;
+
+  function originais() {
+    const raiz = document.getElementById('dc-root'); if (!raiz) return null;
+    const topo = raiz.querySelector('[data-kb-top]') || [...raiz.querySelectorAll('div')].find(d => d.style.gridTemplateRows.indexOf('--rh') >= 0);
+    if (!topo) return null;
+    const cols = [...topo.children].filter(c => c.style.display === 'contents'); if (cols.length < 3) return null;
+    const bloco = topo.parentElement.parentElement, det = [...bloco.children].find(c => c !== topo.parentElement && /^\s*Detalhamento/.test(c.textContent));
+    const grade = det && det.children[1], par = grade && grade.children[0];
+    if (!document.getElementById('kb-esp-css')) { const st = document.createElement('style'); st.id = 'kb-esp-css'; st.textContent = CSS; document.head.appendChild(st); }
+    const larg = (document.documentElement.clientWidth - 28) + 'px'; if (raiz.style.getPropertyValue('--kbw') !== larg) raiz.style.setProperty('--kbw', larg);
+    [[topo, 'data-kb-top'], [grade, 'data-kb-det'], [par, 'data-kb-det2']].forEach(([el, a]) => { if (el && !el.hasAttribute(a)) el.setAttribute(a, ''); });
+    const [a, b, c] = cols.map(x => [...x.children]);
+    const o = { mes: a[0], gastos: a[1], casa: b[0], fatura: b[1], assin: b[2], saldo: c[0], fluxo: c[1], dtit: det && det.children[0] };
+    const resto = par ? [...par.children, ...[...grade.children].slice(1)] : [];
+    resto.forEach((el, i) => { o['det' + i] = el; });
+    return { o, n: resto.length, bloco };
+  }
+
+  // os lugares na ordem do celular; o conteúdo entra depois, em H.pinta
+  H.html = (s, revisar) => {
+    const O = originais(), n = O ? O.n : 0, v = (k, cls) => '<div ' + (cls || s()) + '><div class="kb-esp" data-esp="' + k + '"></div></div>';
+    return v('mes') + v('gastos', 'class="main"') + v('saldo') + v('fatura') + revisar + v('casa') + v('assin') + v('fluxo') + v('dtit')
+      + Array.from({ length: n }, (x, i) => v('det' + i)).join('');
+  };
+
+  let obs = null, tm = 0, alvo = null;
+  H.pinta = () => {
+    const kb = document.getElementById('kb'), O = originais(); if (!kb || !O) return;
+    if (alvo !== O.bloco) {   // o computador redesenha (dados chegando, troca de mês, toggle): espelha de novo
+      if (obs) obs.disconnect(); alvo = O.bloco;
+      obs = new MutationObserver(() => { if (!tm) tm = setTimeout(() => { tm = 0; if (S.tela === 'inicio') H.pinta(); }, 140); });
+      obs.observe(alvo, { subtree: true, childList: true, characterData: true, attributes: true });
+    }
+    kb.querySelectorAll('[data-esp]').forEach(lugar => {
+      const el = O.o[lugar.dataset.esp];
+      if (!el) { lugar.textContent = ''; return; }
+      const cs = getComputedStyle(el), html = el.outerHTML;
+      if (lugar._h === html) return;
+      lugar._h = html;
+      Object.assign(lugar.style, { font: cs.font, color: getComputedStyle(el.parentElement).color, letterSpacing: cs.letterSpacing });
+      const c = el.cloneNode(true); c.style.visibility = 'visible'; c.style.pointerEvents = 'auto';
+      lugar.textContent = ''; lugar.appendChild(c);
+    });
+  };
+
+  const TROCA = /^(MÊS|CICLO|COMPET\.|SOBRA|SALDO)$/i;
+  H.clique = e => {
+    const lugar = e.target.closest && e.target.closest('[data-esp]'); if (!lugar) return false;
+    const O = originais(), orig = O && O.o[lugar.dataset.esp], clone = lugar.firstElementChild;
+    const botao = TROCA.test((e.target.textContent || '').trim()), fatura = lugar.dataset.esp === 'fatura';
+    if (!orig || !clone || !(botao || fatura)) return false;
+    const caminho = []; for (let n = e.target; n && n !== clone; n = n.parentElement) caminho.unshift([...n.parentElement.children].indexOf(n));
+    const alvoReal = caminho.reduce((n, i) => n && n.children[i], orig);
+    if (alvoReal) alvoReal.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    return true;
+  };
 })();
