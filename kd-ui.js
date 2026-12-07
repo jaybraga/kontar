@@ -6934,6 +6934,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
       document.documentElement.classList.add('kb-on');
       if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('kb-app');   // aberto pelo ícone da tela de início
+      if (document.documentElement.classList.contains('kb-app')) setTimeout(diag, 1500);   // TEMPORÁRIO (07/12): medidas da tela no iPhone pra acertar a altura
       const vp = document.querySelector('meta[name=viewport]'); if (vp) vp.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
       root.addEventListener('click', clique); root.addEventListener('input', digita); root.addEventListener('change', muda);
       root.addEventListener('scroll', rolou, true);
@@ -6998,6 +6999,15 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       b.onclick = () => { try { sessionStorage.removeItem('kontar:bolso'); } catch (e) {} location.reload(); };
       document.body.appendChild(b);
     }
+  }
+  // TEMPORÁRIO (07/12): etiqueta com as medidas reais da tela do app instalado; tocar esconde. Tirar depois de acertar a altura.
+  function diag() {
+    const px = css => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;visibility:hidden;' + css; document.body.appendChild(d); const r = d.getBoundingClientRect(), cs = getComputedStyle(d); const v = css.indexOf('padding') >= 0 ? [parseFloat(cs.paddingTop), parseFloat(cs.paddingBottom)] : Math.round(r.height); d.remove(); return v; };
+    const sa = px('padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)'), kb = root && root.getBoundingClientRect(), dk = root && root.querySelector('.kb-dock'), dr = dk && dk.getBoundingClientRect(), vv = window.visualViewport;
+    const t = ['tela ' + screen.width + '×' + screen.height, 'inner ' + innerHeight + ' outer ' + outerHeight + ' client ' + document.documentElement.clientHeight, 'vv ' + (vv ? Math.round(vv.height) + ' top ' + Math.round(vv.offsetTop) : '-'), 'vh ' + px('height:100vh') + ' dvh ' + px('height:100dvh') + ' lvh ' + px('height:100lvh') + ' svh ' + px('height:100svh'), 'safe topo ' + sa[0] + ' baixo ' + sa[1], 'kb ' + (kb ? Math.round(kb.top) + '→' + Math.round(kb.bottom) : '-') + ' barra até ' + (dr ? Math.round(dr.bottom) : '-')];
+    const el = document.createElement('div'); el.textContent = t.join('\n');
+    el.style.cssText = 'position:fixed;left:8px;top:50%;z-index:2147483600;background:#FFE459;color:#000;font:700 12px/1.45 Menlo,monospace;white-space:pre;padding:10px 12px;border-radius:12px;box-shadow:0 4px 20px rgba(0,0,0,.5)';
+    el.onclick = () => el.remove(); document.body.appendChild(el);
   }
   B.atualiza = () => {
     if (!B.on()) desk();
