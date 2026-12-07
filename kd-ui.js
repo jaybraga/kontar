@@ -7397,6 +7397,8 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
   const ORIG = o => o === 'open_finance' ? 'Open Finance' : o === 'importacao' ? 'Importação' : o === 'manual' ? 'Manual' : 'Extrato';
 
   // Saída/Entrada como no computador: pílula vertical com + e −, ao lado do valor (não gasta uma linha)
+  // tamanho do valor pelo número de caracteres: o maior que cabe na linha com o R$ e o seletor
+  const fsVal = txt => { const n = txt.length; return n <= 5 ? 90 : n === 6 ? 80 : n === 7 ? 70 : n === 8 ? 62 : 54; };
   const dirT = E => '<div class="kb-dir2" data-fl="dir"><u data-fl="dir-u" class="' + E.dir + '"></u>'
     + [['entrada', 'Entrada', '<path d="M12 5v14M5 12h14"/>'], ['saida', 'Saída', '<path d="M5 12h14"/>']].map(([k, l, ic]) => '<i data-k="eddir" data-v="' + k + '" data-fl="dir-' + k + '" class="' + (E.dir === k ? 'on' : '') + '" role="radio" aria-checked="' + (E.dir === k) + '" aria-label="' + l + '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">' + ic + '</svg></i>').join('') + '</div>';
   // ícone do estabelecimento dentro do campo, antes do texto (só quando é um lugar conhecido)
@@ -7445,7 +7447,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
     if (!E.isNew) h += '<div ' + s() + ' data-fl="b-eye"><span class="kb-lab kb-eye">' + ORIG(E.row.origem) + (E.row.stPend ? ' · pra revisar' : '') + (E.row.proc ? ' · processando' : '') + '</span></div>';
     // valor
     const cor = tp ? '#F2F0EB' : cn ? ccor(cn) : '#F2F0EB';
-    h += '<div class="main" data-fl="b-val"><div class="kb-edval"><div class="kb-edv' + (edv ? ' tap' : '') + (al === 'total' ? ' alerta' : '') + '"' + (edv ? ' data-k="edtecla"' : '') + '>'
+    h += '<div class="main" data-fl="b-val"><div class="kb-edval"><div class="kb-edv' + (edv ? ' tap' : '') + (al === 'total' ? ' alerta' : '') + '" style="--fs:' + fsVal(n2(t)) + 'px"' + (edv ? ' data-k="edtecla"' : '') + '>'
       + '<span data-fl="v-rs">R$</span><b data-fl="v-n" style="color:' + cor + '">' + n2(t) + '</b>' + (edv && !tp ? dirT(E) : '') + (edv ? '' : '<small>' + J('lock', 13) + 'valor do banco</small>') + '</div></div></div>';
     // estabelecimento
     h += '<div ' + s() + ' data-fl="b-est">' + campo('Estabelecimento', '<label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<span class="kb-mslot" data-marca>' + marcaDe(E.nome) + '</span><input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="kb-sug" data-sug>' + sug() + '</div>') + '</div>';
@@ -7701,12 +7703,12 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-eye{margin:6px 2px 0}
 .kb-ed .kb-rolo{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
 .kb-edval{margin-top:6px}
-.kb-dir2{position:relative;display:flex;flex-direction:column;gap:2px;padding:3px;border-radius:99px;border:2px solid #2A2A2F;flex:none;align-self:center;margin-left:auto}
-.kb-dir2 i{position:relative;z-index:1;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#6A6A72;cursor:pointer;transition:color .3s ease .14s}.kb-dir2 i.on{color:#0A0A0A}
-.kb-dir2>u{position:absolute;left:3px;top:3px;width:30px;height:30px;border-radius:50%;background:#6AFF2A;transition:background-color .3s ease}.kb-dir2>u.saida{top:35px;background:#FF5A4A}
+.kb-dir2{--c:calc((var(--fs,58px) * .714 - 14px) / 2);position:relative;display:flex;flex-direction:column;gap:2px;padding:3px;border-radius:99px;border:2px solid #2A2A2F;flex:none;align-self:flex-end;margin:0 0 calc(var(--fs,58px) * .12) auto}   /* altura = altura dos números; base = linha de base do valor */
+.kb-dir2 i{position:relative;z-index:1;width:var(--c);height:var(--c);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#6A6A72;cursor:pointer;transition:color .3s ease .14s}.kb-dir2 i.on{color:#0A0A0A}
+.kb-dir2>u{position:absolute;left:3px;top:3px;width:var(--c);height:var(--c);border-radius:50%;background:#6AFF2A;transition:background-color .3s ease}.kb-dir2>u.saida{top:calc(var(--c) + 5px);background:#FF5A4A}
 .kb-mslot{display:flex;flex:none}.kb-mslot:empty{display:none}
 .kb-edv{display:flex;align-items:baseline;gap:8px;margin-top:10px;padding-bottom:8px;border-bottom:1.5px solid #2A2A2F}.kb-edv.tap{cursor:pointer}.kb-edv.alerta{border-color:#FF6B57}
-.kb-edv>span{font-size:22px;color:#6A6A72;font-weight:700}.kb-edv b{font-size:58px;letter-spacing:-.065em;line-height:1;transition:color .3s ease}.kb-edv small{align-self:flex-end;margin-left:auto;display:flex;gap:5px;align-items:center;font-size:11.5px;color:#7C7C85;padding-bottom:9px;white-space:nowrap}
+.kb-edv>span{font-size:22px;color:#6A6A72;font-weight:700}.kb-edv b{font-size:var(--fs,58px);letter-spacing:-.065em;line-height:1;transition:color .3s ease}.kb-edv small{align-self:flex-end;margin-left:auto;display:flex;gap:5px;align-items:center;font-size:11.5px;color:#7C7C85;padding-bottom:9px;white-space:nowrap}
 .kb-f{margin-top:16px}.kb-f>.kb-lab{margin:0 4px 7px}
 .kb-pill{min-height:52px;border-radius:99px;border:1px solid #3A3A40;display:flex;align-items:center;gap:11px;padding:0 18px;font-size:15px;font-weight:700;cursor:pointer;background:#0D0D10;position:relative;transition:border-color .25s ease}
 .kb-pill:has(>.kb-cdot:first-child,>.kb-av:first-child){padding-left:13px}.kb-pill>.tx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-pill small{font-weight:500;color:#7C7C85;font-size:12.5px}.kb-pill .mu{color:#7C7C85;font-weight:500}.kb-pill>svg:last-child{color:#8A8A93;flex:none}
