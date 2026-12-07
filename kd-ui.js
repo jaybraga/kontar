@@ -998,7 +998,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 (function () {
   'use strict';
   const KD = window.KD;
-  const FG = '#F2F0EB', COLW = 260, ITH = 46, GAP = 7, PAD = 7, SCP = 3, MARG = 12, IRAD = 16, BRD = 1, TRK = 16;
+  const FG = '#F2F0EB', COLW0 = 260, ITH = 46, GAP = 7, PAD = 7, SCP = 3, MARG = 12, IRAD = 16, BRD = 1, TRK = 16;
   const EM = 'cubic-bezier(.65,0,.35,1)', ES = 'cubic-bezier(.2,.7,.2,1)';
   const CHEV = 'M6 9l6 6 6-6', CHECK = 'M5 12.5L10 17L19 7';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -1079,6 +1079,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const chrome = (PAD + BRD) * 2, cap = Math.floor(innerHeight * 0.5 / k) - chrome;
     // não cabe tudo: a altura para com a última linha 2/3 à mostra, bem embaixo do degradê (fica claro que rola)
     let Hin = G; if (G > cap) { const st = ITH + GAP, n = Math.max(1, Math.floor((cap - SCP - ITH * 2 / 3) / st)); Hin = SCP + n * st + Math.round(ITH * 2 / 3); }
+    const COLW = o.colw || COLW0;   // o celular passa a largura do campo (src/bolso-tx.js)
     const Wbox = cols * COLW + (cols - 1) * GAP + SCP * 2 + chrome;
 
     const layer = document.createElement('div'); layer.setAttribute('data-pdd', '1');
@@ -6831,22 +6832,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     else { const dias = {}; (d.dias || []).forEach(x => { dias[String(x[0]).slice(0, 10)] = Number(x[2]) || 0; }); S.xt = { rows, pend: (d.pend || []).map(x => linha(x, d.flags)), dias, tot: Number(d.tot) || 0, n: d.n || 0, top: d.top || null, fim: rows.length >= (d.nLista || 0) }; }
     desenha(false);
   }
-  const pendentes = () => (S.xt ? S.xt.pend : []).filter(r => r.stPend !== false && r.pend !== false && !(comp().state.cats || {})[r.id]);
-
-  /* ---------------- sugestões do Pra revisar: o que esse lugar costuma ser ---------------- */
-  function chances(r) {
-    const cont = {}; let tot = 0;
-    if (KD.leve && !KD.leve()) {
-      const k = KD.norm(r.e); (M().rows || []).forEach(x => { if (x.id !== r.id && !x.stPend && x.c && x.c !== 'Outros' && KD.norm(x.e) === k) { cont[x.c] = (cont[x.c] || 0) + 1; tot++; } });
-    }
-    if (!tot) { const e = (M().est || []).find(x => KD.norm(x.nome) === KD.norm(r.e)); if (e && e.cat && e.cat !== 'Outros') { cont[e.cat] = 3; tot = 3; (e.mix || '').split(' / ').filter(c => c && c !== e.cat).forEach(c => { cont[c] = 1; tot++; }); } }
-    let lista = Object.entries(cont).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, n]) => ({ c, n, p: Math.round(n / tot * 100) }));
-    if (!lista.length) {   // lugar novo: as categorias que você mais usa
-      const uso = {}; (M().rows || []).forEach(x => { if (x.c && x.c !== 'Outros' && !x.stPend) uso[x.c] = (uso[x.c] || 0) + 1; });
-      lista = Object.entries(uso).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => ({ c, n: 0, p: null }));
-    }
-    return lista;
-  }
+  const pendentes = () => (B.tx ? B.tx.pend() : []);   // Pra revisar: todos os pendentes (src/bolso-tx.js)
 
   /* ---------------- telas ---------------- */
   const dock = on => '<nav class="kb-dock">' + [['inicio', 'home', 'Início'], ['extrato', 'file', 'Extrato']].map(([t, i, l]) => '<a data-k="tela" data-v="' + t + '" class="' + (on === t ? 'on' : '') + '">' + I(i, 22) + l + '</a>').join('')
@@ -6919,74 +6905,12 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + corpo + '</div></div>' + dock('extrato');
   }
 
-  function revisar() {
-    const L = pendentes(); if (!S.xt && !B._xb) { B._xb = 1; buscaExtrato().catch(e => console.error(e)).finally(() => { B._xb = 0; }); }
-    const r = L[0];
-    if (!r) return '<div class="kb-tela"><div class="kb-rolo"><div ' + s() + '><h2 class="kb-h2">Pra revisar</h2></div><div class="main"><div class="kb-ok">' + I('check', 28) + '<b>Tudo revisado</b><p>Nada esperando categoria nos últimos 3 meses.</p></div></div></div></div>' + dock('revisar');
-    const ch = chances(r); if (!S.revEsc || S.revId !== r.id) { S.revId = r.id; S.revEsc = ch[0] ? ch[0].c : null; }
-    const cls = ['a', 'b', 'c'];
-    return '<div class="kb-tela"><div class="kb-rolo"><div ' + s() + '><h2 class="kb-h2">Pra revisar</h2><p class="kb-sub">1 de ' + L.length + ' · o Kontar aprende com a sua escolha.</p></div>'
-      + '<div ' + s() + '><div class="kb-rev">' + linhaTx(r) + '</div></div>'
-      + '<div class="main"><div class="kb-rat">' + ch.map((x, i) => '<div class="rt ' + cls[i] + (S.revEsc === x.c ? ' on' : '') + '" data-k="revesc" data-v="' + esc(x.c) + '"><div><b>' + (x.p != null ? x.p + '%' : esc(x.c)) + '</b><small>' + (x.p != null ? esc(x.c) : 'das mais usadas') + '</small></div><span>' + (x.n ? x.n + (x.n === 1 ? ' parecido' : ' parecidos') : '') + '</span></div>').join('') + '</div></div>'
-      + '<div ' + s() + '><a class="kb-link" data-k="abre" data-v="' + esc(r.id) + '">Outra categoria</a></div>'
-      + '<div ' + s() + '><div class="kb-slide" data-k="revok"><i>' + I('check', 20) + '</i><b>Confirmar' + (S.revEsc ? ' ' + esc(S.revEsc) : '') + '</b><span>›››</span></div><a class="kb-link mu" data-k="revpula">Pular</a></div>'
-      + '</div></div>' + dock('revisar');
-  }
-
-  function nova() {
-    const N = S.nova, cat = N.catId && M().catById[N.catId], fonte = N.cardId ? (M().cardById || {})[N.cardId] : N.accId ? (M().accById || {})[N.accId] : null;
-    const fn = fonte ? (fonte.n || fonte.nick || fonte.nome) : null;
-    return '<div class="kb-tela kb-nova"><div class="kb-rolo"><div ' + s() + '><div class="kb-hd"><span class="kb-round" data-k="fecha">' + I('x') + '</span><b>' + (N.notaDe ? 'Nova com a nota' : 'Nova transação') + '</b><span class="kb-round" data-k="scan">' + I('scan', 18) + '</span></div></div>'
-      + '<div ' + s() + '><div class="kb-seg">' + [['saida', 'Saída'], ['entrada', 'Entrada']].map(([k, l]) => '<i data-k="ndir" data-v="' + k + '" class="' + (N.dir === k ? 'on' : '') + '">' + l + '</i>').join('') + '</div></div>'
-      + '<div class="main"><div class="kb-valor" data-k="teclado"><span>R$</span><b>' + n2(N.cent / 100) + '</b></div></div>'
-      + '<div ' + s() + '><label class="kb-campo">' + I('pen') + '<input data-in="nnome" value="' + esc(N.nome) + '" placeholder="Onde ou o quê?" autocomplete="off"></label></div>'
-      + '<div ' + s() + '><div class="kb-campo" data-k="pcat">' + (cat ? '<i class="kb-dot" style="background:' + (cat.cor || '#78788A') + '"></i>' + esc(cat.nome) : I('tag') + '<span class="mu">Categoria</span>') + I('down') + '</div></div>'
-      + '<div ' + s() + '><div class="kb-campo" data-k="pfonte">' + I('card') + (fn ? esc(fn) + (N.accId ? ' · Pix' : '') : '<span class="mu">Cartão ou conta</span>') + I('down') + '</div></div>'
-      + '<div ' + s() + '><label class="kb-campo">' + I('cal') + '<input type="date" data-in="ndata" value="' + esc(N.iso) + '"></label></div>'
-      + '</div></div>'
-      + '<div class="kb-teclado s" style="--d:300ms">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'].map(k => '<i data-k="tecla" data-v="' + k + '">' + k + '</i>').join('') + '<i class="salvar" data-k="nsalva">' + (S.salvando ? 'SALVANDO…' : 'SALVAR') + '</i></div>';
-  }
-
   function scan() {
     return '<div class="kb-cam"><div data-camslot></div></div><div class="kb-camtop s" style="--d:140ms"><span class="kb-round" data-k="fecha">' + I('x') + '</span><b>Escanear nota</b><span style="width:42px"></span></div>'
       + '<div class="kb-mira main"><i></i><i></i><i></i><i></i>' + (S.cam ? '<s></s>' : '') + '</div>'
       + '<div class="kb-camhint s" style="--d:280ms"><div class="kb-placa"><span class="seta">' + I(S.lendo ? 'file' : 'scan', 18) + '</span><div><b>' + esc(S.lendo || (S.cam ? 'Aponte para o QR Code' : S.camErr || 'Ligando a câmera…')) + '</b><small>' + (S.lendo ? 'Um instante' : 'A leitura é automática') + '</small></div></div></div>'
       + '<div class="kb-digita s" style="--d:350ms" data-k="nova">' + I('pen', 18) + 'Digitar à mão</div>'
       + '<div class="kb-outras s" style="--d:420ms"><label>' + I('img', 24) + 'Foto<input type="file" accept="image/*" data-in="arq" hidden></label><label>' + I('clip', 24) + 'PDF ou XML<input type="file" accept=".pdf,.xml,application/pdf,text/xml,application/xml" data-in="arq" hidden></label><span data-k="colar">' + I('link', 24) + 'Colar link</span></div>';
-  }
-
-  function nota() {
-    const N = S.nota, m = N.match, tot = N.itens.reduce((a, i) => a + i.valor, 0), desc = Math.round(((N.nota.total || tot) - tot) * 100) / 100;
-    const quando = N.nota.emitida_em ? ddmm(N.nota.emitida_em) : '';
-    const itens = N.itens.map((it, i) => '<div class="kb-li"><span class="kb-bul">' + String(i + 1).padStart(2, '0') + '</span><div><b>' + esc(it.nome) + '</b><small>' + esc(String(it.qtd).replace('.', ',') + ' ' + (it.un || 'un').toLowerCase()) + '</small></div><span>' + n2(it.valor) + '</span></div>').join('')
-      + (Math.abs(desc) >= 0.01 ? '<div class="kb-li"><span></span><div><b class="' + (desc < 0 ? 'in' : '') + '">' + (desc < 0 ? 'Desconto' : 'Outros valores') + '</b></div><span class="' + (desc < 0 ? 'in' : '') + '">' + (desc < 0 ? '−' : '') + n2(desc) + '</span></div>' : '');
-    const placa = S.alvo ? '<div class="kb-placa"><span class="seta">' + I('chev', 18) + '</span><div><b>Vai para ' + esc(S.alvo.e) + '</b><small>' + esc(S.alvo.k || '') + ' · ' + ddmm(S.alvo.iso) + ' · ' + brl(S.alvo.total) + '</small></div></div>'
-      : m ? '<div class="kb-placa"><span class="seta">' + I('chev', 18) + '</span><div><b>Já está no extrato</b><small>' + esc(m.row.k || '') + ' · ' + ddmm(m.row.iso) + ' · ' + (m.conf === 'provavel' ? 'mesmo valor, dia e nome' : 'mesmo valor e dia') + '</small></div></div>' : '';
-    const ja = S.alvo || (m && m.row), anexar = ja && ja.items && ja.items.length ? 'Deslize para trocar os itens' : 'Deslize para anexar';
-    return '<div class="kb-tela"><div class="kb-rolo" style="padding-bottom:170px"><div ' + s() + '><div class="kb-hd"><span class="kb-round" data-k="fecha">' + I('x') + '</span>' + (N.nota.url ? '<a class="kb-azul" href="' + esc(N.nota.url) + '" target="_blank" rel="noopener">Nota original</a>' : '<span></span>') + '</div></div>'
-      + '<div ' + s() + '><div class="kb-nt"><small>' + (N.nota.chave_acesso && N.nota.chave_acesso.slice(20, 22) === '65' ? 'NFC-e' : 'Nota fiscal') + (quando ? ' · ' + quando : '') + '</small><h3>' + esc(N.nome || 'Nota fiscal') + '</h3><div class="v"><span>R$</span>' + n2(N.nota.total || tot) + '</div></div></div>'
-      + (placa ? '<div ' + s() + '>' + placa + '</div>' : '')
-      + '<div class="main"><div class="kb-grp"><span class="kb-lab">' + N.itens.length + (N.itens.length === 1 ? ' item' : ' itens') + '</span><div class="kb-lista">' + itens + '</div>'
-      + (N.nota.chave_acesso ? '<div class="kb-cod"><i></i>' + esc(N.nota.chave_acesso.replace(/(\d{4})/g, '$1 ').trim()) + '</div>' : '') + '</div></div>'
-      + '</div></div>'
-      + '<div class="kb-pe s" style="--d:420ms">' + (ja ? '<div class="kb-slide" data-k="anexa"><i>' + I('clip', 20) + '</i><b>' + (S.salvando ? 'Salvando…' : anexar) + '</b><span>›››</span></div>' + (S.alvo ? '' : '<a class="kb-link" data-k="notanova">Criar como nova</a>') : '<div class="kb-slide" data-k="notanova"><i>' + I('plus', 20) + '</i><b>Deslize para criar</b><span>›››</span></div><a class="kb-link mu" data-k="fecha">Cancelar</a>') + '</div>';
-  }
-
-  /* folha de um lançamento: categoria e anexar nota */
-  function folha() {
-    const r = S.folha; if (!r) return '';
-    const v = r.amt != null ? r.amt : -(r.out || 0) + (r.inn || 0), esc1 = S.folhaCat || r.catId;
-    return '<div class="kb-veu" data-k="ffecha"></div><div class="kb-folha"><div class="alca"></div><div class="kb-hdf"><span class="kb-lab">' + esc(r.t || '') + ' · ' + esc(r.origem === 'open_finance' ? 'Open Finance' : r.origem === 'manual' ? 'Manual' : 'Extrato') + '</span><span class="kb-round" data-k="ffecha">' + I('x', 18) + '</span></div>'
-      + '<div class="fn">' + esc(r.e) + '</div><div class="fv' + (v > 0 ? ' in' : '') + '">' + sinal(v) + '</div><div class="fs">' + ddmm(r.iso) + ' · ' + esc(r.k || '') + (r.items && r.items.length ? ' · ' + r.items.length + ' itens da nota' : '') + '</div>'
-      + '<span class="kb-lab" style="margin-top:18px">Categoria</span><div class="kb-cats">' + cats().map(c => '<span data-k="fcat" data-v="' + c.id + '" class="' + (esc1 === c.id ? 'on' : '') + '"><i style="background:' + (c.cor || '#78788A') + '"></i>' + esc(c.nome) + '</span>').join('') + '</div>'
-      + '<div class="kb-2b"><span class="kb-btn" data-k="fnota">' + I('scan', 18) + (r.items && r.items.length ? 'Trocar nota' : 'Anexar nota') + '</span><span class="kb-btn f" data-k="fsalva">' + (S.salvando ? 'Salvando…' : 'Salvar') + '</span></div></div>';
-  }
-  /* escolher categoria ou fonte na Nova */
-  function picker() {
-    if (!S.pick) return '';
-    const L = S.pick === 'cat' ? cats().map(c => ['c' + c.id, c.nome, c.cor]) : (M().cards || []).filter(c => !c.arq).map(c => ['k' + c.id, (c.nick || c.n) + ' · crédito', c.destaque || c.cor]).concat((M().accs || []).filter(a => a.ativo !== false).map(a => ['a' + a.id, a.nome + ' · Pix/débito', a.destaque || a.cor]));
-    return '<div class="kb-veu" data-k="pfecha"></div><div class="kb-folha"><div class="alca"></div><div class="kb-hdf"><b>' + (S.pick === 'cat' ? 'Categoria' : 'Cartão ou conta') + '</b><span class="kb-round" data-k="pfecha">' + I('x', 18) + '</span></div><div class="kb-plist">'
-      + L.map(x => '<a data-k="pesc" data-v="' + x[0] + '"><i style="background:' + (x[2] || '#78788A') + '"></i>' + esc(x[1]) + '</a>').join('') + '</div></div>';
   }
 
   /* ---------------- desenhar ---------------- */
@@ -6999,15 +6923,18 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       const vp = document.querySelector('meta[name=viewport]'); if (vp) vp.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
       root.addEventListener('click', clique); root.addEventListener('input', digita); root.addEventListener('change', muda);
       root.addEventListener('scroll', rolou, true);
+      root.addEventListener('pointerdown', e => { if (B.tx && e.target.closest('[data-slide] i')) B.tx.slide(e); });
+      root.addEventListener('focusin', e => { if (B.tx && e.target.dataset.in) B.tx.foco(e.target.dataset.in, true); });
+      root.addEventListener('focusout', e => { if (B.tx && e.target.dataset.in) B.tx.foco(e.target.dataset.in, false); });
       root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.in === 'xq') { e.target.blur(); } });
     }
     const rolo = root.querySelector('.kb-rolo'), y = rolo && !anima ? rolo.scrollTop : 0, foco = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.in;
     di = 0;
     let h;
-    try { h = S.tela === 'extrato' ? extrato() : S.tela === 'revisar' ? revisar() : S.tela === 'nova' ? nova() : S.tela === 'scan' ? scan() : S.tela === 'nota' ? nota() : inicio(); }
+    try { h = S.tela === 'extrato' ? extrato() : S.tela === 'revisar' ? B.tx.revisar() : S.tela === 'tx' && S.ed ? B.tx.tela() : S.tela === 'scan' ? scan() : inicio(); }
     catch (e) { console.error('[kontar] celular', e); h = '<div class="kb-tela"><div class="kb-rolo"><div class="kb-vazio">Algo deu errado nesta tela.<br><a class="kb-link" data-k="tela" data-v="inicio">Voltar ao início</a></div></div></div>' + dock(''); }
     root.className = anima ? 'go' : '';
-    root.innerHTML = '<div class="kb-sb"></div>' + h + folha() + picker() + (S.msg ? '<div class="kb-toast">' + esc(S.msg) + '</div>' : '');
+    root.innerHTML = '<div class="kb-sb"></div>' + h + (S.msg ? '<div class="kb-toast">' + esc(S.msg) + '</div>' : '');
     const r2 = root.querySelector('.kb-rolo'); if (r2 && y) r2.scrollTop = y;
     if (foco) { const el = root.querySelector('[data-in="' + foco + '"]'); if (el && el.type !== 'file') { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } }
     if (S.tela === 'scan') camLiga(); else camDesliga();
@@ -7020,10 +6947,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (!novo && S.xt && KD._ver !== B._verX) { B._verX = KD._ver; S.xt = null; }   // dados mudaram: busca o extrato de novo
     if (novo) B._verX = KD._ver;
     desenha(novo);
-    if (!S.xt && !B._xb) { B._xb = 1; buscaExtrato().catch(e => console.error(e)).finally(() => { B._xb = 0; }); }   // pendentes para o aviso e o selo do Revisar
+    if (KD._ver !== B._verP) { B._verP = KD._ver; if (B.tx) B.tx.buscaPend(); }   // pendentes para o aviso e o selo do Revisar
   };
   mq.addEventListener && mq.addEventListener('change', () => { sigData = ''; B.atualiza(); });
-  const vai = tela => { S.tela = tela; S.folha = null; S.pick = null; S.msg = ''; desenha(true); };
+  const vai = tela => { S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
   const aviso = t => { S.msg = t; desenha(false); clearTimeout(B._tm); B._tm = setTimeout(() => { S.msg = ''; desenha(false); }, 3200); };
   function rolou(e) {
     const el = e.target; if (!el.classList || !el.classList.contains('kb-rolo')) return;
@@ -7031,18 +6958,12 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
 
   /* ---------------- ações ---------------- */
-  const acha = id => (S.xt && (S.xt.rows.concat(S.xt.pend).find(r => r.id === id))) || M().rowById[id] || null;
-  async function abre(id) { let r = acha(id); if (!r && KD.buscaLinha) { try { r = await KD.buscaLinha(id); } catch (e) { console.error(e); } } if (!r) return aviso('Não achei esse lançamento.'); S.folha = r; S.folhaCat = null; desenha(false); }
-  const dadosDe = r => ({ id: r.id, nome: r.e, obs: r.obs || '', iso: r.iso, cardId: r.cardId || null, accId: r.accId || null, catId: null });
-  async function salva(d, ok) {
-    if (demo()) return aviso('Conta de demonstração: nada é salvo.');
-    if (S.salvando) return; S.salvando = true; desenha(false);
-    try { await KD.txSave(comp(), d); S.salvando = false; ok(); }
-    catch (e) { console.error('[kontar] celular salvar', e); S.salvando = false; aviso('Não consegui salvar. Tente de novo.'); }
-  }
+  const acha = id => (S.xt && (S.xt.rows.concat(S.xt.pend).find(r => r.id === id))) || (B.tx && (S.pendAll || []).find(r => r.id === id)) || M().rowById[id] || null;
+  async function abre(id) { let r = acha(id); if (!r && KD.buscaLinha) { try { r = await KD.buscaLinha(id); } catch (e) { console.error(e); } } if (!r) return aviso('Não achei esse lançamento.'); B.tx.edita(r); }
   function clique(e) {
     const a = e.target.closest('[data-k]'); if (!a) return;
-    const k = a.dataset.k, v = a.dataset.v, N = S.nova;
+    const k = a.dataset.k, v = a.dataset.v;
+    if (B.tx && B.tx.clique(k, v, a)) return;   // criar, editar e revisar (src/bolso-tx.js)
     if (k === 'tela') return vai(v);
     if (k === 'gmodo') { S.gModo = v; return desenha(false); }
     if (k === 'smodo') { S.sModo = v; return desenha(false); }
@@ -7051,51 +6972,27 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (k === 'desk') { try { localStorage.setItem('kontar:bolso', '0'); } catch (err) {} location.reload(); return; }
     if (k === 'xp') { S.xp = v; S.xt = null; return desenha(false); }
     if (k === 'abre') return abre(v);
-    if (k === 'ffecha') { S.folha = null; return desenha(false); }
-    if (k === 'fcat') { S.folhaCat = v; return desenha(false); }
-    if (k === 'fsalva') { const r = S.folha, d = dadosDe(r); d.catId = S.folhaCat || null; if (!d.catId) { S.folha = null; return desenha(false); } return salva(d, () => { S.folha = null; aviso('Salvo.'); }); }
-    if (k === 'fnota') { S.alvo = S.folha; S.folha = null; return vai('scan'); }
-    if (k === 'revesc') { S.revEsc = v; return desenha(false); }
-    if (k === 'revpula') { const L = pendentes(); if (L[0]) { S.xt.pend = S.xt.pend.filter(x => x.id !== L[0].id).concat([L[0]]); } return desenha(true); }
-    if (k === 'revok') { const r = pendentes()[0], c = r && M().catByName[S.revEsc]; if (!r || !c) return; const d = dadosDe(r); d.catId = c.id; return salva(d, () => { S.xt.pend = S.xt.pend.filter(x => x.id !== r.id); S.revEsc = null; desenha(true); }); }
     if (k === 'scan') { S.alvo = null; return vai('scan'); }
-    if (k === 'nova') { S.nova = { dir: 'saida', cent: 0, nome: '', catId: null, cardId: null, accId: null, iso: iso(KD.today) }; return vai('nova'); }
-    if (k === 'fecha') { S.nota = null; S.alvo = null; return vai('inicio'); }
-    if (k === 'ndir') { N.dir = v; return desenha(false); }
-    if (k === 'tecla') { if (v === '⌫') N.cent = Math.floor(N.cent / 10); else if (N.cent < 1e9) N.cent = N.cent * (v === '00' ? 100 : 10) + (v === '00' ? 0 : Number(v)); return desenha(false); }
-    if (k === 'pcat' || k === 'pfonte') { S.pick = k === 'pcat' ? 'cat' : 'fonte'; return desenha(false); }
-    if (k === 'pfecha') { S.pick = null; return desenha(false); }
-    if (k === 'pesc') { const t = v[0], id = v.slice(1); if (t === 'c') N.catId = id; else if (t === 'k') { N.cardId = id; N.accId = null; } else { N.accId = id; N.cardId = null; } S.pick = null; return desenha(false); }
-    if (k === 'nsalva') {
-      if (!(N.cent > 0)) return aviso('Digite o valor.'); if (!N.nome.trim()) return aviso('Diga onde foi ou o que é.');
-      const d = { isNew: true, nome: N.nome.trim(), totalV: N.cent / 100, dir: N.dir, meio: 'pix', iso: N.iso, cardId: N.cardId, accId: N.accId, catId: N.catId, obs: '' };
-      if (N.notaDe) Object.assign(d, { notaDirty: true, nota: N.notaDe.nota, itens: N.notaDe.itens, partes: [], partesDirty: false });
-      return salva(d, () => { S.nota = null; vai('inicio'); aviso('Transação criada.'); });
-    }
+    if (k === 'nova') return B.tx.nova();
+    if (k === 'fecha') { const volta = S.alvo === 'ed' && S.ed; S.alvo = null; return vai(volta ? 'tx' : 'inicio'); }
     if (k === 'colar') return colar();
-    if (k === 'anexa') { const r = S.alvo || S.nota.match.row, d = dadosDe(r); Object.assign(d, { notaDirty: true, nota: S.nota.nota, itens: S.nota.itens, partes: [], partesDirty: false }); return salva(d, () => { S.nota = null; S.alvo = null; vai('inicio'); aviso('Itens anexados.'); }); }
-    if (k === 'notanova') { const NN = S.nota; S.nova = { dir: 'saida', cent: Math.round((NN.nota.total || NN.itens.reduce((x, i) => x + i.valor, 0)) * 100), nome: NN.nome || '', catId: null, cardId: null, accId: null, iso: (NN.nota.emitida_em || iso(KD.today)).slice(0, 10), notaDe: { nota: NN.nota, itens: NN.itens } }; return vai('nova'); }
   }
   function digita(e) {
     const k = e.target.dataset.in; if (!k) return;
+    if (B.tx && B.tx.digita(k, e.target)) return;
     if (k === 'xq') { S.xq = e.target.value; clearTimeout(B._tq); B._tq = setTimeout(() => { S.xt = null; desenha(false); }, 350); }
-    if (k === 'nnome') S.nova.nome = e.target.value;
   }
   function muda(e) {
     const k = e.target.dataset.in; if (!k) return;
-    if (k === 'ndata') { S.nova.iso = e.target.value || iso(KD.today); return; }
+    if (B.tx && B.tx.muda(k, e.target)) return;
     if (k === 'arq' && e.target.files && e.target.files[0]) lerArquivo(e.target.files[0]);
   }
 
   /* ---------------- ler a nota ---------------- */
-  const titulo = s2 => String(s2 || '').toLowerCase().replace(/(^|[\s.])([a-zà-ú])/g, (m0, a, b) => a + b.toUpperCase()).replace(/\b(Ltda|S\.?a|Me|Epp|Eireli)\b\.?/gi, '').trim();
   function aceita(nota, itens) {
-    if (!itens.length) { S.lendo = ''; return aviso('Não achei itens nessa nota.'); }
-    const tot = Math.round(itens.reduce((a, i) => a + i.valor, 0) * 100) / 100; nota.total = nota.total || tot;
-    const nome = titulo(nota.emitente) || 'Nota fiscal';
-    let match = null;
-    if (!S.alvo && KD.dup) { const f = KD.dup.find({ nome: nota.emitente || nome, valor: nota.total, dir: 'saida', iso: (nota.emitida_em || iso(KD.today)).slice(0, 10) }); match = f[0] || null; }
-    S.nota = { nota, itens, nome, match }; S.lendo = ''; vai('nota');
+    S.lendo = '';
+    if (!itens.length) return aviso('Não achei itens nessa nota.');
+    B.tx.aceita(nota, itens);   // abre o editor: anexa à compra que já está no extrato ou cria uma nova
   }
   async function lerLink(url) {
     S.lendo = 'Lendo a nota…'; camDesliga(); desenha(false);
@@ -7166,11 +7063,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) camDesliga(); else if (S.tela === 'scan' && root) camLiga(); });
 
+  B._u = { S, esc, n2, brl, I, iso, ddmm, marca, desenha, vai, aviso, linha, dock, s: () => s() };   // peças pro src/bolso-tx.js
+
   /* ---------------- estilo (mockup v4) ---------------- */
   const CSS = `
 html.kb-on,html.kb-on body{background:#000!important;overflow:hidden!important;height:100%}
 html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1440px;pointer-events:none;visibility:hidden}
-#kb{position:fixed;inset:0;z-index:2147480000;background:#000;color:#F2F0EB;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden}
+#kb{position:fixed;inset:0;z-index:9000;background:#000;color:#F2F0EB;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden}
 :where(#kb) *{box-sizing:border-box;margin:0;padding:0}:where(#kb) svg{display:block;flex:none}:where(#kb) a{color:inherit;text-decoration:none;cursor:pointer}
 :where(#kb) input{font:inherit;color:inherit;background:none;border:0;outline:0;min-width:0;flex:1;font-size:16px}
 #kb input::placeholder{color:#7C7C85}#kb input[type=date]{color-scheme:dark}
@@ -7340,4 +7239,474 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 #kb.go .kb-barras u{animation:kbcresce 1.75s cubic-bezier(.65,0,.35,1) both}
 @media (prefers-reduced-motion:reduce){#kb.go *{animation:none!important}}
 `;
+})();
+
+/* Kontar · celular: criar, editar e revisar transações (refeito em 06/12/2026, depois do primeiro teste do Jay).
+   Tudo o que o painel do computador (src/txpanel.js) edita, em uma coluna: estabelecimento com busca, valor e direção,
+   tipo (gasto, movimentação, fatura paga, ignorar), categoria, é trabalho (+ "sempre que vier daqui"), cartão ou conta,
+   forma de pagamento, parcelas, data, observação, nota fiscal com itens, dividir por categoria e excluir.
+   Escolhas de uma opção são dropdowns (KD.pdd, o mesmo do computador, com a opção atual em cima do campo).
+   O salvar é o mesmo do computador (KD.txSave, KD.tipos, KD.txDelete). */
+(function () {
+  'use strict';
+  const KD = window.KD, B = KD.bolso; if (!B || !B._u) return;
+  const U = B._u, S = U.S, esc = U.esc, n2 = U.n2, brl = U.brl, I = U.I, desenha = U.desenha;
+  const TX = (B.tx = {});
+  const M = () => KD.M, TP = () => KD.tipos, demo = () => KD.isDemo && KD.isDemo();
+  const hoje = () => U.iso(KD.today);
+  const P2 = {
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    mala: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><path d="m3 3 18 18"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    obs: '<path d="M4 6h16M4 12h16M4 18h10"/>', mv: '<path d="M7 4 3 8l4 4M3 8h13M17 20l4-4-4-4M21 16H8"/>',
+    cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L22 7H5"/>',
+    fat: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M14 15l2 2 4-4"/>', home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+    split: '<path d="M6 3v6a6 6 0 0 0 6 6 6 6 0 0 1 6 6M18 3v6a6 6 0 0 1-3 5.2"/>', minus: '<path d="M5 12h14"/>'
+  };
+  const J = (k, s) => P2[k] ? '<svg width="' + (s || 20) + '" height="' + (s || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + P2[k] + '</svg>' : I(k, s);
+
+  /* ---------------- categorias, cartões e contas ---------------- */
+  const cnome = id => (id && M().catById[id] && M().catById[id].nome) || null;
+  const cid = n => (n && M().catByName[n] && M().catByName[n].id) || null;
+  const ccor = n => { try { return (n && KD.comp.cor(n)) || '#78788A'; } catch (e) { return '#78788A'; } };
+  const cico = n => { try { return "url('" + KD.comp.constructor.uri(KD.comp.icSvg(n), '#000') + "')"; } catch (e) { return 'none'; } };
+  const cdot = (n, sz) => n ? '<span class="kb-cdot" style="width:' + sz + 'px;height:' + sz + 'px;background:' + ccor(n) + '"><i style="background-image:' + cico(n) + '"></i></span>' : '<span class="kb-cdot vz" style="width:' + sz + 'px;height:' + sz + 'px"></span>';
+  const catItens = () => KD.comp.cats().map(n => ({ v: cid(n), n, cor: ccor(n), dot: cdot(n, 26) })).filter(x => x.v);
+  const chip = (bank, cor) => { try { return KD.logo.slot(KD.bancoMae(bank), { forma: 'compacta', fundo: 'escuro', estilo: 'cor' }, 18, 34, cor); } catch (e) { return '<span class="kb-cdot" style="width:26px;height:26px;background:' + (cor || '#3A3A40') + '"></span>'; } };
+  const CART = '<rect x="2.5" y="5" width="19" height="14" rx="2.6"/><path d="M2.5 9.6h19"/><path d="M6.2 14.6h3.4"/><path d="M14.6 14.6h3.2"/>';
+  function fontes(so) {   // mesma ordem do computador: por banco (alfabética), e dentro do banco conta → cartão → reserva
+    const TI = (KD.contas && KD.contas._u && KD.contas._u.TIPO_ICO) || {}, alfa = (a, b) => String(a).localeCompare(String(b), 'pt-BR'), bm = KD.bancoMae || (x => x), ord = { conta: 0, cartao: 1, reserva: 2 };
+    const L = (so === 'contas' ? [] : M().cards.map(c => ({ v: 'c:' + c.id, n: c.nick || c.n, sub: 'cartão', t: 'cartao', ico: CART, cor: c.cor, bank: c.bank })))
+      .concat(so === 'cartoes' ? [] : M().accs.map(a => { const inv = a.tipo === 'investimento'; return { v: 'a:' + a.id, n: a.nome, sub: inv ? 'reserva' : 'conta', t: inv ? 'reserva' : 'conta', ico: TI[inv ? 'poupanca' : a.tipo] || TI.corrente || '', cor: a.cor, bank: a.bank }; }));
+    return L.sort((x, y) => alfa(bm(x.bank), bm(y.bank)) || ord[x.t] - ord[y.t] || alfa(x.n, y.n)).map(o => Object.assign(o, { dot: chip(o.bank, o.cor) }));
+  }
+  const fonteDe = E => { if (E.cardId) { const c = M().cardById[E.cardId]; return c && { n: c.nick || c.n, sub: 'cartão', bank: c.bank, cor: c.cor }; } if (E.accId) { const a = M().accs.find(x => x.id === E.accId); return a && { n: a.nome, sub: a.tipo === 'investimento' ? 'reserva' : 'conta', bank: a.bank, cor: a.cor }; } return null; };
+  /* dropdown do computador (KD.pdd) com a largura do campo: a opção atual abre exatamente em cima dele */
+  function drop(el, itens, atual, onPick) {
+    if (!el || !KD.pdd) return; const w = el.getBoundingClientRect().width;
+    KD.pdd.open(el, { itens, atual, cols: 1, colw: Math.max(200, Math.round(w) - 22), morph: false, onPick: v => { onPick(v); desenha(false); } });
+  }
+
+  /* ---------------- estado do editor ---------------- */
+  const CHV = ['nome', 'obs', 'iso', 'cardId', 'accId', 'catId', 'totalV', 'dir', 'meio', 'parc', 'parcAd', 'itens', 'partes', 'trab', 'sempre', 'tipo', 'fcard', 'mvPara', 'parSel'];
+  const chave = E => JSON.stringify(CHV.map(k => E[k] === undefined ? null : E[k]).concat([E.nota && E.nota.url, E.nota && E.nota.chave_acesso]));
+  const chavesDe = row => { const e = row && M().estByName && M().estByName[row.e]; return [...new Set([].concat(e && e.chaves || [], row && row.chave ? [row.chave] : []).filter(Boolean))]; };
+  const sempreDe = row => chavesDe(row).some(k => ((M().maByChave || {})[k] || {}).sempre_trabalho);
+  const editavel = E => E.isNew || E.row.origem === 'manual';   // extrato e Open Finance: valor e direção vêm do banco
+  const total = E => editavel(E) ? (E.totalV || 0) : (E.row.total || 0);
+  const adiantavel = E => { const r = E.row; return !!(r && !E.isNew && !r.pc && E.cardId && r.out > 0); };
+  const sujo = E => E.isNew ? !!((E.nome || '').trim() || E.totalV || E.itens.length || (E.obs || '').trim()) : chave(E) !== E.base;
+  function edNovo(o) {
+    const E = { isNew: true, row: { e: '', items: [], parts: [] }, nome: '', totalV: 0, dir: 'saida', meio: 'pix', iso: hoje(), cardId: null, accId: null, catId: null, obs: '', trab: false, sempre: false, sempre0: false, parc: 1, parcAd: 1, itens: [], partes: [], nota: null, notaDirty: false, partesDirty: false };
+    if (TP()) TP().init(E, {});
+    Object.assign(E, o || {}); E.base = chave(E); return E;
+  }
+  function edDe(row) {
+    const idx = {}; (row.items || []).forEach((i, k) => { idx[i.id] = k; });
+    const E = { isNew: false, row, nome: row.e, obs: row.obs || '', iso: row.iso, cardId: row.cardId || null, accId: row.accId || null, catId: row.catId || cid(row.c), totalV: row.total || 0,
+      dir: (row.amt < 0 || row.out > 0) ? 'saida' : 'entrada', meio: row.meio, parc: 1, parcAd: row.x || 1, trab: !!row.trab,
+      itens: (row.items || []).map(i => ({ nome: i.nome, qtd: i.qtd, un: i.un, valor: i.valor, catId: i.catId || null })),
+      partes: (row.parts || []).filter(p => !p.auto).map(p => { const its = (row.items || []).filter(i => i.partId === p.id).map(i => idx[i.id]); return { catId: p.catId, valor: p.valor, rotulo: p.rotulo || '', itens: its, man: !its.length }; }),
+      nota: row.nota ? { url: row.nota.url, chave_acesso: row.nota.chave_acesso, emitente: row.nota.emitente, cnpj: row.nota.cnpj, emitida_em: row.nota.emitida_em, total: row.nota.total } : null, notaDirty: false, partesDirty: false };
+    E.sempre = E.sempre0 = sempreDe(row);
+    if (TP()) TP().init(E, row);
+    E.base = chave(E); return E;
+  }
+  const abrir = (E, volta) => { S.ed = E; S.edVolta = volta || (S.tela === 'tx' || S.tela === 'scan' ? S.edVolta : S.tela) || 'inicio'; S.edSug = false; S.ask = null; S.edTecla = false; S.alvo = null; U.vai('tx'); };
+  TX.nova = o => { abrir(edNovo(o)); if (!(o && o.totalV)) { S.edTecla = true; desenha(false); } };
+  TX.edita = (row, volta) => abrir(edDe(row), volta);
+
+  /* ---------------- nota lida: anexa à compra que já está no extrato ou cria uma nova ---------------- */
+  const titulo = s2 => String(s2 || '').toLowerCase().replace(/(^|[\s.])([a-zà-ú])/g, (m0, a, b) => a + b.toUpperCase()).replace(/\b(Ltda|S\.?a|Me|Epp|Eireli)\b\.?/gi, '').replace(/\s+/g, ' ').trim();
+  function poeNota(E, nota, itens) {   // itens novos: as partes feitas de itens antigos caem, as partes manuais ficam
+    E.nota = nota; E.itens = itens; E.partes = E.partes.filter(p => p.man); E.notaDirty = true; E.partesDirty = true;
+    if (!E.catId && !E.tipo) { const e = M().estByName && M().estByName[E.nome]; if (e && e.cat) E.catId = cid(e.cat); }
+  }
+  function deNota(nota, itens, cands, i) {
+    const c = cands[i];
+    if (c) { const E = edDe(c.row); poeNota(E, nota, itens); E.fromNota = { cands, i, nota, itens }; return E; }
+    const E = edNovo({ nome: titulo(nota.emitente) || '', totalV: nota.total || 0, iso: String(nota.emitida_em || hoje()).slice(0, 10) });
+    poeNota(E, nota, itens); E.fromNota = { cands, i: -1, nota, itens }; E.base = chave(E); return E;
+  }
+  TX.aceita = (nota, itens) => {
+    const tot = Math.round(itens.reduce((a, i) => a + i.valor, 0) * 100) / 100; nota.total = nota.total || tot;
+    if (S.ed && S.alvo === 'ed') { poeNota(S.ed, nota, itens); S.alvo = null; U.vai('tx'); U.aviso(itens.length + ' itens lidos.'); return; }
+    let cands = [];
+    try { if (KD.dup) cands = KD.dup.find({ nome: nota.emitente || '', valor: nota.total, dir: 'saida', iso: String(nota.emitida_em || hoje()).slice(0, 10) }) || []; } catch (e) { console.error(e); }
+    S.ed = null; abrir(deNota(nota, itens, cands, cands.length ? 0 : -1), 'inicio');
+  };
+
+  /* ---------------- partes (dividir por categoria) ---------------- */
+  const somaPartes = E => E.partes.reduce((a, p) => a + (p.valor || 0), 0);
+  function recalc(E) { E.partes.forEach(p => { if (!p.man) p.valor = Math.round(p.itens.reduce((a, k) => a + ((E.itens[k] || {}).valor || 0), 0) * 100) / 100; }); E.partes = E.partes.filter(p => p.man || p.itens.length); E.partesDirty = true; }
+  const parteDoItem = (E, k) => E.partes.findIndex(p => p.itens.includes(k));
+  function itemCat(E, k, catId) {
+    E.partes.forEach(p => { p.itens = p.itens.filter(x => x !== k); });
+    if (catId) { let p = E.partes.find(q => !q.man && q.catId === catId && !q.rotulo); if (!p) { p = { catId, valor: 0, rotulo: '', itens: [], man: false }; E.partes.push(p); } p.itens.push(k); }
+    E.itens[k].catId = catId || null; recalc(E);
+  }
+
+  /* ---------------- tela do editor ---------------- */
+  const DS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'], MS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  function quando(s) {
+    const d = new Date(String(s).slice(0, 10) + 'T12:00'); if (isNaN(d)) return '—';
+    const h = new Date(hoje() + 'T12:00'), dias = Math.round((h - d) / 864e5), base = String(d.getDate()).padStart(2, '0') + ' ' + MS[d.getMonth()] + (d.getFullYear() !== h.getFullYear() ? ' ' + d.getFullYear() : '');
+    return (dias === 0 ? 'Hoje · ' : dias === 1 ? 'Ontem · ' : DS[d.getDay()].replace(/^./, c => c.toUpperCase()) + ' · ') + base;
+  }
+  const campo = (rot, html, extra) => '<div class="kb-f"' + (extra || '') + '>' + (rot ? '<span class="kb-lab">' + rot + '</span>' : '') + html + '</div>';
+  const pill = (k, dentro, alerta, v) => '<div class="kb-pill' + (alerta ? ' alerta' : '') + '" data-k="' + k + '"' + (v != null ? ' data-v="' + esc(v) + '"' : '') + '>' + dentro + I('down', 18) + '</div>';
+  const TIPOS = [[null, 'cart', 'Gasto', 'Conta nos números, com categoria.'], ['movimentacao', 'mv', 'Mover', 'Entre as suas contas. Não conta como gasto.'], ['fatura', 'fat', 'Fatura', 'Pagamento de cartão. Não conta como gasto.'], ['ignorado', 'eye', 'Ignorar', 'Fica no histórico, riscado, fora de tudo.']];
+  const ORIG = o => o === 'open_finance' ? 'Open Finance' : o === 'importacao' ? 'Importação' : o === 'manual' ? 'Manual' : 'Extrato';
+
+  function sug() {
+    const E = S.ed; if (!E || !S.edSug) return '';
+    const q = (E.nome || '').trim(), nq = KD.norm(q), all = (M().est || []);
+    const L = (nq ? all.filter(e => KD.norm(e.nome).indexOf(nq) >= 0) : all).slice(0, 6), exato = L.some(e => KD.norm(e.nome) === nq);
+    return L.map(e => '<a data-k="edest" data-v="' + esc(e.nome) + '">' + U.marca(e.nome, 30) + '<span>' + esc(e.nome) + '</span><small>' + (e.n || 0) + 'x</small></a>').join('')
+      + (nq && !exato ? '<a class="novo" data-k="edest" data-v="' + esc(q) + '"><span class="kb-cdot vz" style="width:30px;height:30px">' + I('plus', 14) + '</span><span>Usar “' + esc(q) + '”</span></a>' : '');
+  }
+
+  function blocoNota(E) {
+    const t = total(E), its = E.itens, soma = somaPartes(E), resto = Math.max(0, t - soma), over = soma > t + 0.005;
+    const nt = E.nota || {}, cab = '<div class="hd"><span><b>Nota fiscal</b><small>' + (its.length ? its.length + (its.length === 1 ? ' item' : ' itens') + (nt.emitida_em ? ' · ' + U.ddmm(nt.emitida_em) : '') : 'Sem itens ainda') + '</small></span><a class="kb-mini" data-k="edler">' + I('scan', 16) + (its.length ? 'Trocar' : 'Ler nota') + '</a></div>';
+    let h = '';
+    if (its.length) {
+      const sItens = its.reduce((a, i) => a + i.valor, 0), dif = Math.round((t - sItens) * 100) / 100;
+      h += '<div class="kb-lista2">' + its.map((it, k) => { const pi = parteDoItem(E, k), p = E.partes[pi], cn = p && cnome(p.catId);
+        return '<div class="kb-it" data-k="editem" data-v="' + k + '">' + (cn ? cdot(cn, 24) : '<span class="kb-bul">' + String(k + 1).padStart(2, '0') + '</span>') + '<div><b>' + esc(it.nome) + '</b><small>' + esc(String(it.qtd).replace('.', ',') + ' ' + (it.un || 'un').toLowerCase()) + (cn ? ' · ' + esc(cn) : '') + '</small></div><span>' + n2(it.valor) + '</span>' + I('down', 14) + '</div>'; }).join('')
+        + (Math.abs(dif) >= 0.01 ? '<div class="kb-it fixo"><span></span><div><b class="' + (dif < 0 ? 'in' : '') + '">' + (dif < 0 ? 'Desconto' : 'Outros valores') + '</b></div><span class="' + (dif < 0 ? 'in' : '') + '">' + (dif < 0 ? '−' : '') + n2(dif) + '</span><span></span></div>' : '') + '</div>'
+        + '<p class="kb-hint">Toque num item pra colocar numa categoria. Itens da mesma categoria viram uma parte.</p>';
+    }
+    if (E.partes.length) {
+      h += '<div class="kb-pbar">' + E.partes.filter(p => p.valor > 0).map(p => '<i style="flex:' + p.valor + ';background:' + ccor(cnome(p.catId)) + '"></i>').join('') + (resto > 0.004 ? '<i class="rs" style="flex:' + resto + '"></i>' : '') + '</div>'
+        + '<div class="kb-pleg">' + E.partes.map((p, i) => { const cn = cnome(p.catId);
+          if (p.man) return '<div class="kb-pm">' + '<div class="kb-pill sm" data-k="edpcat" data-v="' + i + '">' + cdot(cn, 22) + (cn ? esc(p.rotulo || cn) : '<span class="mu">Categoria</span>') + I('down', 16) + '</div><label class="kb-pv"><span>R$</span><input data-in="edpv" data-i="' + i + '" inputmode="decimal" value="' + (p.valor ? n2(p.valor) : '') + '" placeholder="0,00"></label><a data-k="edprm" data-v="' + i + '" aria-label="Tirar parte">' + I('x', 16) + '</a></div>';
+          return '<div class="kb-pl">' + cdot(cn, 18) + '<span>' + esc(p.rotulo || cn || 'Sem categoria') + '<small>' + p.itens.length + (p.itens.length === 1 ? ' item' : ' itens') + '</small></span><b>' + brl(p.valor) + '</b></div>'; }).join('')
+        + (resto > 0.004 ? '<div class="kb-pl">' + cdot('Outros', 18) + '<span>O que sobra vira Outros</span><b>' + brl(resto) + '</b></div>' : '') + '</div>'
+        + (over ? '<p class="kb-hint alerta">As partes passam do total em ' + brl(soma - t) + '.</p>' : '');
+    }
+    h += '<div class="kb-nacoes"><a class="kb-mini" data-k="edpadd">' + J('split', 16) + 'Adicionar parte</a>' + (its.length ? '<a class="kb-mini mu" data-k="edanotar">Guardar itens só na observação</a>' : '') + '</div>';
+    return '<div class="kb-nota' + (S.edAlerta === 'partes' ? ' alerta' : '') + '">' + cab + h + '</div>';
+  }
+
+  TX.tela = () => {
+    const E = S.ed; if (!E) return '';
+    const s = U.s, tp = E.tipo || null, edv = editavel(E), cn = cnome(E.catId), t = total(E), al = S.edAlerta, fo = fonteDe(E);
+    let h = '<div ' + s() + '><div class="kb-hd"><span class="kb-round" data-k="edfecha" aria-label="Fechar">' + I('x') + '</span><b>' + (E.isNew ? 'Nova transação' : 'Editar') + '</b><span class="kb-round" data-k="edler" aria-label="Ler nota">' + I('scan', 18) + '</span></div></div>';
+    if (E.fromNota) {   // de onde veio a nota: a compra que achei no extrato, ou uma nova
+      const F = E.fromNota, c = F.cands[F.i];
+      h += '<div ' + s() + '>' + (c ? '<div class="kb-placa"><span class="seta">' + I('clip', 18) + '</span><div><b>Anexando à compra do extrato</b><small>' + esc(c.row.k || '') + ' · ' + U.ddmm(c.row.iso) + ' · ' + brl(c.row.total) + ' · ' + (c.conf === 'provavel' ? 'mesmo valor, dia e nome' : 'mesmo valor e data perto') + '</small></div></div>'
+        : '<div class="kb-placa"><span class="seta">' + I('plus', 18) + '</span><div><b>Compra nova</b><small>' + (F.cands.length ? 'Vai criar uma transação com a nota.' : 'Não achei essa compra no extrato. Vai criar uma nova.') + '</small></div></div>')
+        + '<div class="kb-nacoes">' + (c ? '<a class="kb-mini" data-k="ednova1">Não é essa: criar nova</a>' : '') + (F.cands.length > (c ? 1 : 0) ? '<a class="kb-mini" data-k="edcand">' + (c ? 'Outra compra' : 'Anexar a uma compra') + I('down', 14) + '</a>' : '') + '</div></div>';
+    }
+    if (!E.isNew) h += '<div ' + s() + '><span class="kb-lab kb-eye">' + ORIG(E.row.origem) + (E.row.stPend ? ' · pra revisar' : '') + (E.row.proc ? ' · processando' : '') + '</span></div>';
+    // valor
+    const cor = tp ? '#F2F0EB' : cn ? ccor(cn) : '#F2F0EB';
+    h += '<div class="main"><div class="kb-edval">' + (edv && !tp ? '<div class="kb-dir">' + [['saida', 'Saída'], ['entrada', 'Entrada']].map(([k, l]) => '<i data-k="eddir" data-v="' + k + '" class="' + (E.dir === k ? 'on ' + k : '') + '">' + l + '</i>').join('') + '</div>' : '')
+      + '<div class="kb-edv' + (edv ? ' tap' : '') + (al === 'total' ? ' alerta' : '') + '"' + (edv ? ' data-k="edtecla"' : '') + '><span>' + (E.dir === 'entrada' && !tp ? '+ R$' : 'R$') + '</span><b style="color:' + cor + '">' + n2(t) + '</b>' + (edv ? '' : '<small>' + J('lock', 13) + 'valor do banco</small>') + '</div></div></div>';
+    // estabelecimento
+    h += '<div ' + s() + '>' + campo('Estabelecimento', '<label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="kb-sug" data-sug>' + sug() + '</div>') + '</div>';
+    // tipo
+    if (TP()) { const ops = E.isNew ? TIPOS.slice(0, 3) : TIPOS, o = TIPOS.find(x => x[0] === tp) || TIPOS[0];
+      h += '<div ' + s() + '>' + campo('Tipo', '<div class="kb-tipo" style="grid-template-columns:repeat(' + ops.length + ',1fr)">' + ops.map(x => '<i data-k="edtipo" data-v="' + (x[0] || '') + '" class="' + (x[0] === tp ? 'on' : '') + '">' + J(x[1], 15) + x[2] + '</i>').join('') + '</div><p class="kb-hint">' + (E.isNew && tp === 'movimentacao' ? 'Mover dinheiro entre as suas contas. Não conta como gasto.' : o[3]) + '</p>') + '</div>'; }
+    // categoria e trabalho (só gasto/entrada)
+    if (!tp) {
+      h += '<div ' + s() + '>' + campo('Categoria', pill('edcat', cdot(cn, 26) + (cn ? '<span>' + esc(cn) + '</span>' : '<span class="mu">Escolher categoria</span>'), al === 'cat'), E.partes.length ? '' : '') + (E.partes.length ? '<p class="kb-hint">Dividida em ' + E.partes.length + (E.partes.length === 1 ? ' parte' : ' partes') + ' na nota, mais abaixo.</p>' : '') + '</div>';
+      const lugar = (E.nome || '').trim() || 'deste lugar';
+      h += '<div ' + s() + '><div class="kb-f"><div class="kb-trab' + (E.trab ? ' on' : '') + '" data-k="edtrab"><span>' + J('mala', 19) + 'É trabalho</span><i class="kb-sw' + (E.trab ? ' on' : '') + '" role="switch" aria-checked="' + !!E.trab + '"></i></div>'
+        + (E.trab ? '<div class="kb-chk" data-k="edsempre"><i class="box' + (E.sempre ? ' on' : '') + '">' + (E.sempre ? I('check', 14) : '') + '</i><div><b>Sempre que vier de ' + esc(lugar) + '</b><small>As próximas já chegam marcadas.</small></div></div>' : '') + '</div></div>';
+    }
+    // detalhe do tipo
+    if (tp === 'fatura') { const c = M().cardById[E.fcard];
+      h += '<div ' + s() + '>' + campo('Paga a fatura de', pill('edfcard', c ? chip(c.bank, c.cor) + '<span>' + esc(c.nick || c.n) + '</span>' : '<span class="mu">Escolher o cartão</span>', al === 'fcard')) + '</div>'; }
+    if (tp === 'movimentacao' && E.isNew) { const a = M().accs.find(x => x.id === E.mvPara);
+      h += '<div ' + s() + '>' + campo('Foi para', pill('edmvpara', a ? chip(a.bank, a.cor) + '<span>' + esc(a.nome) + '</span>' : '<span class="mu">Escolher a conta</span>', al === 'mvpara')) + '</div>'; }
+    if (tp === 'movimentacao' && !E.isNew) {
+      if (!E.cands && !E._busca && TP().buscaPar) { E._busca = true; TP().buscaPar(E, () => desenha(false)); }
+      const r = E.row, sai = E.dir === 'saida', L = (E.cands || []).filter(c => !r.par || c.id !== r.par.id);
+      const op = (c, on, k, v) => '<div class="kb-op' + (on ? ' on' : '') + '"' + (k ? ' data-k="' + k + '" data-v="' + esc(v) + '"' : '') + '><i class="box' + (on ? ' on' : '') + '">' + (on ? I('check', 14) : '') + '</i><div><b>' + esc(c.card || c.conta || 'outra conta') + '</b><small>' + U.ddmm(c.data) + ' · ' + esc(c.e || '') + '</small></div></div>';
+      h += '<div ' + s() + '>' + campo(sai ? 'Foi para' : 'Veio de', (r.par && !E.parSel ? op(r.par, true) : '') + L.map(c => op(c, E.parSel === c.id, 'edpar', c.id)).join('')
+        + (!r.par && !L.length ? '<p class="kb-hint">' + (E.cands ? 'Não achei a outra ponta (mesmo valor, até 3 dias). Se ela está numa conta fora do Kontar, tudo bem: fica só esta.' : 'Procurando a outra ponta…') + '</p>' : '')) + '</div>';
+    }
+    if (tp === 'ignorado' && !E.isNew && E.row.e && TP().estIgnora) { const ign = TP().estIgnora(E.row);
+      h += '<div ' + s() + '><div class="kb-chk" data-k="edign"><i class="box' + (ign ? ' on' : '') + '">' + (ign ? I('check', 14) : '') + '</i><div><b>Ignorar sempre que vier de ' + esc(E.row.e) + '</b><small>Vale na hora, pra este lugar inteiro.</small></div></div></div>'; }
+    // cartão ou conta
+    const rotF = tp === 'movimentacao' && E.isNew ? 'Saiu de' : tp === 'fatura' ? 'Pago com' : 'Cartão ou conta';
+    h += '<div ' + s() + '>' + campo(rotF, pill('edfonte', fo ? chip(fo.bank, fo.cor) + '<span>' + esc(fo.n) + ' <small>' + fo.sub + '</small></span>' : '<span class="mu">Escolher</span>', al === 'fonte'))
+      + (E.isNew && E.accId && !tp ? '<div class="kb-formas">' + [['pix', 'Pix'], ['debito', 'Débito'], ['boleto', 'Boleto'], ['dinheiro', 'Dinheiro']].map(([k, l]) => '<i data-k="edforma" data-v="' + k + '" class="' + (E.meio === k ? 'on' : '') + '">' + l + '</i>').join('') + '</div>' : '') + '</div>';
+    // parcelas
+    const pc = E.row && E.row.pc;
+    if (!tp && E.isNew && E.cardId) h += '<div ' + s() + '>' + campo('Parcelas', stepper('edparc', E.parc, t)) + '</div>';
+    else if (!tp && adiantavel(E)) h += '<div ' + s() + '>' + campo('Parcelar', stepper('edparcad', E.parcAd, E.row.total)) + '<p class="kb-hint">Quando o banco lançar as parcelas, elas tomam o lugar desta.</p></div>';
+    else if (pc) { const vP = Math.abs(E.row.amt) || 0, tot = pc.val || pc.de * vP;
+      h += '<div ' + s() + '>' + campo('Compra parcelada', '<div class="kb-pc"><div class="bl">' + Array.from({ length: Math.min(pc.de, 36) }, (_, i) => '<u class="' + (i + 1 < pc.n ? 'p' : i + 1 === pc.n ? 'c' : '') + '"></u>').join('') + '</div><div class="kv"><span>Parcela <b>' + pc.n + ' de ' + pc.de + '</b></span><span>' + brl(vP) + '/mês</span><span>Total <b>' + brl(tot) + '</b></span></div></div>') + '</div>'; }
+    // data e observação
+    h += '<div ' + s() + '>' + campo('Data', '<label class="kb-pill">' + I('cal', 18) + '<span>' + quando(E.iso) + '</span><input type="date" data-in="ediso" value="' + esc(E.iso) + '" class="kb-dtin"></label>') + '</div>';
+    h += '<div ' + s() + '>' + campo('Observação', '<textarea class="kb-obs" data-in="edobs" rows="2" placeholder="Adicionar observação">' + esc(E.obs) + '</textarea>') + '</div>';
+    // nota e partes
+    if (!tp || tp === null) h += '<div ' + s() + '>' + blocoNota(E) + '</div>';
+    if (!E.isNew && E.row.origem === 'manual') h += '<div ' + s() + '><a class="kb-del" data-k="eddel">' + J('trash', 16) + 'Excluir transação</a></div>';
+    return '<div class="kb-tela kb-ed"><div class="kb-rolo">' + h + '</div></div>'
+      + '<div class="kb-edpe s" style="--d:380ms">' + (S.edMsg ? '<p class="kb-edmsg">' + esc(S.edMsg) + '</p>' : '') + '<span class="kb-btn f' + (S.salvando ? ' ocup' : '') + '" data-k="edsalva">' + (S.salvando ? 'Salvando…' : E.isNew ? 'Criar transação' : 'Salvar') + '</span></div>'
+      + (S.edTecla ? teclado(E) : '') + modal();
+  };
+  function stepper(k, n, tot) {
+    n = n || 1; return '<div class="kb-step"><i data-k="' + k + '" data-v="-1" class="' + (n <= 1 ? 'off' : '') + '">' + J('minus', 18) + '</i><b>' + (n > 1 ? n + 'x de ' + brl(Math.round((tot || 0) / n * 100) / 100) : 'À vista') + '</b><i data-k="' + k + '" data-v="1" class="' + (n >= 24 ? 'off' : '') + '">' + I('plus', 18) + '</i></div>';
+  }
+  function teclado(E) {
+    return '<div class="kb-veu" data-k="edtok"></div><div class="kb-folha kb-tec"><div class="alca"></div><div class="kb-hdf"><span class="kb-lab">Valor</span><span class="kb-round" data-k="edtok">' + I('check', 18) + '</span></div>'
+      + '<div class="kb-valor"><span>R$</span><b>' + n2(E.totalV || 0) + '</b></div>'
+      + '<div class="kb-teclado">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'].map(k => '<i data-k="edkey" data-v="' + k + '">' + k + '</i>').join('') + '<i class="salvar" data-k="edtok">OK</i></div></div>';
+  }
+  function modal() {
+    if (!S.ask) return '';
+    const T2 = { descarta: ['Descartar as mudanças?', 'O que você mudou nesta transação não vai ser salvo.', 'Descartar', 'edfora'], del: ['Excluir esta transação?', 'Ela some do extrato e das contas. Não dá pra desfazer.', 'Excluir', 'edapaga'] }[S.ask];
+    return '<div class="kb-veu" data-k="asknao"></div><div class="kb-modal"><b>' + T2[0] + '</b><p>' + T2[1] + '</p><div class="kb-2b"><span class="kb-btn" data-k="asknao">Voltar</span><span class="kb-btn f perigo" data-k="' + T2[3] + '">' + (S.salvando ? '…' : T2[2]) + '</span></div></div>';
+  }
+
+  /* ---------------- salvar, excluir, fechar ---------------- */
+  function alerta(campo2, msg) { S.edAlerta = campo2; S.edMsg = msg || ''; desenha(false); const el = document.querySelector('#kb .alerta'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return false; }
+  function sai(msg) { const v = S.edVolta || 'inicio'; S.ed = null; S.edMsg = ''; S.edAlerta = null; S.ask = null; S.edTecla = false; U.vai(v); if (msg) U.aviso(msg); }
+  async function salva() {
+    const E = S.ed; if (!E || S.salvando) return;
+    if (demo()) return U.aviso('Conta de demonstração: nada é salvo.');
+    S.edAlerta = null; S.edMsg = '';
+    const tp = E.tipo || null;
+    if (E.isNew) {
+      if (tp === 'movimentacao') {
+        if (!(E.totalV > 0)) return alerta('total', 'Digite o valor.');
+        if (!E.accId) return alerta('fonte', 'Escolha a conta de onde saiu.');
+        if (!E.mvPara) return alerta('mvpara', 'Escolha pra qual conta foi.');
+        S.salvando = true; desenha(false);
+        try { await TP().mover(E); KD._ver = (KD._ver || 0) + 1; await KD.refresh(KD.comp); S.salvando = false; sai('Movimentação criada.'); }
+        catch (e) { console.error('[kontar] celular mover', e); S.salvando = false; alerta(null, 'Não consegui salvar: ' + ((e && e.message) || 'erro')); }
+        return;
+      }
+      if (tp === 'fatura') {
+        if (!(E.nome || '').trim()) { const fc = M().cardById[E.fcard]; E.nome = 'Fatura ' + (fc ? (fc.nick || fc.n) + ' ' : '') + 'paga'; }
+        if (!E.fcard) return alerta('fcard', 'Escolha de qual cartão é a fatura.');
+        if (!E.accId || E.cardId) return alerta('fonte', 'Escolha a conta de onde saiu o pagamento.');
+        E.dir = 'saida';
+      }
+      if (!(E.nome || '').trim()) return alerta('nome', 'Diga onde foi ou o que é.');
+      if (!(E.totalV > 0)) return alerta('total', 'Digite o valor.');
+      if (!E.cardId && !E.accId) return alerta('fonte', 'Escolha o cartão ou a conta.');
+    } else if (editavel(E) && !(E.totalV > 0)) return alerta('total', 'Digite o valor.');
+    const partes = E.partes.filter(p => p.valor > 0), soma = partes.reduce((a, p) => a + p.valor, 0), t = total(E);
+    if (soma > t + 0.005) return alerta('partes', 'As partes passam do total em ' + brl(soma - t) + '.');
+    if (partes.some(p => !p.catId)) return alerta('partes', 'Escolha a categoria de cada parte.');
+    const d = { tipo: E.isNew && tp === 'fatura' ? 'fatura' : null, fcard: E.fcard || null, parc: E.parc || 1, parcAd: adiantavel(E) ? (E.parcAd || 1) : null, isNew: E.isNew, totalV: E.totalV, dir: E.dir, meio: E.meio,
+      id: E.row.id, nome: E.nome, obs: E.obs, iso: E.iso, cardId: E.cardId, accId: E.accId, catId: E.catId, notaDirty: E.notaDirty, partesDirty: E.partesDirty, nota: E.nota, itens: E.itens,
+      partes: partes.map(p => ({ catId: p.catId, valor: p.valor, rotulo: p.rotulo || null, itens: p.itens })), trab: !!E.trab, sempre: !!E.sempre, sempre0: !!E.sempre0, chaves: chavesDe(E.row) };
+    S.salvando = true; desenha(false);
+    try {
+      if (TP() && !E.isNew && TP().mudou(E)) { await TP().salva(E); d.tipoMudou = true; }
+      await KD.txSave(KD.comp, d);
+      if (!E.isNew && E.row.id) TX.feito(E.row.id);
+      S.salvando = false; sai(E.isNew ? 'Transação criada.' : 'Salvo.');
+    } catch (e) { console.error('[kontar] celular salvar', e); S.salvando = false; alerta(null, 'Não consegui salvar: ' + ((e && e.message) || 'erro')); }
+  }
+  async function apaga() {
+    const E = S.ed; if (!E || S.salvando) return; if (demo()) { S.ask = null; return U.aviso('Conta de demonstração: nada é salvo.'); }
+    S.salvando = true; desenha(false);
+    try { await KD.txDelete(KD.comp, E.row.id); S.salvando = false; TX.feito(E.row.id); sai('Transação excluída.'); }
+    catch (e) { console.error('[kontar] celular excluir', e); S.salvando = false; S.ask = null; alerta(null, 'Não consegui excluir: ' + ((e && e.message) || 'erro')); }
+  }
+  function fecha() { const E = S.ed; if (E && sujo(E)) { S.ask = 'descarta'; desenha(false); return; } sai(); }
+
+  /* ---------------- ações do editor (chamadas pelo clique do src/bolso.js) ---------------- */
+  TX.clique = (k, v, el) => {
+    const E = S.ed;
+    if (k === 'revnav' || k === 'revesc' || k === 'revoutra' || k === 'revtrab' || k === 'revedit') return rev(k, v, el);
+    if (!E || k.slice(0, 2) !== 'ed' && k !== 'asknao') return false;
+    S.edMsg = ''; if (S.edAlerta && k !== 'edsalva') S.edAlerta = null;
+    switch (k) {
+      case 'asknao': S.ask = null; break;
+      case 'edfecha': fecha(); return true;
+      case 'edfora': sai(); return true;
+      case 'edsalva': salva(); return true;
+      case 'eddel': S.ask = 'del'; break;
+      case 'edapaga': apaga(); return true;
+      case 'edler': S.alvo = 'ed'; U.vai('scan'); return true;
+      case 'eddir': E.dir = v; break;
+      case 'edtecla': S.edTecla = true; break;
+      case 'edtok': S.edTecla = false; break;
+      case 'edkey': { let c = Math.round((E.totalV || 0) * 100); if (v === '⌫') c = Math.floor(c / 10); else if (c < 1e9) c = c * (v === '00' ? 100 : 10) + (v === '00' ? 0 : Number(v)); E.totalV = c / 100; if (E.partes.length) E.partesDirty = true; break; }
+      case 'edest': { E.nome = v; S.edSug = false; if (!E.catId && !E.tipo) { const e = M().estByName && M().estByName[v]; if (e && e.cat) E.catId = cid(e.cat); } E.sempre = E.sempre0 = E.isNew ? sempreDe({ e: v }) : E.sempre; break; }
+      case 'edtipo': { const nv = v || null; if ((nv === 'fatura' || nv === 'movimentacao') && E.isNew) { E.dir = 'saida'; E.cardId = null; } if (TP()) TP().acao(E, 'tipo', nv, () => desenha(false)); return true; }
+      case 'edcat': drop(el, catItens(), E.catId, x => { E.catId = x; }); return true;
+      case 'edtrab': E.trab = !E.trab; if (!E.trab) E.sempre = false; break;
+      case 'edsempre': E.sempre = !E.sempre; break;
+      case 'edfcard': drop(el, fontes('cartoes').map(o => Object.assign(o, { v: o.v.slice(2) })), E.fcard, x => { E.fcard = x; }); return true;
+      case 'edmvpara': drop(el, fontes('contas').filter(o => o.v !== 'a:' + E.accId).map(o => Object.assign(o, { v: o.v.slice(2) })), E.mvPara, x => { E.mvPara = x; }); return true;
+      case 'edpar': TP().acao(E, 'parsel', v, () => desenha(false)); return true;
+      case 'edign': TP().acao(E, 'ignest', null, () => desenha(false)); return true;
+      case 'edfonte': { const so = E.tipo === 'movimentacao' || E.tipo === 'fatura' ? 'contas' : null, cur = E.cardId ? 'c:' + E.cardId : E.accId ? 'a:' + E.accId : null;
+        drop(el, fontes(so), cur, x => { const [t2, id] = x.split(':'); if (t2 !== 'c') E.parc = 1; E.cardId = t2 === 'c' ? id : null; E.accId = t2 === 'a' ? id : null; if (E.mvPara === E.accId) E.mvPara = null; }); return true; }
+      case 'edforma': E.meio = v; break;
+      case 'edparc': E.parc = Math.max(1, Math.min(24, (E.parc || 1) + Number(v))); break;
+      case 'edparcad': E.parcAd = Math.max(1, Math.min(24, (E.parcAd || 1) + Number(v))); break;
+      case 'editem': { const k2 = Number(v), pi = parteDoItem(E, k2), at = pi >= 0 ? E.partes[pi].catId : '';
+        drop(el, [{ v: '', n: 'Sem parte', sub: 'fica na compra', dot: cdot(null, 26) }].concat(catItens()), at, x => itemCat(E, k2, x || null)); return true; }
+      case 'edpadd': E.partes.push({ catId: null, valor: 0, rotulo: '', itens: [], man: true }); E.partesDirty = true; break;
+      case 'edprm': E.partes.splice(Number(v), 1); E.partesDirty = true; break;
+      case 'edpcat': { const p = E.partes[Number(v)]; drop(el, catItens(), p.catId, x => { p.catId = x; E.partesDirty = true; }); return true; }
+      case 'edanotar': { if (!E.itens.length) break; const lin = E.itens.map(i => '• ' + i.nome + (i.qtd && i.qtd !== 1 ? ' (' + String(i.qtd).replace('.', ',') + (i.un ? ' ' + i.un : '') + ')' : '') + ' — R$ ' + n2(i.valor)).join('\n');
+        E.obs = ((E.obs || '').trim() ? E.obs.trim() + '\n\n' : '') + 'Itens da nota' + (E.nota && E.nota.emitente ? ' · ' + E.nota.emitente : '') + ':\n' + lin;
+        E.itens = []; E.partes = E.partes.filter(p => p.man); E.notaDirty = true; E.partesDirty = true; break; }
+      case 'ednova1': { const F = E.fromNota; S.ed = deNota(F.nota, F.itens, F.cands, -1); break; }
+      case 'edcand': { const F = E.fromNota; drop(el, F.cands.map((c, i) => ({ v: String(i), n: c.row.e, sub: U.ddmm(c.row.iso) + ' · ' + brl(c.row.total), dot: U.marca(c.row.e, 26) })), String(F.i), x => { S.ed = deNota(F.nota, F.itens, F.cands, Number(x)); }); return true; }
+      default: return false;
+    }
+    desenha(false); return true;
+  };
+  TX.digita = (k, el) => {
+    const E = S.ed; if (!E) return false;
+    if (k === 'ednome') { E.nome = el.value; S.edSug = true; const box = document.querySelector('#kb [data-sug]'); if (box) box.innerHTML = sug(); return true; }
+    if (k === 'edobs') { E.obs = el.value; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; return true; }
+    if (k === 'edpv') { const p = E.partes[Number(el.dataset.i)]; if (p) { p.valor = Math.round((parseFloat(String(el.value).replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100; E.partesDirty = true; } return true; }
+    return false;
+  };
+  TX.muda = (k, el) => { const E = S.ed; if (!E) return false; if (k === 'ediso') { E.iso = el.value || hoje(); desenha(false); return true; } if (k === 'edpv') { desenha(false); return true; } return false; };
+  TX.foco = (k, entrou) => {
+    if (k !== 'ednome') return;
+    if (entrou) { S.edSug = true; const box = document.querySelector('#kb [data-sug]'); if (box) box.innerHTML = sug(); }
+    else setTimeout(() => { if (!S.edSug) return; S.edSug = false; const box = document.querySelector('#kb [data-sug]'); if (box) box.innerHTML = ''; if (S.ed && S.ed.isNew && !S.ed.catId) { const e = M().estByName && M().estByName[(S.ed.nome || '').trim()]; if (e && e.cat) { S.ed.catId = cid(e.cat); desenha(false); } } }, 180);
+  };
+
+  /* ---------------- Pra revisar: todos os pendentes (como o computador), um por vez ---------------- */
+  S.feitos = {};
+  TX.feito = id => { S.feitos[id] = 1; };
+  TX.pend = () => (S.pendAll || []).filter(r => !S.feitos[r.id] && r.stPend !== false && r.pend !== false && !((KD.comp && KD.comp.state.cats) || {})[r.id]);
+  TX.buscaPend = async () => {
+    if (TX._pb) return; TX._pb = 1;
+    try {
+      const r = await KD.sb.rpc('kontar_extrato', { p_f: { p: 'tudo', k: null, c: null, q: null, nc: null, rg: null }, p_hoje: hoje(), p_offset: 0, p_lim: 1 });
+      if (r.error) throw r.error; const d = r.data || {};
+      S.pendAll = (d.pend || []).map(x => U.linha(x, d.flags)); desenha(false);
+    } catch (e) { console.error('[kontar] celular pendentes', e); } finally { TX._pb = 0; }
+  };
+  function chances(r) {
+    const cont = {}; let tot = 0;
+    if (KD.leve && !KD.leve()) { const k = KD.norm(r.e); (M().rows || []).forEach(x => { if (x.id !== r.id && !x.stPend && x.c && x.c !== 'Outros' && KD.norm(x.e) === k) { cont[x.c] = (cont[x.c] || 0) + 1; tot++; } }); }
+    if (!tot) { const e = (M().est || []).find(x => KD.norm(x.nome) === KD.norm(r.e)); if (e && e.cat && e.cat !== 'Outros') { cont[e.cat] = 3; tot = 3; (e.mix || '').split(' / ').filter(c => c && c !== e.cat).forEach(c => { cont[c] = 1; tot++; }); } }
+    if (!tot && r.c && r.c !== 'Outros') { cont[r.c] = 1; tot = 1; }   // o que o banco ou o lugar já sugeriu
+    let L = Object.entries(cont).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, n]) => ({ c, n, p: Math.round(n / tot * 100) }));
+    if (!L.length) { const uso = {}; (M().rows || []).forEach(x => { if (x.c && x.c !== 'Outros' && !x.stPend) uso[x.c] = (uso[x.c] || 0) + 1; }); L = Object.entries(uso).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => ({ c, n: 0, p: null })); }
+    return L;
+  }
+  TX.revisar = () => {
+    const s = U.s, L = TX.pend(); if (!S.pendAll) TX.buscaPend();
+    const topo = '<div ' + s() + '><h2 class="kb-h2">Pra revisar</h2><p class="kb-sub">' + (S.pendAll ? (L.length ? L.length + (L.length === 1 ? ' esperando' : ' esperando') + ' · o Kontar aprende com a sua escolha.' : '') : 'Carregando…') + '</p></div>';
+    if (!L.length) return '<div class="kb-tela"><div class="kb-rolo">' + topo + (S.pendAll ? '<div class="main"><div class="kb-ok">' + I('check', 28) + '<b>Tudo revisado</b><p>Nada esperando categoria.</p></div></div>' : '') + '</div></div>' + U.dock('revisar');
+    S.revI = Math.max(0, Math.min(S.revI || 0, L.length - 1));
+    const r = L[S.revI], ch = chances(r);
+    if (S.revId !== r.id) { S.revId = r.id; S.revEsc = ch[0] ? ch[0].c : (r.c !== 'Outros' ? r.c : null); S.revTrab = !!r.trab; }
+    const v = r.amt != null ? r.amt : -(r.out || 0) + (r.inn || 0), outra = S.revEsc && !ch.some(x => x.c === S.revEsc);
+    const cls = ['a', 'b', 'c'], bars = ch.map((x, i) => '<div class="rt ' + cls[i] + (S.revEsc === x.c ? ' on' : '') + '" data-k="revesc" data-v="' + esc(x.c) + '"><div><b>' + (x.p != null ? x.p + '%' : esc(x.c)) + '</b><small>' + (x.p != null ? esc(x.c) : 'das mais usadas') + '</small></div><span>' + (x.n ? x.n + (x.n === 1 ? ' parecido' : ' parecidos') : '') + '</span></div>').join('')
+      + (outra ? '<div class="rt d on" data-k="revesc" data-v="' + esc(S.revEsc) + '" style="--c:' + ccor(S.revEsc) + '"><div><b>' + esc(S.revEsc) + '</b><small>sua escolha</small></div><span>' + cdot(S.revEsc, 30) + '</span></div>' : '');
+    const meta = [U.ddmm(r.iso), r.k, r.t, ORIG(r.origem)].filter(Boolean).map(esc).join(' · ');
+    return '<div class="kb-tela"><div class="kb-rolo">' + topo
+      + '<div ' + s() + '><div class="kb-revnav"><a data-k="revnav" data-v="-1" class="' + (S.revI ? '' : 'off') + '">' + I('back', 18) + '</a><span>' + (S.revI + 1) + ' de ' + L.length + '</span><a data-k="revnav" data-v="1" class="' + (S.revI < L.length - 1 ? '' : 'off') + '">' + I('chev', 18) + '</a></div></div>'
+      + '<div ' + s() + '><div class="kb-revc" data-k="revedit"><div class="t">' + U.marca(r.e, 44) + '<div><b>' + esc(r.e) + '</b><small>' + meta + '</small></div></div><div class="v">' + (v > 0 ? '+ ' : '') + 'R$ ' + n2(v) + '</div>'
+      + (r.obs ? '<p>' + esc(r.obs) + '</p>' : '') + (r.items && r.items.length ? '<p>' + r.items.length + ' itens da nota</p>' : '') + (r.pc ? '<p>Parcela ' + r.pc.n + ' de ' + r.pc.de + '</p>' : '') + '</div></div>'
+      + '<div class="main"><div class="kb-rat">' + bars + '</div></div>'
+      + '<div ' + s() + '><a class="kb-link" data-k="revoutra">Outra categoria' + I('down', 14) + '</a></div>'
+      + '<div ' + s() + '><div class="kb-f"><div class="kb-trab' + (S.revTrab ? ' on' : '') + '" data-k="revtrab"><span>' + J('mala', 19) + 'É trabalho</span><i class="kb-sw' + (S.revTrab ? ' on' : '') + '"></i></div></div></div>'
+      + '<div ' + s() + '><div class="kb-slide' + (S.salvando ? ' ocup' : '') + '" data-slide="revok"><i>' + I('check', 20) + '</i><b>' + (S.salvando ? 'Salvando…' : S.revEsc ? 'Deslize: ' + esc(S.revEsc) : 'Escolha a categoria') + '</b><span>›››</span></div>'
+      + '<div class="kb-nacoes c"><a class="kb-mini" data-k="revedit">' + I('pen', 15) + 'Editar tudo</a><a class="kb-mini mu" data-k="revnav" data-v="1">Pular</a></div></div>'
+      + '</div></div>' + U.dock('revisar');
+  };
+  function rev(k, v, el) {
+    const L = TX.pend(), r = L[S.revI || 0];
+    if (k === 'revnav') { const n = (S.revI || 0) + Number(v); if (n < 0 || n >= L.length) return true; S.revI = n; desenha(true); return true; }
+    if (!r) return true;
+    if (k === 'revesc') { S.revEsc = v; desenha(false); return true; }
+    if (k === 'revtrab') { S.revTrab = !S.revTrab; desenha(false); return true; }
+    if (k === 'revoutra') { drop(el, catItens(), cid(S.revEsc), x => { S.revEsc = cnome(x); }); return true; }
+    if (k === 'revedit') { TX.edita(r, 'revisar'); return true; }
+    return false;
+  }
+  TX.revOk = async () => {
+    const L = TX.pend(), r = L[S.revI || 0], c = r && cid(S.revEsc); if (!r || !c || S.salvando) return;
+    if (demo()) return U.aviso('Conta de demonstração: nada é salvo.');
+    S.salvando = true; desenha(false);
+    try {
+      await KD.txSave(KD.comp, { id: r.id, nome: r.e, obs: r.obs || '', iso: r.iso, cardId: r.cardId || null, accId: r.accId || null, catId: c, trab: !!S.revTrab });
+      TX.feito(r.id); S.salvando = false; S.revId = null; desenha(true); U.aviso(S.revEsc + ' ✓');
+    } catch (e) { console.error('[kontar] celular revisar', e); S.salvando = false; U.aviso('Não consegui salvar. Tente de novo.'); }
+  };
+
+  /* deslizar pra confirmar: arrasta a bolinha até o fim (soltar antes volta) */
+  TX.slide = ev => {
+    const sl = ev.target.closest('[data-slide]'); if (!sl || S.salvando) return;
+    const kn = sl.querySelector('i'), max = sl.clientWidth - kn.offsetWidth - 8, x0 = ev.clientX; let dx = 0;
+    kn.style.transition = 'none'; try { sl.setPointerCapture(ev.pointerId); } catch (e) {}
+    const mv = e => { dx = Math.max(0, Math.min(max, e.clientX - x0)); kn.style.transform = 'translateX(' + dx + 'px)'; sl.style.setProperty('--p', dx / max); };
+    const up = () => { sl.removeEventListener('pointermove', mv); sl.removeEventListener('pointerup', up); sl.removeEventListener('pointercancel', up);
+      if (dx >= max * 0.85) { kn.style.transform = 'translateX(' + max + 'px)'; if (navigator.vibrate) navigator.vibrate(20); if (sl.dataset.slide === 'revok') TX.revOk(); }
+      else { kn.style.transition = 'transform .35s cubic-bezier(.2,.7,.2,1)'; kn.style.transform = ''; sl.style.setProperty('--p', 0); } };
+    sl.addEventListener('pointermove', mv); sl.addEventListener('pointerup', up); sl.addEventListener('pointercancel', up);
+  };
+
+  /* ---------------- estilo ---------------- */
+  const st = document.createElement('style'); st.textContent = `
+.kb-cdot{border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}.kb-cdot i{width:56%;height:56%;background:center/contain no-repeat;display:block}.kb-cdot.vz{background:#1C1C20;border:1.5px dashed #3A3A40;color:#9A9AA3}
+.kb-eye{margin:6px 2px 0}
+.kb-ed .kb-rolo{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
+.kb-edval{margin-top:6px}
+.kb-dir{display:inline-flex;padding:3px;border-radius:99px;border:1px solid #3A3A40;gap:2px}.kb-dir i{font-style:normal;padding:7px 14px;border-radius:99px;font-size:12.5px;font-weight:700;color:#9A9AA3;cursor:pointer}.kb-dir i.on.saida{background:#FF6B57;color:#000}.kb-dir i.on.entrada{background:#5FD08A;color:#000}
+.kb-edv{display:flex;align-items:flex-end;gap:8px;margin-top:10px;padding-bottom:8px;border-bottom:1.5px solid #2A2A2F}.kb-edv.tap{cursor:pointer}.kb-edv.alerta{border-color:#FF6B57}
+.kb-edv>span{font-size:22px;color:#6A6A72;font-weight:700;padding-bottom:7px}.kb-edv b{font-size:58px;letter-spacing:-.065em;line-height:1;transition:color .3s ease}.kb-edv small{margin-left:auto;display:flex;gap:5px;align-items:center;font-size:11.5px;color:#7C7C85;padding-bottom:9px;white-space:nowrap}
+.kb-f{margin-top:16px}.kb-f>.kb-lab{margin:0 4px 7px}
+.kb-pill{min-height:52px;border-radius:99px;border:1px solid #3A3A40;display:flex;align-items:center;gap:11px;padding:0 16px 0 12px;font-size:15px;font-weight:700;cursor:pointer;background:#0D0D10;position:relative;transition:border-color .25s ease}
+.kb-pill>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-pill small{font-weight:500;color:#7C7C85;font-size:12.5px}.kb-pill .mu{color:#7C7C85;font-weight:500}.kb-pill>svg:last-child{color:#8A8A93;flex:none}
+.kb-pill.in{cursor:text;padding-left:16px}.kb-pill.in>svg{color:#8A8A93}.kb-pill.in input{font-weight:700}.kb-pill.alerta,.kb-nota.alerta{border-color:#FF6B57;box-shadow:0 0 0 1px #FF6B57}
+.kb-pill.sm{min-height:46px;font-size:14px;padding:0 12px 0 8px;gap:9px}
+.kb-dtin{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.kb-sug{display:flex;flex-direction:column;gap:6px}.kb-sug:not(:empty){margin-top:6px}
+.kb-sug a{height:48px;border-radius:18px;border:1px solid #2A2A2F;background:#0D0D10;display:flex;align-items:center;gap:12px;padding:0 12px 0 9px;font-size:15px;font-weight:700}.kb-sug a span:not(.kb-cdot){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-sug a small{color:#6A6A72;font-size:12px;font-weight:600}.kb-sug a.novo{border-style:dashed;border-color:#51515C}
+.kb-tipo{display:grid;padding:4px;border-radius:99px;border:1px solid #3A3A40;gap:2px}
+.kb-tipo i{font-style:normal;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border-radius:99px;font-size:12.5px;font-weight:700;color:#9A9AA3;cursor:pointer;transition:background .25s ease,color .25s ease}.kb-tipo i.on{background:#F2F0EB;color:#000}
+.kb-hint{font-size:12px;color:#7C7C85;margin:7px 6px 0;line-height:1.4}.kb-hint.alerta{color:#FF8A7A}
+.kb-trab{display:flex;align-items:center;justify-content:space-between;height:56px;border-radius:99px;border:1px solid #3A3A40;padding:0 8px 0 16px;font-size:15px;font-weight:700;cursor:pointer;transition:border-color .3s ease,background .3s ease}
+.kb-trab.on{border-color:#6A4BFF;background:color-mix(in srgb,#6A4BFF 12%,#000)}.kb-trab>span{display:flex;gap:10px;align-items:center}.kb-trab>span svg{color:#9A9AA3}.kb-trab.on>span svg{color:#B9A8FF}
+.kb-sw{width:56px;height:34px;border-radius:99px;background:#2A2A2F;position:relative;flex:none;transition:background .3s ease}.kb-sw::after{content:"";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;transition:transform .3s cubic-bezier(.2,.7,.2,1)}.kb-sw.on{background:#6A4BFF}.kb-sw.on::after{transform:translateX(22px)}
+.kb-chk,.kb-op{display:flex;gap:12px;align-items:center;padding:12px 16px;margin-top:6px;border-radius:22px;background:#141417;border:1px solid #232327;cursor:pointer}.kb-op.on{border-color:#F2F0EB}
+.kb-chk .box,.kb-op .box{width:22px;height:22px;border-radius:7px;border:2px solid #4A4A52;flex:none;display:grid;place-items:center;font-style:normal}.kb-chk .box.on,.kb-op .box.on{background:#F2F0EB;border-color:#F2F0EB;color:#000}
+.kb-chk b,.kb-op b{font-size:14px;display:block}.kb-chk small,.kb-op small{font-size:12px;color:#8A8A93}
+.kb-formas{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.kb-formas i{font-style:normal;height:36px;padding:0 15px;border-radius:99px;border:1px solid #3A3A40;display:flex;align-items:center;font-size:13px;font-weight:700;cursor:pointer}.kb-formas i.on{background:#F2F0EB;color:#000;border-color:#F2F0EB}
+.kb-step{display:flex;align-items:center;height:52px;border-radius:99px;border:1px solid #3A3A40;padding:0 6px;gap:8px}.kb-step b{flex:1;text-align:center;font-size:15px}
+.kb-step i{font-style:normal;width:40px;height:40px;border-radius:50%;background:#1C1C20;display:grid;place-items:center;cursor:pointer}.kb-step i.off{opacity:.3;pointer-events:none}
+.kb-pc{background:#141417;border-radius:22px;padding:14px 16px}.kb-pc .bl{display:flex;gap:3px}.kb-pc .bl u{flex:1;height:7px;border-radius:9px;background:#2A2A2F}.kb-pc .bl u.p{background:#6A4BFF}.kb-pc .bl u.c{background:#B9A8FF}
+.kb-pc .kv{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:#9A9AA3;margin-top:10px}.kb-pc .kv b{color:#F2F0EB}
+.kb-obs{display:block;width:100%;min-height:76px;border-radius:24px;border:1px solid #3A3A40;background:#0D0D10;padding:14px 16px;font:inherit;font-size:16px;color:#F2F0EB;resize:none;outline:0;line-height:1.4}.kb-obs::placeholder{color:#7C7C85}
+.kb-nota{background:#141417;border:1px solid #232327;border-radius:26px;padding:14px 14px 12px;margin-top:22px}
+.kb-nota .hd{display:flex;align-items:center;justify-content:space-between;gap:10px}.kb-nota .hd b{font-size:17px;display:block}.kb-nota .hd small{font-size:12px;color:#8A8A93}
+.kb-mini{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:99px;border:1px solid #3A3A40;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}.kb-mini.mu{border-color:transparent;color:#8A8A93;padding:0 6px}
+.kb-nacoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}.kb-nacoes.c{justify-content:center;margin-top:14px}
+.kb-lista2{margin-top:8px}
+.kb-it{display:grid;grid-template-columns:24px minmax(0,1fr) auto 14px;gap:10px;align-items:center;min-height:52px;border-bottom:1px solid #232327;cursor:pointer}.kb-it:last-child{border:0}.kb-it.fixo{cursor:default}
+.kb-it b{font-size:14.5px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-it small{font-size:12px;color:#8A8A93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.kb-it>span:nth-child(3){font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums}.kb-it>svg{color:#6A6A72}.kb-it .in{color:#5FD08A}
+.kb-pbar{display:flex;height:12px;border-radius:99px;overflow:hidden;gap:2px;margin:14px 0 6px}.kb-pbar i{display:block}.kb-pbar i.rs{background:repeating-linear-gradient(135deg,#2A2A2F 0 6px,#1C1C20 6px 12px)}
+.kb-pl{display:flex;align-items:center;gap:10px;padding:7px 2px;font-size:13.5px}.kb-pl span:not(.kb-cdot){flex:1;min-width:0}.kb-pl small{color:#8A8A93;margin-left:6px;font-size:12px}.kb-pl b{font-variant-numeric:tabular-nums}
+.kb-pm{display:grid;grid-template-columns:minmax(0,1fr) 112px 36px;gap:6px;align-items:center;margin-top:8px}.kb-pm>a{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#9A9AA3;cursor:pointer}
+.kb-pv{height:46px;border-radius:99px;border:1px solid #3A3A40;display:flex;align-items:center;gap:6px;padding:0 14px;background:#0D0D10}.kb-pv span{font-size:12px;color:#7C7C85;font-weight:700}.kb-pv input{text-align:right;font-weight:700;width:100%}
+.kb-del{display:flex;align-items:center;justify-content:center;gap:8px;color:#FF6B5A;font-size:14px;font-weight:700;margin:28px 0 8px;cursor:pointer}
+.kb-edpe{position:absolute;left:0;right:0;bottom:0;padding:26px 14px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(rgba(0,0,0,0),#000 34%);z-index:4}.kb-edpe .kb-btn{height:58px;font-size:15px}.kb-btn.ocup{opacity:.5;pointer-events:none}
+.kb-edmsg{font-size:13px;color:#FF8A7A;text-align:center;margin:0 10px 10px;font-weight:600}
+.kb-tec .kb-valor{border:0;margin-top:4px}.kb-folha .kb-teclado{position:static;background:none;border:0;padding:12px 0 0}
+.kb-modal{position:absolute;left:18px;right:18px;top:50%;transform:translateY(-50%);background:#141417;border:1px solid #3A3A40;border-radius:30px;padding:22px 20px 18px;z-index:9;animation:kbfade .25s ease both}
+.kb-modal b{font-size:20px;letter-spacing:-.02em;display:block}.kb-modal p{font-size:14px;color:#9A9AA3;margin-top:8px;line-height:1.4}.kb-btn.perigo{background:#FF6B57;border-color:#FF6B57;color:#000}
+.kb-revnav{display:flex;align-items:center;justify-content:space-between;margin-top:14px;height:44px;border-radius:99px;border:1px solid #2A2A2F;padding:0 4px;font-size:13px;font-weight:800}
+.kb-revnav a{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;cursor:pointer}.kb-revnav a.off{opacity:.25;pointer-events:none}
+.kb-revc{background:#F2C14E;color:#111;border-radius:28px;padding:16px 18px;margin-top:10px;cursor:pointer}.kb-revc .t{display:flex;gap:12px;align-items:center}.kb-revc .t>div{min-width:0}
+.kb-revc .t b{font-size:19px;letter-spacing:-.02em;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-revc .t small{font-size:12.5px;color:#5C4A14;display:block;margin-top:2px}
+.kb-revc .v{font-size:42px;font-weight:700;letter-spacing:-.06em;margin-top:12px;line-height:1}.kb-revc p{font-size:12.5px;color:#5C4A14;margin-top:6px}
+.kb-rat .rt.d{background:color-mix(in srgb,var(--c) 22%,#141417);color:#F2F0EB}.kb-rat .rt.d b{font-size:30px}
+.kb-link{display:flex!important;align-items:center;justify-content:center;gap:6px}
+.kb-slide{touch-action:none;user-select:none;-webkit-user-select:none;position:relative}.kb-slide i{position:relative;z-index:1;cursor:grab}.kb-slide b{transition:opacity .2s;opacity:calc(1 - var(--p,0) * 1.4)}.kb-slide.ocup{opacity:.6}
+`; document.head.appendChild(st);
 })();
