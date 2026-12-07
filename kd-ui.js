@@ -7703,7 +7703,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-eye{margin:6px 2px 0}
 .kb-ed .kb-rolo{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
 .kb-edval{margin-top:6px}
-.kb-dir2{--c:calc((var(--fs,58px) * .714 - 14px) / 2);position:relative;display:flex;flex-direction:column;gap:2px;padding:3px;border-radius:99px;border:2px solid #2A2A2F;flex:none;align-self:flex-end;margin:0 0 calc(var(--fs,58px) * .12) auto}   /* altura = altura dos números; base = linha de base do valor */
+.kb-dir2{--c:calc((var(--fs,58px) * .714 - 12px) / 2);position:relative;display:flex;flex-direction:column;gap:2px;padding:3px;border-radius:99px;border:2px solid #2A2A2F;flex:none;align-self:flex-end;margin:0 0 calc(var(--fs,58px) * .12) auto}   /* altura = altura dos números; base = linha de base do valor */
 .kb-dir2 i{position:relative;z-index:1;width:var(--c);height:var(--c);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#6A6A72;cursor:pointer;transition:color .3s ease .14s}.kb-dir2 i.on{color:#0A0A0A}
 .kb-dir2>u{position:absolute;left:3px;top:3px;width:var(--c);height:var(--c);border-radius:50%;background:#6AFF2A;transition:background-color .3s ease}.kb-dir2>u.saida{top:calc(var(--c) + 5px);background:#FF5A4A}
 .kb-mslot{display:flex;flex:none}.kb-mslot:empty{display:none}
