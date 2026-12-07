@@ -6846,9 +6846,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const pendentes = () => (B.tx ? B.tx.pend() : []);   // Pra revisar: todos os pendentes (src/bolso-tx.js)
 
   /* ---------------- telas ---------------- */
-  const dock = on => { const tab = (t, i, l, extra) => '<a data-k="tela" data-v="' + t + '" class="' + (on === t ? 'on' : '') + '">' + I(i, 22) + l + (extra || '') + '</a>', n = pendentes().length;
+  const dock = on => { const tab = (t, i, l, extra) => '<a data-k="tela" data-v="' + t + '" class="' + (on === t ? 'on' : '') + '" aria-label="' + l + '">' + I(i, 30) + (extra || '') + '</a>', n = pendentes().length;
     return '<nav class="kb-dock">' + tab('inicio', 'home', 'Início') + tab('extrato', 'file', 'Extrato', n ? '<em>' + n + '</em>' : '')
-      + '<a data-k="scan" class="kb-scanb" aria-label="Nova transação: ler nota ou digitar">' + I('scan', 30) + '</a>'
+      + '<a data-k="scan" class="kb-scanb" aria-label="Nova transação: ler nota ou digitar">' + I('scan', 32) + '</a>'
       + tab('estab', 'shop', 'Lugares') + tab('menu', 'menu', 'Menu') + '</nav>'; };
   let di = 0; const s = () => 'class="s" style="--d:' + (140 + Math.min(di++, 12) * 70) + 'ms"';
 
@@ -7170,9 +7170,9 @@ html.kb-app .kb-dock{left:8px;right:8px;bottom:8px;height:94px;padding:0 14px;bo
 /* dock */
 .kb-acha{animation:kbacha 2.4s ease both}@keyframes kbacha{0%,40%{background:rgba(157,133,255,.22)}100%{background:transparent}}
 .kb-dock{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));height:72px;border-radius:99px;background:#161619;border:1px solid #2F2F35;display:grid;grid-template-columns:1fr 1fr 78px 1fr 1fr;align-items:center;padding:0 6px;z-index:5}
-.kb-dock a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;font-weight:700;color:#8A8A93;position:relative}
+.kb-dock a{display:flex;flex-direction:column;align-items:center;justify-content:center;height:52px;color:#8A8A93;position:relative}
 .kb-dock a.on{color:#F2F0EB}
-.kb-dock em{position:absolute;top:-6px;left:50%;margin-left:5px;font-style:normal;font-size:10px;font-weight:900;color:#000;background:#F2C14E;border-radius:99px;min-width:17px;height:17px;padding:0 4px;display:flex;align-items:center;justify-content:center}
+.kb-dock em{position:absolute;top:3px;left:50%;margin-left:6px;font-style:normal;font-size:10px;font-weight:900;color:#000;background:#F2C14E;border-radius:99px;min-width:17px;height:17px;padding:0 4px;display:flex;align-items:center;justify-content:center}
 .kb-dock .kb-scanb{width:64px;height:64px;margin:0 auto;border-radius:50%;background:#5B3DF5;color:#fff;justify-content:center}
 /* início */
 .kb-tk{background:#F2F0EB;color:#111;border-radius:26px;padding:15px 18px 14px;margin-top:6px;-webkit-mask:radial-gradient(circle 9px at 0 62%,transparent 98%,#000),radial-gradient(circle 9px at 100% 62%,transparent 98%,#000);-webkit-mask-composite:source-in;mask-composite:intersect}
