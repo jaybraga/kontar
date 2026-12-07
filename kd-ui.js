@@ -6846,9 +6846,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const pendentes = () => (B.tx ? B.tx.pend() : []);   // Pra revisar: todos os pendentes (src/bolso-tx.js)
 
   /* ---------------- telas ---------------- */
-  const dock = on => { const tab = (t, i, l, extra) => '<a data-k="tela" data-v="' + t + '" class="' + (on === t ? 'on' : '') + '" aria-label="' + l + '">' + I(i, 30) + (extra || '') + '</a>', n = pendentes().length;
-    return '<nav class="kb-dock">' + tab('inicio', 'home', 'Início') + tab('extrato', 'file', 'Extrato', n ? '<em>' + n + '</em>' : '')
-      + '<a data-k="scan" class="kb-scanb" aria-label="Nova transação: ler nota ou digitar">' + I('scan', 32) + '</a>'
+  const dock = on => { const tab = (t, i, l, extra) => '<a data-k="tela" data-v="' + t + '" class="' + (on === t ? 'on' : '') + '">' + I(i, 24) + l + (extra || '') + '</a>', n = pendentes().length;
+    return '<nav class="kb-dock"><u class="kb-bolha"></u>' + tab('inicio', 'home', 'Início') + tab('extrato', 'file', 'Extrato', n ? '<em>' + n + '</em>' : '')
+      + '<a data-k="scan" class="kb-scanb" aria-label="Nova transação: ler nota ou digitar">' + I('scan', 30) + '</a>'
       + tab('estab', 'shop', 'Lugares') + tab('menu', 'menu', 'Menu') + '</nav>'; };
   let di = 0; const s = () => 'class="s" style="--d:' + (140 + Math.min(di++, 12) * 70) + 'ms"';
 
@@ -6954,6 +6954,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     root.innerHTML = '<div class="kb-sb">' + BLUR + '<u></u></div>' + h + (S.msg ? '<div class="kb-toast" data-fl="toast">' + esc(S.msg) + '</div>' : '');
     const r2 = root.querySelector('.kb-rolo'); if (r2 && y) r2.scrollTop = y;
     if (r2) veu(r2);
+    bolha();
     if (antes) flip(antes, indo);
     if (foco) { const el = root.querySelector('[data-in="' + foco + '"]'); if (el && el.type !== 'file') { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } }
     if (S.tela === 'scan') camLiga(); else camDesliga();
@@ -7014,6 +7015,21 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   mq.addEventListener && mq.addEventListener('change', () => { sigData = ''; B.atualiza(); });
   const vai = tela => { if (tela === 'revisar' && (S.tela === 'inicio' || S.tela === 'extrato')) S.revVolta = S.tela; S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
   const aviso = t => { S.msg = t; desenha(false); clearTimeout(B._tm); B._tm = setTimeout(() => { S.msg = ''; desenha(false); }, 3200); };
+  /* Bolha da barra (estilo "liquid glass"): desliza até a aba atual com um estica-e-amassa leve. A barra é redesenhada
+     junto com a tela, então a posição anterior fica guardada e um redesenho no meio do caminho continua de onde estava. */
+  function bolha() {
+    const b = root.querySelector('.kb-bolha'), a = root.querySelector('.kb-dock a.on');
+    if (!b) return;
+    if (!a) { b.style.display = 'none'; return; }
+    const x = a.offsetLeft, w = a.offsetWidth, agora = performance.now(), ant = B._bol;
+    b.style.width = w + 'px'; b.style.transform = 'translateX(' + x + 'px)';
+    if (!ant || ant.x !== x) B._bol = { x, de: ant ? ant.x : x, t0: ant ? agora : -9e9 };
+    const D = 520, t = agora - B._bol.t0, de = B._bol.de;
+    if (t >= D || de === x || (window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches)) return;
+    const q = (px, sx, sy) => ({ transform: 'translateX(' + px + 'px) scale(' + sx + ',' + sy + ')' });
+    b.animate([q(de, 1, 1), Object.assign(q((de + x) / 2, 1.16, .93), { offset: .5 }), Object.assign(q(x, .97, 1.02), { offset: .86 }), q(x, 1, 1)],
+      { duration: D, easing: 'cubic-bezier(.65,0,.35,1)' }).currentTime = t;
+  }
   // desfoque progressivo do topo: camadas empilhadas, cada uma mais forte e mais curta. A primeira é tão fraca (0,5px)
   // que a emenda com o nítido não aparece (uma camada forte com transparência deixava ver os dois ao mesmo tempo).
   const BLUR = [.5, 1, 2, 4, 8, 16].map((r, k) => '<i style="height:calc(env(safe-area-inset-top) + ' + (64 - k * 14) + 'px);-webkit-backdrop-filter:blur(' + r + 'px);backdrop-filter:blur(' + r + 'px)"></i>').join('');
@@ -7148,11 +7164,12 @@ html.kb-app body::before{display:none}
 html.kb-app #kb{position:absolute;top:0;left:0;right:0;bottom:auto;height:100vh}
 /* barra encostada embaixo, concêntrica com a tela (iPhone 15 Pro Max: cantos de ~55pt; a 8pt da borda, o canto é 55 − 8 = 47).
    Pílula perfeita: altura = 2 × 47, os quatro cantos iguais e o conteúdo centralizado (a linha de "home" cabe na folga de baixo). */
-html.kb-app .kb-dock{left:8px;right:8px;bottom:8px;height:94px;padding:0 14px;border-radius:47px}
+html.kb-app .kb-dock{--in:8px;left:8px;right:8px;bottom:8px;height:94px;padding:0 8px;border-radius:47px}
 #kb{position:fixed;inset:0;z-index:9000;background:#000;color:#F2F0EB;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden}
 :where(#kb) *{box-sizing:border-box;margin:0;padding:0}:where(#kb) svg{display:block;flex:none}:where(#kb) a{color:inherit;text-decoration:none;cursor:pointer}
 :where(#kb) input{font:inherit;color:inherit;background:none;border:0;outline:0;min-width:0;flex:1;font-size:16px}
 #kb input::placeholder{color:#7C7C85}#kb input[type=date]{color-scheme:dark}
+html.k-load .kb-sb{display:none}
 .kb-sb{position:fixed;left:0;right:0;top:0;height:0;pointer-events:none;z-index:6}
 .kb-sb>*{position:absolute;left:0;right:0;top:0;opacity:var(--o,0)}
 .kb-sb i{-webkit-mask-image:linear-gradient(#000 calc(100% - 32px),transparent);mask-image:linear-gradient(#000 calc(100% - 32px),transparent)}
@@ -7171,9 +7188,10 @@ html.kb-app .kb-dock{left:8px;right:8px;bottom:8px;height:94px;padding:0 14px;bo
 /* dock */
 .kb-acha{animation:kbacha 2.4s ease both}@keyframes kbacha{0%,40%{background:rgba(157,133,255,.22)}100%{background:transparent}}
 .kb-dock{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));height:72px;border-radius:99px;background:#161619;border:1px solid #2F2F35;display:grid;grid-template-columns:1fr 1fr 78px 1fr 1fr;align-items:center;padding:0 6px;z-index:5}
-.kb-dock a{display:flex;flex-direction:column;align-items:center;justify-content:center;height:52px;color:#8A8A93;position:relative}
+.kb-dock a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;height:56px;font-size:11px;font-weight:500;color:#8A8A93;position:relative;transition:color .45s cubic-bezier(.65,0,.35,1)}
+.kb-bolha{position:absolute;left:0;top:var(--in,5px);bottom:var(--in,5px);border-radius:99px;background:rgba(255,255,255,.09);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.1);pointer-events:none}
 .kb-dock a.on{color:#F2F0EB}
-.kb-dock em{position:absolute;top:3px;left:50%;margin-left:6px;font-style:normal;font-size:10px;font-weight:900;color:#000;background:#F2C14E;border-radius:99px;min-width:17px;height:17px;padding:0 4px;display:flex;align-items:center;justify-content:center}
+.kb-dock em{position:absolute;top:1px;left:50%;margin-left:5px;font-style:normal;font-size:10px;font-weight:900;color:#000;background:#F2C14E;border-radius:99px;min-width:17px;height:17px;padding:0 4px;display:flex;align-items:center;justify-content:center}
 .kb-dock .kb-scanb{width:64px;height:64px;margin:0 auto;border-radius:50%;background:#5B3DF5;color:#fff;justify-content:center}
 /* início */
 .kb-tk{background:#F2F0EB;color:#111;border-radius:26px;padding:15px 18px 14px;margin-top:6px;-webkit-mask:radial-gradient(circle 9px at 0 62%,transparent 98%,#000),radial-gradient(circle 9px at 100% 62%,transparent 98%,#000);-webkit-mask-composite:source-in;mask-composite:intersect}

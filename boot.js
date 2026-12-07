@@ -129,7 +129,8 @@
     /* app instalado no iPhone: o iOS corta o que é "fixed" antes do fim da tela; "absolute" numa página de 100vh vai até embaixo (mesmo remédio do #kb) */
     const raiz = document.documentElement, app = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches), alt = raiz.style.height;
     if (app) { raiz.style.height = '100vh'; el.style.cssText = 'position:absolute;top:0;left:0;right:0;height:100vh;z-index:2147483600'; ld.style.position = 'absolute'; }
-    const tira = () => { el.remove(); st.remove(); if (app) raiz.style.height = alt; };
+    raiz.classList.add('k-load');   // enquanto carrega, o véu do topo do celular fica desligado
+    const tira = () => { el.remove(); st.remove(); raiz.classList.remove('k-load'); if (app) raiz.style.height = alt; };
     const N = 20, T = 585, SPREAD = 335, HOLD = 300, TOTAL = T + SPREAD + 80, J = [.31, .82, .12, .67, .45, .93, .05, .58, .24, .76, .39, .88, .17, .63, .5, .97, .09, .71, .28, .84];
     for (let i = 0; i < N; i++) { const c = document.createElement('div'); c.className = 'col'; c.innerHTML = '<i class="t"></i><i class="b"></i>'; cols.appendChild(c); }
     const each = fn => [...cols.children].forEach((c, i) => c.style.setProperty('--d', Math.round(fn(i)) + 'ms')), edge = i => 1 - Math.abs(i - (N - 1) / 2) / ((N - 1) / 2);
