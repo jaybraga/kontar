@@ -6838,7 +6838,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const A = S.xAlvo, X = S.xt; if (!A || !X || S.tela !== 'extrato') return;
     const i = X.rows.findIndex(r => r.id === A.id);
     if (i === 0) { S.xAlvo = null; return; }   // é o mais recente: o topo normal
-    if (i > 0) { S.xAlvo = null; requestAnimationFrame(() => { const el = root && root.querySelector('.kb-tx[data-v="' + A.id + '"]'); if (!el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('kb-acha'); }); return; }
+    if (i > 0) { S.xAlvo = null; requestAnimationFrame(() => { const el = root && root.querySelector('.kb-tx[data-v="' + A.id + '"]'); if (!el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('kb-acha'); });
+      S.xAcha = { id: A.id, ate: Date.now() + 2400 }; return; }
     if (!X.fim && A.n++ < 10) { B._xb = 1; buscaExtrato(true).catch(e => console.error(e)).finally(() => { B._xb = 0; }); return; }
     S.xAlvo = null;
   }
@@ -6896,7 +6897,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 
   function linhaTx(r) {
     const v = r.amt != null ? r.amt : -(r.out || 0) + (r.inn || 0);
-    return '<div class="kb-tx" data-k="abre" data-v="' + esc(r.id) + '">' + marca(r.e, 38) + '<div><b>' + esc(r.e) + '</b><small>' + esc(r.c || 'Sem categoria') + ' · ' + esc(r.k || '') + '</small></div><span class="v' + (v > 0 ? ' in' : '') + '">' + sinal(v) + '</span></div>';
+    const ac = S.xAcha && S.xAcha.id === r.id && Date.now() < S.xAcha.ate;   // destaque do lançamento recém-salvo, mesmo se a lista redesenhar
+    return '<div class="kb-tx' + (ac ? ' kb-acha' : '') + '" data-k="abre" data-v="' + esc(r.id) + '"' + (ac ? ' style="animation-delay:-' + (2400 - (S.xAcha.ate - Date.now())) + 'ms"' : '') + '>' + marca(r.e, 38) + '<div><b>' + esc(r.e) + '</b><small>' + esc(r.c || 'Sem categoria') + ' · ' + esc(r.k || '') + '</small></div><span class="v' + (v > 0 ? ' in' : '') + '">' + sinal(v) + '</span></div>';
   }
   function extrato() {
     const X = S.xt; if (!X && !B._xb) { B._xb = 1; buscaExtrato().catch(e => { console.error(e); S.msg = 'Não consegui carregar o extrato.'; desenha(false); }).finally(() => { B._xb = 0; }); }
