@@ -7469,7 +7469,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
     if (!E.isNew) h += '<div ' + s() + ' data-fl="b-eye"><span class="kb-lab kb-eye">' + ORIG(E.row.origem) + (E.row.stPend ? ' · pra revisar' : '') + (E.row.proc ? ' · processando' : '') + '</span></div>';
     // valor
     const cor = tp ? '#F2F0EB' : cn ? ccor(cn) : '#F2F0EB';
-    h += '<div class="main" data-fl="b-val"><div class="kb-edval"><div class="kb-edv' + (edv ? ' tap' : '') + (al === 'total' ? ' alerta' : '') + '" style="--fs:' + fsVal(n2(t)) + 'px"' + (edv ? ' data-k="edtecla"' : '') + '>'
+    h += '<div class="main" data-fl="b-val"><div class="kb-edval"><div class="kb-edv' + (edv ? ' tap' : '') + (al === 'total' ? ' alerta' : '') + '" style="--fs:' + fsVal(n2(t) + (edv ? '' : '000')) + 'px"' + (edv ? ' data-k="edtecla"' : '') + '>'
       + '<span data-fl="v-rs">R$</span><b data-fl="v-n" style="color:' + cor + '">' + n2(t) + '</b>' + (edv && !tp ? dirT(E) : '') + (edv ? '' : '<small>' + J('lock', 13) + 'valor do banco</small>') + '</div></div></div>';
     // estabelecimento
     h += '<div ' + s() + ' data-fl="b-est">' + campo('Estabelecimento', '<label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<span class="kb-mslot" data-marca>' + marcaDe(E.nome) + '</span><input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="kb-sug" data-sug>' + sug() + '</div>') + nomeBanco(E) + '</div>';
@@ -7844,7 +7844,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
   // folha de edição de um lugar
   function abreFolha(nome) {
     const r = linhas().find(x => x.nome === nome); if (!r) return;
-    S.esF = { nome, nm: r.nm, cat: r.cat, alt: r.alt, logo: r.logo, dom: undefined, ops: null, busca: false, orig: (r.e.orig || []).slice(0, 2), n: r.e.n };
+    S.esF = { nome, nm: r.nm, cat: r.cat, alt: r.alt, logo: r.logo, dom: undefined, ops: null, busca: false, orig: (r.e.orig || []).map(x => String(x).replace(/\s+/g, ' ').trim()).filter(x => x && KD.norm(x) !== KD.norm(r.nm)).slice(0, 2), n: r.e.n };
     S.esF.base = JSON.stringify([S.esF.nm, S.esF.cat, S.esF.alt, S.esF.logo]);
     desenha(false);
   }
@@ -7938,6 +7938,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-icops{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}.kb-icops i{aspect-ratio:1;border-radius:50%;background:#fff center/cover no-repeat;border:2px solid transparent;box-shadow:0 0 0 1px #2A2A2F;cursor:pointer;transition:border-color .25s ease}.kb-icops i.on{border-color:#9D85FF;box-shadow:0 0 0 2px #9D85FF}
 .kb-ajg{display:block;background:#111114;border:1px solid #232328;border-radius:22px;margin-top:18px;overflow:hidden}
 .kb-perfil{display:flex;align-items:center;gap:14px;padding:16px}.kb-perfil>div{flex:1;min-width:0}.kb-perfil b{display:block;font-size:18px;letter-spacing:-.02em}.kb-perfil small{display:block;font-size:12.5px;color:#8A8A93;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-perfil>svg{color:#5E5E66}
+.kb-aj,.kb-aj:hover,.kb-aj:visited,.kb-perfil,.kb-perfil:hover{color:#F2F0EB}.kb-aj.sair,.kb-aj.sair:hover{color:#FF6B57}
 .kb-aj{display:flex;align-items:center;gap:13px;min-height:54px;padding:0 16px;font-size:15.5px;font-weight:600;position:relative}.kb-aj+.kb-aj::before{content:"";position:absolute;left:59px;right:0;top:0;border-top:1px solid #232328}
 .kb-aj>i{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}.kb-aj>span{flex:1}.kb-aj>svg:last-child{color:#5E5E66}
 .kb-aj.sair{justify-content:center;color:#FF6B57;font-weight:700}
