@@ -7139,16 +7139,16 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 html.kb-app,html.kb-app body{height:100vh!important;overflow:hidden!important}
 html.kb-app body::before{display:none}
 html.kb-app #kb{position:absolute;top:0;left:0;right:0;bottom:auto;height:100vh}
-/* barra encostada embaixo, concêntrica com a tela (iPhone 15 Pro Max: cantos de ~55pt; a 8pt da borda, o canto de baixo é 55 − 8 = 47).
-   Fica mais alta e os ícones sobem pra não brigar com a linha de "home" do iPhone. */
-html.kb-app .kb-dock{left:8px;right:8px;bottom:8px;height:calc(70px + max(10px, env(safe-area-inset-bottom) - 12px));padding:0 6px max(10px, env(safe-area-inset-bottom) - 12px);border-radius:34px 34px 47px 47px}
+/* barra encostada embaixo, concêntrica com a tela (iPhone 15 Pro Max: cantos de ~55pt; a 8pt da borda, o canto é 55 − 8 = 47).
+   Pílula perfeita: altura = 2 × 47, os quatro cantos iguais e o conteúdo centralizado (a linha de "home" cabe na folga de baixo). */
+html.kb-app .kb-dock{left:8px;right:8px;bottom:8px;height:94px;padding:0 14px;border-radius:47px}
 #kb{position:fixed;inset:0;z-index:9000;background:#000;color:#F2F0EB;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden}
 :where(#kb) *{box-sizing:border-box;margin:0;padding:0}:where(#kb) svg{display:block;flex:none}:where(#kb) a{color:inherit;text-decoration:none;cursor:pointer}
 :where(#kb) input{font:inherit;color:inherit;background:none;border:0;outline:0;min-width:0;flex:1;font-size:16px}
 #kb input::placeholder{color:#7C7C85}#kb input[type=date]{color-scheme:dark}
-.kb-sb{position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top);background:#000;z-index:6}
-.kb-tela{position:absolute;inset:0;padding:env(safe-area-inset-top) 0 0}
-.kb-rolo{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:8px 14px calc(120px + env(safe-area-inset-bottom));scrollbar-width:none}
+.kb-sb{position:fixed;left:0;right:0;top:0;height:calc(env(safe-area-inset-top) + 8px);background:linear-gradient(rgba(0,0,0,.92),rgba(0,0,0,.7) 55%,rgba(0,0,0,0));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent);pointer-events:none;z-index:6}
+.kb-tela{position:absolute;inset:0}
+.kb-rolo{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(8px + env(safe-area-inset-top)) 14px calc(120px + env(safe-area-inset-bottom));scrollbar-width:none}
 .kb-rolo::-webkit-scrollbar{display:none}
 .kb-tela:has(~.kb-dock)::after,.kb-tela:has(~.kb-pe)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(110px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#000 72%);pointer-events:none;z-index:2}
 .kb-lab{display:block;font-size:10px;font-weight:800;letter-spacing:.12em;color:#8A8A93;text-transform:uppercase}
