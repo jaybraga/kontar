@@ -882,9 +882,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (!d.isNew && !d.stay && !d.notaDirty && !d.partesDirty) {
       if (confirmou) { const nome = (KD.M.catById[confirmou] || {}).nome; if (nome) { const cats = Object.assign({}, comp.state.cats, { [id]: nome }); KD._snap.cats = JSON.stringify(cats); comp.setState({ cats }); } }
       fim().catch(e => console.error('[kontar] releitura', e));
-      return;
+      return id;
     }
     await fim();
+    return id;   // o celular usa pra levar ao lançamento no Extrato
   };
 })();
 
@@ -6795,7 +6796,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   'use strict';
   const KD = window.KD, B = (KD.bolso = {});
   const mq = window.matchMedia('(max-width: 760px)');
-  B.on = () => { let v = null; try { v = localStorage.getItem('kontar:bolso'); } catch (e) {} return v === '1' ? true : v === '0' ? false : mq.matches; };
+  B.on = () => { let v = null; try { v = sessionStorage.getItem('kontar:bolso') || localStorage.getItem('kontar:bolso'); } catch (e) {} return v === '1' ? true : v === '0' ? false : mq.matches; };
 
   /* ---------------- utilidades ---------------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -6805,7 +6806,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const ddmm = s => { const p = String(s || '').slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] : ''; };
-  const P = { home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>', file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>', scan: '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/>', swap: '<path d="M17 4l4 4-4 4M3 8h18M7 20l-4-4 4-4M21 16H3"/>', plus: '<path d="M12 5v14M5 12h14"/>', bars: '<path d="M5 20V11M12 20V4M19 20v-6"/>', chev: '<path d="m9 6 6 6-6 6"/>', back: '<path d="m15 6-6 6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', img: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>', clip: '<path d="m21 11-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/>', link: '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>', pen: '<path d="M17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5z"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', card: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/>', cash: '<rect x="2" y="6" width="20" height="12" rx="3"/><circle cx="12" cy="12" r="2.5"/>', tag: '<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="8" cy="8" r="1"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>', check: '<path d="m5 12 5 5 9-10"/>', monitor: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>' };
+  const P = { home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>', file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>', scan: '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/>', swap: '<path d="M17 4l4 4-4 4M3 8h18M7 20l-4-4 4-4M21 16H3"/>', plus: '<path d="M12 5v14M5 12h14"/>', bars: '<path d="M5 20V11M12 20V4M19 20v-6"/>', chev: '<path d="m9 6 6 6-6 6"/>', back: '<path d="m15 6-6 6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', img: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>', clip: '<path d="m21 11-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/>', link: '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>', pen: '<path d="M17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5z"/>', search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', card: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/>', cash: '<rect x="2" y="6" width="20" height="12" rx="3"/><circle cx="12" cy="12" r="2.5"/>', tag: '<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="8" cy="8" r="1"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>', check: '<path d="m5 12 5 5 9-10"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', shop: '<path d="M4 9.5 5.5 4h13L20 9.5M4 9.5V20h16V9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M9.5 20v-5h5v5"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2.2-2.4 3.7M12 17h.01"/>', monitor: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>' };
   const I = (k, s) => '<svg width="' + (s || 20) + '" height="' + (s || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + P[k] + '</svg>';
   const LOGO = '<svg width="22" height="22" viewBox="0 0 207 213" style="fill:#5B3DF5"><path d="M207 0H42L0 40v8l161 163h6l37-38v-5L96 60h111zM60 119h-6L0 173v40h60z"/></svg>';
   const comp = () => KD.comp, M = () => KD.M;
@@ -6831,14 +6832,23 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (mais && X) { const ids = new Set(X.rows.map(x => x.id)); X.rows = X.rows.concat(rows.filter(x => !ids.has(x.id))); X.fim = !rows.length || X.rows.length >= (d.nLista || 0); }
     else { const dias = {}; (d.dias || []).forEach(x => { dias[String(x[0]).slice(0, 10)] = Number(x[2]) || 0; }); S.xt = { rows, pend: (d.pend || []).map(x => linha(x, d.flags)), dias, tot: Number(d.tot) || 0, n: d.n || 0, top: d.top || null, fim: rows.length >= (d.nLista || 0) }; }
     desenha(false);
+    achaAlvo();
+  }
+  function achaAlvo() {
+    const A = S.xAlvo, X = S.xt; if (!A || !X || S.tela !== 'extrato') return;
+    const i = X.rows.findIndex(r => r.id === A.id);
+    if (i === 0) { S.xAlvo = null; return; }   // é o mais recente: o topo normal
+    if (i > 0) { S.xAlvo = null; requestAnimationFrame(() => { const el = root && root.querySelector('.kb-tx[data-v="' + A.id + '"]'); if (!el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('kb-acha'); }); return; }
+    if (!X.fim && A.n++ < 10) { B._xb = 1; buscaExtrato(true).catch(e => console.error(e)).finally(() => { B._xb = 0; }); return; }
+    S.xAlvo = null;
   }
   const pendentes = () => (B.tx ? B.tx.pend() : []);   // Pra revisar: todos os pendentes (src/bolso-tx.js)
 
   /* ---------------- telas ---------------- */
-  const dock = on => '<nav class="kb-dock">' + [['inicio', 'home', 'Início'], ['extrato', 'file', 'Extrato']].map(([t, i, l]) => '<a data-k="tela" data-v="' + t + '" class="' + (on === t ? 'on' : '') + '">' + I(i, 22) + l + '</a>').join('')
-    + '<a data-k="scan" class="kb-scanb" aria-label="Escanear nota">' + I('scan', 30) + '</a>'
-    + '<a data-k="tela" data-v="revisar" class="' + (on === 'revisar' ? 'on' : '') + '">' + I('swap', 22) + 'Revisar' + (pendentes().length ? '<em>' + pendentes().length + '</em>' : '') + '</a>'
-    + '<a data-k="nova">' + I('plus', 22) + 'Nova</a></nav>';
+  const dock = on => { const tab = (t, i, l, extra) => '<a data-k="tela" data-v="' + t + '" class="' + (on === t ? 'on' : '') + '">' + I(i, 22) + l + (extra || '') + '</a>', n = pendentes().length;
+    return '<nav class="kb-dock">' + tab('inicio', 'home', 'Início') + tab('extrato', 'file', 'Extrato', n ? '<em>' + n + '</em>' : '')
+      + '<a data-k="scan" class="kb-scanb" aria-label="Nova transação: ler nota ou digitar">' + I('scan', 30) + '</a>'
+      + tab('estab', 'shop', 'Lugares') + tab('menu', 'menu', 'Menu') + '</nav>'; };
   let di = 0; const s = () => 'class="s" style="--d:' + (140 + Math.min(di++, 12) * 70) + 'ms"';
 
   function inicio() {
@@ -6899,10 +6909,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (!X.rows.length) corpo = '<div class="kb-vazio">Nada encontrado.</div>';
     }
     const P2 = [['7d', '7 dias'], ['mes', 'Este mês'], ['ant', 'Mês passado'], ['3m', '3 meses']];
+    const np = pendentes().length, rev = np ? '<div ' + s() + ' data-fl="x-rev"><div class="kb-aviso" data-k="tela" data-v="revisar"><span>' + I('swap', 18) + '</span>' + np + ' pra revisar' + I('chev') + '</div></div>' : '';
     return '<div class="kb-tela"><div class="kb-rolo"><div ' + s() + '><h2 class="kb-h2">Extrato</h2></div>'
       + '<div class="main"><div class="kb-kpi"><div><span class="kb-tagl">' + esc((P2.find(p => p[0] === S.xp) || P2[3])[1]) + '</span><b>' + (X ? n0(X.tot) : '—') + '<span>R$</span></b></div><div class="o">' + (X ? X.n + ' lançamentos' + (X.top ? '<br>mais em ' + esc(X.top[0]) : '') : '') + '</div></div></div>'
       + '<div ' + s() + '><label class="kb-busca">' + I('search', 18) + '<input data-in="xq" value="' + esc(S.xq) + '" placeholder="Buscar estabelecimento" enterkeyhint="search"></label><div class="kb-chips">' + P2.map(p => '<span data-k="xp" data-v="' + p[0] + '" class="kb-chip' + (S.xp === p[0] ? ' on' : '') + '">' + p[1] + '</span>').join('') + '</div></div>'
-      + corpo + '</div></div>' + dock('extrato');
+      + rev + corpo + '</div></div>' + dock('extrato');
   }
 
   function scan() {
@@ -6932,7 +6943,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const antes = anima ? null : fotos();   // posições e classes de antes, para animar a troca (flip)
     di = 0;
     let h;
-    try { h = S.tela === 'extrato' ? extrato() : S.tela === 'revisar' ? B.tx.revisar() : S.tela === 'tx' && S.ed ? B.tx.tela() : S.tela === 'scan' ? scan() : inicio(); }
+    try { h = S.tela === 'extrato' ? extrato() : S.tela === 'revisar' ? B.tx.revisar() : S.tela === 'tx' && S.ed ? B.tx.tela() : S.tela === 'scan' ? scan() : S.tela === 'estab' && B.mais ? B.mais.estab() : S.tela === 'menu' && B.mais ? B.mais.menu() : inicio(); }
     catch (e) { console.error('[kontar] celular', e); h = '<div class="kb-tela"><div class="kb-rolo"><div class="kb-vazio">Algo deu errado nesta tela.<br><a class="kb-link" data-k="tela" data-v="inicio">Voltar ao início</a></div></div></div>' + dock(''); }
     // abertura "Staggered Delayed": se a tela for redesenhada no meio dela, continua de onde estava (atraso negativo)
     const agora = performance.now(); if (anima) B._t0 = agora; const dt = agora - (B._t0 || -9e9), indo = dt < 1800;
@@ -6976,7 +6987,17 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       g.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: fim }], { duration: g.matches('.kb-folha') ? 380 : 260, easing: g.matches('.kb-folha') ? EZ : 'ease-in', fill: 'forwards' }).onfinish = () => g.remove();
     });
   }
+  function desk() {
+    let pg = null, so = null; try { pg = sessionStorage.getItem('kontar:abrir'); so = sessionStorage.getItem('kontar:bolso'); } catch (e) {}
+    if (pg && comp() && comp().goPage) { try { sessionStorage.removeItem('kontar:abrir'); } catch (e) {} comp().goPage(pg); }
+    if (so === '0' && mq.matches && !document.querySelector('.kb-volta')) {
+      const b = document.createElement('div'); b.className = 'kb-volta'; b.textContent = 'Voltar ao celular';
+      b.onclick = () => { try { sessionStorage.removeItem('kontar:bolso'); } catch (e) {} location.reload(); };
+      document.body.appendChild(b);
+    }
+  }
   B.atualiza = () => {
+    if (!B.on()) desk();
     if (!B.on()) { if (root) { root.remove(); root = null; document.documentElement.classList.remove('kb-on'); } return; }
     const sig = [KD._ver, comp() && comp().state.mes, JSON.stringify((comp() && comp().state.cats) || {}).length].join('|');
     if (root && sig === sigData) return;
@@ -6987,10 +7008,11 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if ((KD._ver || 0) !== B._verP) { B._verP = KD._ver || 0; if (B.tx) B.tx.buscaPend(); }   // pendentes para o aviso e o selo do Revisar
   };
   mq.addEventListener && mq.addEventListener('change', () => { sigData = ''; B.atualiza(); });
-  const vai = tela => { S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
+  const vai = tela => { if (tela === 'revisar' && (S.tela === 'inicio' || S.tela === 'extrato')) S.revVolta = S.tela; S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
   const aviso = t => { S.msg = t; desenha(false); clearTimeout(B._tm); B._tm = setTimeout(() => { S.msg = ''; desenha(false); }, 3200); };
   function rolou(e) {
     const el = e.target; if (!el.classList || !el.classList.contains('kb-rolo')) return;
+    if (B.mais) B.mais.rolou(el);
     if (S.tela === 'extrato' && S.xt && !S.xt.fim && !B._xb && el.scrollTop + el.clientHeight > el.scrollHeight - 500) { B._xb = 1; buscaExtrato(true).catch(err => console.error(err)).finally(() => { B._xb = 0; }); }
   }
 
@@ -7001,12 +7023,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const a = e.target.closest('[data-k]'); if (!a) return;
     const k = a.dataset.k, v = a.dataset.v;
     if (B.tx && B.tx.clique(k, v, a)) return;   // criar, editar e revisar (src/bolso-tx.js)
+    if (B.mais && B.mais.clique(k, v, a)) return;   // Estabelecimentos e Menu (src/bolso-mais.js)
     if (k === 'tela') return vai(v);
     if (k === 'gmodo') { S.gModo = v; return desenha(false); }
     if (k === 'smodo') { S.sModo = v; return desenha(false); }
     if (k === 'mes') { const c = comp(), mi = c.state.mes + Number(v); if (mi > M().CUR || mi < M().MIN) return; c.setState({ mes: mi }); return; }
     if (k === 'ancora') { const el = root.querySelector('#kb-a' + v); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    if (k === 'desk') { try { localStorage.setItem('kontar:bolso', '0'); } catch (err) {} location.reload(); return; }
+    if (k === 'desk') { if (B.mais) return B.mais.desk('home'); try { sessionStorage.setItem('kontar:bolso', '0'); } catch (err) {} location.reload(); return; }
     if (k === 'xp') { S.xp = v; S.xt = null; return desenha(false); }
     if (k === 'abre') return abre(v);
     if (k === 'scan') { S.alvo = null; return vai('scan'); }
@@ -7017,6 +7040,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   function digita(e) {
     const k = e.target.dataset.in; if (!k) return;
     if (B.tx && B.tx.digita(k, e.target)) return;
+    if (B.mais && B.mais.digita(k, e.target)) return;
     if (k === 'xq') { S.xq = e.target.value; clearTimeout(B._tq); B._tq = setTimeout(() => { S.xt = null; desenha(false); }, 350); }
   }
   function muda(e) {
@@ -7100,7 +7124,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) camDesliga(); else if (S.tela === 'scan' && root) camLiga(); });
 
-  B._u = { S, esc, n2, brl, I, iso, ddmm, marca, desenha, vai, aviso, linha, dock, s: () => s() };   // peças pro src/bolso-tx.js
+  B._u = { S, esc, bola, n2, brl, I, iso, ddmm, marca, desenha, vai, aviso, linha, dock, s: () => s() };   // peças pro src/bolso-tx.js
 
   /* ---------------- estilo (mockup v4) ---------------- */
   const CSS = `
@@ -7123,6 +7147,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-h2{font-size:44px;letter-spacing:-.065em;line-height:1;margin-top:8px}.kb-sub{font-size:13px;color:#8A8A93;margin-top:6px}
 .kb-av{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;flex:none}
 /* dock */
+.kb-acha{animation:kbacha 2.4s ease both}@keyframes kbacha{0%,40%{background:rgba(157,133,255,.22)}100%{background:transparent}}
 .kb-dock{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));height:72px;border-radius:99px;background:#161619;border:1px solid #2F2F35;display:grid;grid-template-columns:1fr 1fr 78px 1fr 1fr;align-items:center;padding:0 6px;z-index:5}
 .kb-dock a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;font-weight:700;color:#8A8A93;position:relative}
 .kb-dock a.on{color:#F2F0EB}
@@ -7320,6 +7345,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
   }
   const fonteDe = E => { if (E.cardId) { const c = M().cardById[E.cardId]; return c && { n: c.nick || c.n, sub: 'cartão', bank: c.bank, cor: c.cor }; } if (E.accId) { const a = M().accs.find(x => x.id === E.accId); return a && { n: a.nome, sub: a.tipo === 'investimento' ? 'reserva' : 'conta', bank: a.bank, cor: a.cor }; } return null; };
   /* dropdown do computador (KD.pdd) com a largura do campo: a opção atual abre exatamente em cima dele */
+  TX._cat = { itens: () => catItens(), dot: (n, sz) => cdot(n, sz) };   // pra folha de Estabelecimentos (src/bolso-mais.js)
   function drop(el, itens, atual, onPick) {
     if (!el || !KD.pdd) return; const w = el.getBoundingClientRect().width;
     KD.pdd.open(el, { itens, atual, cols: 1, colw: Math.max(200, Math.round(w) - 22), morph: false, onPick: v => { onPick(v); desenha(false); } });
@@ -7399,10 +7425,12 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
   // Saída/Entrada como no computador: pílula vertical com + e −, ao lado do valor (não gasta uma linha)
   // tamanho do valor pelo número de caracteres: o maior que cabe na linha com o R$ e o seletor
   const fsVal = txt => { const n = txt.length; return n <= 5 ? 90 : n === 6 ? 80 : n === 7 ? 70 : n === 8 ? 62 : 54; };
-  const dirT = E => '<div class="kb-dir2" data-fl="dir"><u data-fl="dir-u" class="' + E.dir + '"></u>'
-    + [['entrada', 'Entrada', '<path d="M12 5v14M5 12h14"/>'], ['saida', 'Saída', '<path d="M5 12h14"/>']].map(([k, l, ic]) => '<i data-k="eddir" data-v="' + k + '" data-fl="dir-' + k + '" class="' + (E.dir === k ? 'on' : '') + '" role="radio" aria-checked="' + (E.dir === k) + '" aria-label="' + l + '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">' + ic + '</svg></i>').join('') + '</div>';
+  const dirT = E => '<div class="kb-dir2" data-fl="dir" data-k="eddirc" role="button" aria-label="' + (E.dir === 'entrada' ? 'Entrada' : 'Saída') + ': tocar troca"><u data-fl="dir-u" class="' + E.dir + '"></u>'
+    + [['entrada', 'Entrada', '<path d="M12 5v14M5 12h14"/>'], ['saida', 'Saída', '<path d="M5 12h14"/>']].map(([k, l, ic]) => '<i data-fl="dir-' + k + '" class="' + (E.dir === k ? 'on' : '') + '" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">' + ic + '</svg></i>').join('') + '</div>';
   // ícone do estabelecimento dentro do campo, antes do texto (só quando é um lugar conhecido)
   const marcaDe = nome => { const n = (nome || '').trim(), e = n && M().estByName && M().estByName[n]; return e || (n && M().LOGO && M().LOGO[n]) ? U.marca(n, 26) : ''; };
+  // nome que o banco mandou (open finance, importação), quando é diferente do exibido
+  const nomeBanco = E => { const o = E.isNew ? '' : String((E.row && E.row.nomeFat) || '').replace(/\s+/g, ' ').trim(); return o && KD.norm(o) !== KD.norm((E.nome || '').trim()) ? '<p class="kb-orig" data-fl="orig">No banco: ' + esc(o) + '</p>' : ''; };
   function sug() {
     const E = S.ed; if (!E || !S.edSug) return '';
     const q = (E.nome || '').trim(), nq = KD.norm(q), all = (M().est || []);
@@ -7438,19 +7466,13 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
     const E = S.ed; if (!E) return '';
     const s = U.s, tp = E.tipo || null, edv = editavel(E), cn = cnome(E.catId), t = total(E), al = S.edAlerta, fo = fonteDe(E);
     let h = '<div ' + s() + ' data-fl="b-hd"><div class="kb-hd"><span class="kb-round" data-k="edfecha" aria-label="Fechar">' + I('x') + '</span><b>' + (E.isNew ? 'Nova transação' : 'Editar') + '</b><span class="kb-round" data-k="edler" aria-label="Ler nota">' + I('scan', 18) + '</span></div></div>';
-    if (E.fromNota) {   // de onde veio a nota: a compra que achei no extrato, ou uma nova
-      const F = E.fromNota, c = F.cands[F.i];
-      h += '<div ' + s() + ' data-fl="b-placa">' + (c ? '<div class="kb-placa"><span class="seta">' + I('clip', 18) + '</span><div><b>Anexando à compra do extrato</b><small>' + esc(c.row.k || '') + ' · ' + U.ddmm(c.row.iso) + ' · ' + brl(c.row.total) + ' · ' + (c.conf === 'provavel' ? 'mesmo valor, dia e nome' : 'mesmo valor e data perto') + '</small></div></div>'
-        : '<div class="kb-placa"><span class="seta">' + I('plus', 18) + '</span><div><b>Compra nova</b><small>' + (F.cands.length ? 'Vai criar uma transação com a nota.' : 'Não achei essa compra no extrato. Vai criar uma nova.') + '</small></div></div>')
-        + '<div class="kb-nacoes">' + (c ? '<a class="kb-mini" data-k="ednova1">Não é essa: criar nova</a>' : '') + (F.cands.length > (c ? 1 : 0) ? '<a class="kb-mini" data-k="edcand">' + (c ? 'Outra compra' : 'Anexar a uma compra') + I('down', 14) + '</a>' : '') + '</div></div>';
-    }
     if (!E.isNew) h += '<div ' + s() + ' data-fl="b-eye"><span class="kb-lab kb-eye">' + ORIG(E.row.origem) + (E.row.stPend ? ' · pra revisar' : '') + (E.row.proc ? ' · processando' : '') + '</span></div>';
     // valor
     const cor = tp ? '#F2F0EB' : cn ? ccor(cn) : '#F2F0EB';
     h += '<div class="main" data-fl="b-val"><div class="kb-edval"><div class="kb-edv' + (edv ? ' tap' : '') + (al === 'total' ? ' alerta' : '') + '" style="--fs:' + fsVal(n2(t)) + 'px"' + (edv ? ' data-k="edtecla"' : '') + '>'
       + '<span data-fl="v-rs">R$</span><b data-fl="v-n" style="color:' + cor + '">' + n2(t) + '</b>' + (edv && !tp ? dirT(E) : '') + (edv ? '' : '<small>' + J('lock', 13) + 'valor do banco</small>') + '</div></div></div>';
     // estabelecimento
-    h += '<div ' + s() + ' data-fl="b-est">' + campo('Estabelecimento', '<label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<span class="kb-mslot" data-marca>' + marcaDe(E.nome) + '</span><input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="kb-sug" data-sug>' + sug() + '</div>') + '</div>';
+    h += '<div ' + s() + ' data-fl="b-est">' + campo('Estabelecimento', '<label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<span class="kb-mslot" data-marca>' + marcaDe(E.nome) + '</span><input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="kb-sug" data-sug>' + sug() + '</div>') + nomeBanco(E) + '</div>';
     // tipo
     if (TP()) { const ops = E.isNew ? TIPOS.slice(0, 3) : TIPOS, o = TIPOS.find(x => x[0] === tp) || TIPOS[0];
       h += '<div ' + s() + ' data-fl="b-tipo">' + campo('Tipo', '<div class="kb-tipo" style="--n:' + ops.length + ';grid-template-columns:repeat(' + ops.length + ',1fr)"><u data-fl="tipo-u" style="--i:' + Math.max(0, ops.indexOf(o)) + '"></u>' + ops.map(x => '<i data-k="edtipo" data-v="' + (x[0] || '') + '" data-fl="tp-' + (x[0] || 'g') + '" class="' + (x[0] === tp ? 'on' : '') + '">' + J(x[1], 15) + x[2] + '</i>').join('') + '</div><p class="kb-hint" data-fl="tph-' + (tp || 'g') + '">' + (E.isNew && tp === 'movimentacao' ? 'Mover dinheiro entre as suas contas. Não conta como gasto.' : o[3]) + '</p>') + '</div>'; }
@@ -7492,9 +7514,16 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
     if (!tp || tp === null) h += '<div ' + s() + ' data-fl="b-nota">' + blocoNota(E) + '</div>';
     if (!E.isNew && E.row.origem === 'manual') h += '<div ' + s() + ' data-fl="b-del"><a class="kb-del" data-k="eddel">' + J('trash', 16) + 'Excluir transação</a></div>';
     return '<div class="kb-tela kb-ed"><div class="kb-rolo">' + h + '</div></div>'
-      + '<div class="kb-edpe s" style="--d:380ms">' + (S.edMsg ? '<p class="kb-edmsg">' + esc(S.edMsg) + '</p>' : '') + '<span class="kb-btn f' + (S.salvando ? ' ocup' : '') + '" data-k="edsalva">' + (S.salvando ? 'Salvando…' : E.isNew ? I('plus', 18) + 'Criar transação' : I('check', 18) + 'Salvar') + '</span></div>'
+      + '<div class="kb-edpe s" style="--d:380ms">' + (S.edMsg ? '<p class="kb-edmsg">' + esc(S.edMsg) + '</p>' : avisoNota(E)) + '<span class="kb-btn f' + (S.salvando ? ' ocup' : '') + '" data-k="edsalva">' + (S.salvando ? 'Salvando…' : E.isNew ? I('plus', 18) + 'Criar transação' : I('check', 18) + 'Salvar') + '</span></div>'
       + (S.edTecla ? teclado(E) : '') + modal();
   };
+  // de onde veio a nota: a compra que achei no extrato, ou uma nova. Fica como aviso logo acima do botão.
+  function avisoNota(E) {
+    const F = E.fromNota; if (!F) return '';
+    const c = F.cands[F.i], outras = F.cands.length > (c ? 1 : 0);
+    const txt = c ? 'Vai anexar a nota à compra de ' + esc(c.row.k || 'extrato') + ' de ' + U.ddmm(c.row.iso) + ' (' + brl(c.row.total) + ').' : F.cands.length ? 'Vai criar uma transação nova com a nota.' : 'Não achei essa compra no extrato. Vai criar uma nova.';
+    return '<div class="kb-edav" data-fl="edav">' + I(c ? 'clip' : 'plus', 14) + '<p>' + txt + (c ? ' <a data-k="ednova1">Criar nova</a>' : '') + (outras ? ' <a data-k="edcand">' + (c ? 'Outra compra' : 'Anexar a uma compra') + '</a>' : '') + '</p></div>';
+  }
   function stepper(k, n, tot) {
     n = n || 1; return '<div class="kb-step"><i data-k="' + k + '" data-v="-1" class="' + (n <= 1 ? 'off' : '') + '">' + J('minus', 18) + '</i><b>' + (n > 1 ? n + 'x de ' + brl(Math.round((tot || 0) / n * 100) / 100) : 'À vista') + '</b><i data-k="' + k + '" data-v="1" class="' + (n >= 24 ? 'off' : '') + '">' + I('plus', 18) + '</i></div>';
   }
@@ -7511,7 +7540,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 
   /* ---------------- salvar, excluir, fechar ---------------- */
   function alerta(campo2, msg) { S.edAlerta = campo2; S.edMsg = msg || ''; desenha(false); const el = document.querySelector('#kb .alerta'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return false; }
-  function sai(msg) { const v = S.edVolta || 'inicio'; S.ed = null; S.edMsg = ''; S.edAlerta = null; S.ask = null; S.edTecla = false; U.vai(v); if (msg) U.aviso(msg); }
+  function sai(msg, id) { const v = id ? 'extrato' : (S.edVolta || 'inicio'); S.ed = null; S.edMsg = ''; S.edAlerta = null; S.ask = null; S.edTecla = false; if (id) { S.xt = null; S.xAlvo = { id, n: 0 }; } U.vai(v); if (msg) U.aviso(msg); }
   async function salva() {
     const E = S.ed; if (!E || S.salvando) return;
     if (demo()) return U.aviso('Conta de demonstração: nada é salvo.');
@@ -7546,9 +7575,9 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
     S.salvando = true; desenha(false);
     try {
       if (TP() && !E.isNew && TP().mudou(E)) { await TP().salva(E); d.tipoMudou = true; }
-      await KD.txSave(KD.comp, d);
+      const novoId = await KD.txSave(KD.comp, d);
       if (!E.isNew && E.row.id) TX.feito(E.row.id);
-      S.salvando = false; sai(E.isNew ? 'Transação criada.' : 'Salvo.');
+      S.salvando = false; sai(E.isNew ? 'Transação criada.' : 'Salvo.', novoId || E.row.id);
     } catch (e) { console.error('[kontar] celular salvar', e); S.salvando = false; alerta(null, 'Não consegui salvar: ' + ((e && e.message) || 'erro')); }
   }
   async function apaga() {
@@ -7574,6 +7603,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
       case 'edapaga': apaga(); return true;
       case 'edler': S.alvo = 'ed'; U.vai('scan'); return true;
       case 'eddir': E.dir = v; break;
+      case 'eddirc': E.dir = E.dir === 'entrada' ? 'saida' : 'entrada'; break;
       case 'edtecla': S.edTecla = true; break;
       case 'edtok': S.edTecla = false; break;
       case 'edkey': { let c = Math.round((E.totalV || 0) * 100); if (v === '⌫') c = Math.floor(c / 10); else if (c < 1e9) c = c * (v === '00' ? 100 : 10) + (v === '00' ? 0 : Number(v)); E.totalV = c / 100; if (E.partes.length) E.partesDirty = true; break; }
@@ -7645,8 +7675,8 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
   }
   TX.revisar = () => {
     const s = U.s, L = TX.pend(); if (!S.pendAll) TX.buscaPend();
-    const topo = '<div ' + s() + '><h2 class="kb-h2">Pra revisar</h2><p class="kb-sub">' + (S.pendAll ? (L.length ? L.length + (L.length === 1 ? ' esperando' : ' esperando') + ' · o Kontar aprende com a sua escolha.' : '') : 'Carregando…') + '</p></div>';
-    if (!L.length) return '<div class="kb-tela"><div class="kb-rolo">' + topo + (S.pendAll ? '<div class="main"><div class="kb-ok">' + I('check', 28) + '<b>Tudo revisado</b><p>Nada esperando categoria.</p></div></div>' : '') + '</div></div>' + U.dock('revisar');
+    const topo = '<div ' + s() + '><div class="kb-hd"><span class="kb-round" data-k="tela" data-v="' + (S.revVolta || 'extrato') + '" aria-label="Voltar">' + I('back') + '</span><b>' + (S.revVolta === 'inicio' ? 'Início' : 'Extrato') + '</b><span style="width:42px"></span></div></div><div ' + s() + '><h2 class="kb-h2">Pra revisar</h2><p class="kb-sub">' + (S.pendAll ? (L.length ? L.length + (L.length === 1 ? ' esperando' : ' esperando') + ' · o Kontar aprende com a sua escolha.' : '') : 'Carregando…') + '</p></div>';
+    if (!L.length) return '<div class="kb-tela"><div class="kb-rolo">' + topo + (S.pendAll ? '<div class="main"><div class="kb-ok">' + I('check', 28) + '<b>Tudo revisado</b><p>Nada esperando categoria.</p></div></div>' : '') + '</div></div>' + U.dock(S.revVolta || 'extrato');
     S.revI = Math.max(0, Math.min(S.revI || 0, L.length - 1));
     const r = L[S.revI], ch = chances(r);
     if (S.revId !== r.id) { S.revId = r.id; S.revEsc = ch[0] ? ch[0].c : (r.c !== 'Outros' ? r.c : null); S.revTrab = !!r.trab; }
@@ -7663,7 +7693,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
       + '<div ' + s() + '><div class="kb-f"><div class="kb-trab' + (S.revTrab ? ' on' : '') + '" data-k="revtrab"><span>' + J('mala', 19) + 'É trabalho</span><i data-fl="sw-rev" class="kb-sw' + (S.revTrab ? ' on' : '') + '"></i></div></div></div>'
       + '<div ' + s() + '><div class="kb-slide' + (S.salvando ? ' ocup' : '') + '" data-slide="revok"><i>' + I('check', 20) + '</i><b>' + (S.salvando ? 'Salvando…' : S.revEsc ? 'Deslize: ' + esc(S.revEsc) : 'Escolha a categoria') + '</b><span>›››</span></div>'
       + '<div class="kb-nacoes c"><a class="kb-mini" data-k="revedit">' + I('pen', 15) + 'Editar tudo</a><a class="kb-mini mu" data-k="revnav" data-v="1">Pular</a></div></div>'
-      + '</div></div>' + U.dock('revisar');
+      + '</div></div>' + U.dock(S.revVolta || 'extrato');
   };
   function rev(k, v, el) {
     const L = TX.pend(), r = L[S.revI || 0];
@@ -7706,7 +7736,8 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-dir2{--c:max(24px, calc((var(--fs,58px) * .714 - 12px) / 2));position:relative;display:flex;flex-direction:column;gap:2px;padding:3px;border-radius:99px;border:2px solid #2A2A2F;flex:none;align-self:flex-end;margin:-100px 0 calc(var(--fs,58px) * .12) auto}   /* altura = altura dos números (mínimo pro toque); base = linha de base do valor; margem negativa no topo: se ficar mais alto, cresce pra cima sem empurrar a linha */
 .kb-dir2 i{position:relative;z-index:1;width:var(--c);height:var(--c);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#6A6A72;cursor:pointer;transition:color .3s ease .14s}.kb-dir2 i.on{color:#0A0A0A}
 .kb-dir2>u{position:absolute;left:3px;top:3px;width:var(--c);height:var(--c);border-radius:50%;background:#6AFF2A;transition:background-color .3s ease}.kb-dir2>u.saida{top:calc(var(--c) + 5px);background:#FF5A4A}
-.kb-mslot{display:flex;flex:none}.kb-mslot:empty{display:none}
+.kb-mslot{display:flex;flex:none}.kb-orig{font-size:12px;color:#7C7C85;margin:7px 4px 0;line-height:1.35;word-break:break-word}
+.kb-edav{display:flex;gap:8px;align-items:flex-start;color:#9A9AA3;font-size:12px;line-height:1.4;margin:0 6px 10px}.kb-edav>svg{margin-top:1px}.kb-edav a{color:#F2F0EB;font-weight:700;text-decoration:underline;text-underline-offset:2px}.kb-mslot:empty{display:none}
 .kb-edv{display:flex;align-items:baseline;gap:8px;margin-top:10px;padding-bottom:8px;border-bottom:1.5px solid #2A2A2F}.kb-edv.tap{cursor:pointer}.kb-edv.alerta{border-color:#FF6B57}
 .kb-edv>span{font-size:22px;color:#6A6A72;font-weight:700}.kb-edv b{font-size:var(--fs,58px);letter-spacing:-.065em;line-height:1;transition:color .3s ease}.kb-edv small{align-self:flex-end;margin-left:auto;display:flex;gap:5px;align-items:center;font-size:11.5px;color:#7C7C85;padding-bottom:9px;white-space:nowrap}
 .kb-f{margin-top:16px}.kb-f>.kb-lab{margin:0 4px 7px}
@@ -7760,4 +7791,158 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-link{display:flex!important;align-items:center;justify-content:center;gap:6px}
 .kb-slide{touch-action:none;user-select:none;-webkit-user-select:none;position:relative}.kb-slide i{position:relative;z-index:1;cursor:grab}.kb-slide b{transition:opacity .2s;opacity:calc(1 - var(--p,0) * 1.4)}.kb-slide.ocup{opacity:.6}
 `; document.head.appendChild(st);
+})();
+
+/* Kontar · celular: Estabelecimentos e Menu (pedido do Jay, 07/12/2026).
+   Estabelecimentos (opção A): lista com busca e os filtros do computador (Todos, Conhecidos, Aprendendo, Sempre perguntam);
+   tocar abre uma folha pra trocar nome, categoria, ícone e o "Pode ser trabalho?" (= sempre_perguntar).
+   O salvar é o do computador: muda st.eov / st.alt e o KD.sync grava (src/kd-ui.js), sem caminho novo de gravação.
+   Menu (opção B): tela cheia no estilo do app Ajustes, com o perfil no topo. O que ainda não tem tela no celular
+   abre a versão do computador naquela página, só nesta visita (sessionStorage), e lá aparece "Voltar ao celular". */
+(function () {
+  'use strict';
+  const KD = window.KD, B = KD.bolso; if (!B || !B._u) return;
+  const U = B._u, S = U.S, esc = U.esc, I = U.I, desenha = U.desenha, M = () => KD.M, comp = () => KD.comp;
+  const MX = B.mais = {};
+  const demo = () => KD.isDemo && KD.isDemo();
+  const EZ = 'cubic-bezier(.65,0,.35,1)';
+
+  /* ---------------- Estabelecimentos ---------------- */
+  // o mesmo critério do computador (proto: rows de Estabelecimentos): sempre pergunta > conhecido (3+ compras) > aprendendo
+  function linhas() {
+    const st = comp().state, L = (comp().constructor.EST || M().est || []);
+    return L.map(e => { const ov = (st.eov || {})[e.nome] || {}, alt = !!(st.alt || {})[e.nome], known = !alt && e.n >= 3;
+      return { e, nome: e.nome, nm: ov.name || e.nome, cat: ov.cat || e.cat, alt, known, logo: ov.logo, st: alt ? 'alt' : known ? 'known' : 'learn' }; });
+  }
+  const FILTROS = [['all', 'Todos'], ['known', 'Conhecidos'], ['learn', 'Aprendendo'], ['alt', 'Sempre perguntam']];
+  function av(r, sz) {
+    if (r.logo === null) return U.bola((r.nm || '?').trim().charAt(0).toUpperCase(), '#2A2A2F', '#F2F0EB', sz);
+    if (r.logo) return '<span class="kb-av" style="width:' + sz + 'px;height:' + sz + 'px;background:#fff url(\'' + esc(r.logo) + '\') center/cover no-repeat"></span>';
+    return U.marca(r.nome, sz);
+  }
+  const selo = r => r.alt ? '<em class="kb-selo q">Pergunta</em>' : r.known ? '<em class="kb-selo k">Conhecido</em>' : '<em class="kb-selo l">' + Math.min(r.e.n, 2) + ' de 3</em>';
+
+  MX.estab = () => {
+    const s = U.s, todas = linhas(), q = KD.norm((S.eq || '').trim()), ef = S.ef || 'all';
+    const conta = k => k === 'all' ? todas.length : todas.filter(r => r.st === k).length;
+    const f = todas.filter(r => (ef === 'all' || r.st === ef) && (!q || KD.norm(r.nm).indexOf(q) >= 0 || KD.norm(r.nome).indexOf(q) >= 0));
+    const lim = S.esLim || 60, vis = f.slice(0, lim);
+    const lista = vis.length ? '<div class="kb-bloco">' + vis.map(r => '<div class="kb-tx kb-es" data-k="esabre" data-v="' + esc(r.nome) + '">' + av(r, 38) + '<div><b>' + esc(r.nm) + '</b><small><i class="kb-cd" style="background:' + (r.alt ? '#5E5E66' : (KD.comp.cor ? KD.comp.cor(r.cat) : '#78788A')) + '"></i>' + esc(r.alt ? 'você escolhe' : r.cat || 'Outros') + ' · ' + r.e.n + (r.e.n === 1 ? ' compra' : ' compras') + '</small></div>' + selo(r) + '</div>').join('') + '</div>'
+      + (f.length > lim ? '<div class="kb-vazio" data-esmais>Carregando mais…</div>' : '')
+      : '<div class="kb-vazio">Nada encontrado.</div>';
+    return '<div class="kb-tela"><div class="kb-rolo"><div ' + s() + '><h2 class="kb-h2 kb-h2m">Estabelecimentos</h2><p class="kb-sub">' + todas.length + ' lugares · depois de 3 compras o Kontar categoriza sozinho.</p></div>'
+      + '<div ' + s() + '><label class="kb-busca">' + I('search', 18) + '<input data-in="eq" value="' + esc(S.eq || '') + '" placeholder="Buscar estabelecimento" enterkeyhint="search"></label>'
+      + '<div class="kb-chips">' + FILTROS.map(([k, l]) => '<span data-k="esf" data-v="' + k + '" class="kb-chip' + (ef === k ? ' on' : '') + '">' + l + ' <small>' + conta(k) + '</small></span>').join('') + '</div></div>'
+      + '<div class="main">' + lista + '</div></div></div>' + U.dock('estab') + folha();
+  };
+  MX.rolou = el => {
+    if (S.tela !== 'estab' || !el.classList.contains('kb-rolo')) return;
+    if (el.scrollTop + el.clientHeight > el.scrollHeight - 600 && root().querySelector('[data-esmais]')) { S.esLim = (S.esLim || 60) + 60; desenha(false); }
+  };
+  const root = () => document.getElementById('kb');
+
+  // folha de edição de um lugar
+  function abreFolha(nome) {
+    const r = linhas().find(x => x.nome === nome); if (!r) return;
+    S.esF = { nome, nm: r.nm, cat: r.cat, alt: r.alt, logo: r.logo, dom: undefined, ops: null, busca: false, orig: (r.e.orig || []).slice(0, 2), n: r.e.n };
+    S.esF.base = JSON.stringify([S.esF.nm, S.esF.cat, S.esF.alt, S.esF.logo]);
+    desenha(false);
+  }
+  const mudou = F => JSON.stringify([F.nm, F.cat, F.alt, F.logo]) !== F.base;
+  function folha() {
+    const F = S.esF; if (!F) return '';
+    const r = { nome: F.nome, nm: F.nm, logo: F.logo }, cor = KD.comp.cor ? KD.comp.cor(F.cat) : '#78788A';
+    const dot = B.tx && B.tx._cat ? B.tx._cat.dot(F.cat, 26) : '';
+    const ops = F.ops ? (F.ops.length ? '<div class="kb-icops">' + F.ops.map((o, i) => '<i data-k="esicop" data-v="' + i + '" class="' + (F.logo === o.url ? 'on' : '') + '" style="background-image:url(\'' + esc(o.url) + '\')"></i>').join('') + '</div>' : '<p class="kb-hint">Não achei um ícone pra esse nome.</p>') : '';
+    return '<div class="kb-veu" data-k="esfecha" data-fl="es-veu"></div><div class="kb-folha kb-esf" data-fl="es-folha"><div class="alca"></div>'
+      + '<div class="kb-hdf"><span class="kb-lab">Estabelecimento</span><span class="kb-round" data-k="esfecha" aria-label="Fechar">' + I('x', 18) + '</span></div>'
+      + '<div class="kb-esid">' + av(r, 56) + '<label class="kb-pill in"><input data-in="esnome" value="' + esc(F.nm) + '" placeholder="Nome do lugar" autocapitalize="words" enterkeyhint="done"></label></div>'
+      + (F.orig.length ? '<p class="kb-orig">No banco: ' + F.orig.map(esc).join(' · ') + '</p>' : '')
+      + '<div class="kb-f"><span class="kb-lab">Categoria</span><div class="kb-pill" data-k="escat">' + dot + '<span class="tx">' + esc(F.cat || 'Escolher') + '</span>' + I('down', 18) + '</div><p class="kb-hint">As próximas compras daqui já chegam nessa categoria.</p></div>'
+      + '<div class="kb-f"><div class="kb-trab' + (F.alt ? ' on' : '') + '" data-k="esalt"><span>' + I('swap', 19) + 'Pode ser trabalho?</span><i data-fl="sw-esalt" class="kb-sw kb-swx' + (F.alt ? ' on' : '') + '" role="switch" aria-checked="' + F.alt + '"></i></div>'
+      + '<p class="kb-hint">' + (F.alt ? 'Ligado. Cada compra nova cai em “Pra revisar”.' : 'Desligado. Depois de 3 compras, categoriza sozinho.') + '</p></div>'
+      + '<div class="kb-f"><span class="kb-lab">Ícone</span><div class="kb-nacoes"><a class="kb-mini" data-k="esbusca">' + I('search', 16) + (F.busca ? 'Procurando…' : 'Buscar ícone') + '</a>' + (F.logo !== null && (F.logo || M().LOGO && M().LOGO[F.nome]) ? '<a class="kb-mini mu" data-k="essemic">Tirar ícone</a>' : '') + '</div>' + ops + '</div>'
+      + '<span class="kb-btn f kb-essalva' + (S.salvando ? ' ocup' : '') + '" data-k="essalva">' + I('check', 18) + (S.salvando ? 'Salvando…' : 'Salvar') + '</span></div>';
+  }
+  async function buscaIcones() {
+    const F = S.esF; if (!F || F.busca || !KD.estIcones) return;
+    F.busca = true; desenha(false);
+    try { F.ops = (await KD.estIcones(F.nm || F.nome)) || []; } catch (e) { console.error('[kontar] celular ícones', e); F.ops = []; }
+    if (S.esF === F) { F.busca = false; desenha(false); }
+  }
+  function salva() {
+    const F = S.esF; if (!F) return;
+    if (demo()) return U.aviso('Conta de demonstração: nada é salvo.');
+    if (!mudou(F)) { S.esF = null; return desenha(false); }
+    const c = comp(), st = c.state, ov = Object.assign({}, (st.eov || {})[F.nome] || {});
+    ov.name = (F.nm || '').trim() || F.nome;   // igual ao nome de origem = sem apelido novo
+    ov.cat = F.cat; if (F.logo !== undefined) ov.logo = F.logo; if (F.dom) ov.dom = F.dom;
+    const alt = Object.assign({}, st.alt || {}); if (F.alt) alt[F.nome] = true; else delete alt[F.nome];
+    c.setState({ eov: Object.assign({}, st.eov || {}, { [F.nome]: ov }), alt });   // o KD.sync grava (mesmo caminho do computador)
+    S.esF = null; U.aviso('Salvo.');
+  }
+
+  /* ---------------- Menu (estilo Ajustes) ---------------- */
+  const GRUPOS = [
+    [['cartoes', 'card', 'Cartões e contas', '#1283EB'], ['categorias', 'tag', 'Categorias', '#FF5E54'], ['metas', 'bars', 'Metas', '#2BBF5D']],
+    [['config', 'gear', 'Preferências', '#78788A'], ['ajuda', 'help', 'Ajuda', '#7B61FF']],
+    [['home', 'monitor', 'Versão do computador', '#3A3A40']]
+  ];
+  MX.menu = () => {
+    const s = U.s, p = M().profile || {}, nome = p.nome_exibicao || ((KD.user && KD.user.email) || '').split('@')[0] || 'Você', mail = (KD.user && KD.user.email) || '';
+    const linha = ([pg, ic, l, cor]) => '<a class="kb-aj" data-k="desk" data-v="' + pg + '"><i style="background:' + cor + '">' + I(ic, 17) + '</i><span>' + l + '</span>' + I('chev', 16) + '</a>';
+    return '<div class="kb-tela"><div class="kb-rolo"><div ' + s() + '><h2 class="kb-h2">Menu</h2></div>'
+      + '<div class="main"><a class="kb-ajg kb-perfil" data-k="desk" data-v="conta"><span class="kb-av" style="width:54px;height:54px;background:#5B3DF5;color:#fff;font-size:22px">' + esc(nome.trim().charAt(0).toUpperCase()) + '</span><div><b>' + esc(nome) + '</b><small>' + esc(mail) + '</small><small>Perfil e conta</small></div>' + I('chev', 16) + '</a></div>'
+      + GRUPOS.map(g => '<div ' + s() + '><div class="kb-ajg">' + g.map(linha).join('') + '</div></div>').join('')
+      + '<div ' + s() + '><p class="kb-ajn">Estas telas abrem na versão do computador. Lá aparece um botão pra voltar ao celular.</p><div class="kb-ajg"><a class="kb-aj sair" data-k="sair">Sair da conta</a></div></div>'
+      + '</div></div>' + U.dock('menu') + (S.askSair ? '<div class="kb-veu" data-k="sairnao" data-fl="sair-veu"></div><div class="kb-modal" data-fl="sair"><b>Sair da conta?</b><p>Pra entrar de novo, você vai precisar do e-mail e da senha.</p><div class="kb-2b"><span class="kb-btn" data-k="sairnao">Voltar</span><span class="kb-btn f perigo" data-k="sairsim">Sair</span></div></div>' : '');
+  };
+  // abre a versão do computador numa página, só nesta visita
+  MX.desk = pg => { try { sessionStorage.setItem('kontar:bolso', '0'); if (pg && pg !== 'home') sessionStorage.setItem('kontar:abrir', pg); } catch (e) {} location.reload(); };
+
+  /* ---------------- eventos ---------------- */
+  MX.clique = (k, v, el) => {
+    switch (k) {
+      case 'esf': S.ef = v; S.esLim = 60; desenha(false); return true;
+      case 'esabre': abreFolha(v); return true;
+      case 'esfecha': S.esF = null; desenha(false); return true;
+      case 'esalt': S.esF.alt = !S.esF.alt; desenha(false); return true;
+      case 'escat': { const F = S.esF, w = el.getBoundingClientRect().width, it = B.tx && B.tx._cat ? B.tx._cat.itens() : [];
+        if (KD.pdd) KD.pdd.open(el, { itens: it, atual: (it.find(x => x.n === F.cat) || {}).v, cols: 1, colw: Math.max(200, Math.round(w) - 22), morph: false, onPick: x => { const c = it.find(y => y.v === x); if (c) F.cat = c.n; desenha(false); } });
+        return true; }
+      case 'esbusca': buscaIcones(); return true;
+      case 'esicop': { const o = S.esF.ops[Number(v)]; if (o) { S.esF.logo = o.url; S.esF.dom = o.dom; } desenha(false); return true; }
+      case 'essemic': S.esF.logo = null; S.esF.dom = undefined; desenha(false); return true;
+      case 'essalva': salva(); return true;
+      case 'desk': MX.desk(v); return true;
+      case 'sair': S.askSair = true; desenha(false); return true;
+      case 'sairnao': S.askSair = false; desenha(false); return true;
+      case 'sairsim': S.askSair = false; Promise.resolve(KD.signOut && KD.signOut()).finally(() => location.reload()); return true;
+    }
+    return false;
+  };
+  MX.digita = (k, el) => {
+    if (k === 'eq') { S.eq = el.value; clearTimeout(MX._t); MX._t = setTimeout(() => { S.esLim = 60; desenha(false); }, 250); return true; }
+    if (k === 'esnome' && S.esF) { S.esF.nm = el.value; return true; }
+    return false;
+  };
+
+  MX.CSS = `
+.kb-h2m{font-size:36px}
+.kb-chip small{opacity:.6;font-weight:600;margin-left:2px}
+.kb-es small{display:flex;align-items:center;gap:6px}.kb-cd{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+.kb-selo{font-style:normal;font-size:11px;font-weight:800;padding:5px 9px;border-radius:99px;white-space:nowrap;flex:none}.kb-selo.k{color:#6AFF2A;background:rgba(106,255,42,.1)}.kb-selo.l{color:#FFC24A;background:rgba(255,194,74,.12)}.kb-selo.q{color:#F2F0EB;background:#5B3DF5}
+.kb-esf{display:flex;flex-direction:column}.kb-esid{display:flex;align-items:center;gap:12px;margin-top:6px}.kb-esid .kb-pill{flex:1}
+.kb-esf .kb-orig{margin-left:72px}.kb-essalva{margin-top:22px;height:56px}
+.kb-swx::before{content:"✕";position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:900;color:#8A8A93;transition:opacity .3s ease}.kb-swx.on::before{content:"✓";left:10px;right:auto;color:#fff}
+.kb-icops{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}.kb-icops i{aspect-ratio:1;border-radius:50%;background:#fff center/cover no-repeat;border:2px solid transparent;box-shadow:0 0 0 1px #2A2A2F;cursor:pointer;transition:border-color .25s ease}.kb-icops i.on{border-color:#9D85FF;box-shadow:0 0 0 2px #9D85FF}
+.kb-ajg{display:block;background:#111114;border:1px solid #232328;border-radius:22px;margin-top:18px;overflow:hidden}
+.kb-perfil{display:flex;align-items:center;gap:14px;padding:16px}.kb-perfil>div{flex:1;min-width:0}.kb-perfil b{display:block;font-size:18px;letter-spacing:-.02em}.kb-perfil small{display:block;font-size:12.5px;color:#8A8A93;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-perfil>svg{color:#5E5E66}
+.kb-aj{display:flex;align-items:center;gap:13px;min-height:54px;padding:0 16px;font-size:15.5px;font-weight:600;position:relative}.kb-aj+.kb-aj::before{content:"";position:absolute;left:59px;right:0;top:0;border-top:1px solid #232328}
+.kb-aj>i{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}.kb-aj>span{flex:1}.kb-aj>svg:last-child{color:#5E5E66}
+.kb-aj.sair{justify-content:center;color:#FF6B57;font-weight:700}
+.kb-ajn{font-size:12px;color:#7C7C85;line-height:1.45;margin:18px 6px 0}
+.kb-volta{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483000;background:#F2F0EB;color:#000;font:800 14px/1 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:15px 22px;border-radius:99px;box-shadow:0 6px 24px rgba(0,0,0,.35);cursor:pointer;white-space:nowrap}
+`;
+  const st = document.createElement('style'); st.textContent = MX.CSS; document.head.appendChild(st);
 })();
