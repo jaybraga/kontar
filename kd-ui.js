@@ -7156,7 +7156,7 @@ html.kb-app .kb-dock{left:8px;right:8px;bottom:8px;height:94px;padding:0 14px;bo
 .kb-sb{position:fixed;left:0;right:0;top:0;height:0;pointer-events:none;z-index:6}
 .kb-sb>*{position:absolute;left:0;right:0;top:0;opacity:var(--o,0)}
 .kb-sb i{-webkit-mask-image:linear-gradient(#000 calc(100% - 32px),transparent);mask-image:linear-gradient(#000 calc(100% - 32px),transparent)}
-.kb-sb u{height:calc(env(safe-area-inset-top) + 40px);background:linear-gradient(#000 12%,rgba(0,0,0,.94) 30%,rgba(0,0,0,.76) 48%,rgba(0,0,0,.5) 66%,rgba(0,0,0,.22) 82%,rgba(0,0,0,.06) 92%,rgba(0,0,0,0))}
+.kb-sb u{opacity:calc(var(--o,0) * .88);height:calc(env(safe-area-inset-top) + 40px);background:linear-gradient(#000 12%,rgba(0,0,0,.94) 30%,rgba(0,0,0,.76) 48%,rgba(0,0,0,.5) 66%,rgba(0,0,0,.22) 82%,rgba(0,0,0,.06) 92%,rgba(0,0,0,0))}
 .kb-tela{position:absolute;inset:0}
 .kb-rolo{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(8px + env(safe-area-inset-top)) 14px calc(120px + env(safe-area-inset-bottom));scrollbar-width:none}
 .kb-rolo::-webkit-scrollbar{display:none}
