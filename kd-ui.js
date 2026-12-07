@@ -6929,15 +6929,52 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.in === 'xq') { e.target.blur(); } });
     }
     const rolo = root.querySelector('.kb-rolo'), y = rolo && !anima ? rolo.scrollTop : 0, foco = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.in;
+    const antes = anima ? null : fotos();   // posições e classes de antes, para animar a troca (flip)
     di = 0;
     let h;
     try { h = S.tela === 'extrato' ? extrato() : S.tela === 'revisar' ? B.tx.revisar() : S.tela === 'tx' && S.ed ? B.tx.tela() : S.tela === 'scan' ? scan() : inicio(); }
     catch (e) { console.error('[kontar] celular', e); h = '<div class="kb-tela"><div class="kb-rolo"><div class="kb-vazio">Algo deu errado nesta tela.<br><a class="kb-link" data-k="tela" data-v="inicio">Voltar ao início</a></div></div></div>' + dock(''); }
-    root.className = anima ? 'go' : '';
-    root.innerHTML = '<div class="kb-sb"></div>' + h + (S.msg ? '<div class="kb-toast">' + esc(S.msg) + '</div>' : '');
+    // abertura "Staggered Delayed": se a tela for redesenhada no meio dela, continua de onde estava (atraso negativo)
+    const agora = performance.now(); if (anima) B._t0 = agora; const dt = agora - (B._t0 || -9e9), indo = dt < 1800;
+    root.className = indo ? 'go' : ''; root.style.setProperty('--dt', (indo ? Math.round(dt) : 0) + 'ms');
+    root.innerHTML = '<div class="kb-sb"></div>' + h + (S.msg ? '<div class="kb-toast" data-fl="toast">' + esc(S.msg) + '</div>' : '');
     const r2 = root.querySelector('.kb-rolo'); if (r2 && y) r2.scrollTop = y;
+    if (antes) flip(antes, indo);
     if (foco) { const el = root.querySelector('[data-in="' + foco + '"]'); if (el && el.type !== 'file') { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } }
     if (S.tela === 'scan') camLiga(); else camDesliga();
+  }
+  /* Troca animada sem trocar o jeito de desenhar: cada peça com data-fl é fotografada antes e comparada depois.
+     Continua: desliza da posição antiga (FLIP) e faz a transição de classe. Nova: entra com fade + slide.
+     Saiu: um fantasma no lugar antigo some com fade. Folhas, véus, modais e avisos que continuam não repetem a entrada. */
+  const EZ = 'cubic-bezier(.65,0,.35,1)';
+  function fotos() {
+    const o = {}; if (!root) return o;
+    root.querySelectorAll('[data-fl]').forEach(el => { o[el.dataset.fl] = { r: el.getBoundingClientRect(), c: el.className, el }; });
+    return o;
+  }
+  function flip(antes, indo) {
+    const ks = Object.keys(antes); if (!ks.length) return;
+    const desl = new Map(), vistos = new Set();
+    root.querySelectorAll('[data-fl]').forEach(el => {
+      const k = el.dataset.fl, o = antes[k]; vistos.add(k);
+      const pai = el.parentElement && el.parentElement.closest('[data-fl]'), dp = (pai && desl.get(pai)) || [0, 0];
+      if (!o) { if (!indo && !el.matches('.kb-folha,.kb-veu,.kb-modal,.kb-toast') && (!pai || antes[pai.dataset.fl])) el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 140, easing: EZ, fill: 'backwards' }); desl.set(el, [0, 0]); return; }
+      if (el.matches('.kb-folha,.kb-veu,.kb-modal,.kb-toast')) el.style.animation = 'none';
+      if (o.c !== el.className) { const nc = el.className; el.className = o.c; void el.offsetWidth; el.className = nc; }
+      const r = el.getBoundingClientRect(), dx = o.r.left - r.left, dy = o.r.top - r.top; desl.set(el, [dx, dy]);
+      const x = dx - dp[0], yy = dy - dp[1];
+      if (!indo && (Math.abs(x) > .5 || Math.abs(yy) > .5) && Math.abs(yy) < 1500) el.animate([{ transform: 'translate(' + x + 'px,' + yy + 'px)' }, { transform: 'none' }], { duration: 460, easing: EZ });
+    });
+    ks.forEach(k => {
+      if (vistos.has(k)) return; const o = antes[k], pai = o.el.parentElement && o.el.parentElement.closest('[data-fl]');
+      if (pai && !vistos.has(pai.dataset.fl)) return;          // o pai também saiu: um fantasma só
+      if (o.r.height < 1 || o.r.bottom < 0 || o.r.top > innerHeight) return;
+      const g = o.el.cloneNode(true); g.removeAttribute('data-fl'); g.querySelectorAll('[data-fl]').forEach(e => e.removeAttribute('data-fl'));
+      Object.assign(g.style, { position: 'fixed', left: o.r.left + 'px', top: o.r.top + 'px', width: o.r.width + 'px', height: o.r.height + 'px', margin: 0, pointerEvents: 'none', zIndex: 3, animation: 'none' });
+      root.appendChild(g);
+      const fim = g.matches('.kb-folha') ? 'translateY(100%)' : 'translateY(-6px) scale(.98)';
+      g.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: fim }], { duration: g.matches('.kb-folha') ? 380 : 260, easing: g.matches('.kb-folha') ? EZ : 'ease-in', fill: 'forwards' }).onfinish = () => g.remove();
+    });
   }
   B.atualiza = () => {
     if (!B.on()) { if (root) { root.remove(); root = null; document.documentElement.classList.remove('kb-on'); } return; }
@@ -7234,9 +7271,9 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 /* Staggered Delayed: o principal de cada tela começa primeiro e termina por último */
 @keyframes kbin{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes kbcresce{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-#kb.go .s{animation:kbin .55s cubic-bezier(.65,0,.35,1) both;animation-delay:var(--d)}
-#kb.go .main{animation:kbin 1.7s cubic-bezier(.65,0,.35,1) both}
-#kb.go .kb-barras u{animation:kbcresce 1.75s cubic-bezier(.65,0,.35,1) both}
+#kb.go .s{animation:kbin .55s cubic-bezier(.65,0,.35,1) both;animation-delay:calc(var(--d) - var(--dt,0ms))}
+#kb.go .main{animation:kbin 1.7s cubic-bezier(.65,0,.35,1) both;animation-delay:calc(0ms - var(--dt,0ms))}
+#kb.go .kb-barras u{animation:kbcresce 1.75s cubic-bezier(.65,0,.35,1) both;animation-delay:calc(0ms - var(--dt,0ms))}
 @media (prefers-reduced-motion:reduce){#kb.go *{animation:none!important}}
 `;
 })();
@@ -7359,6 +7396,11 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
   const TIPOS = [[null, 'cart', 'Gasto', 'Conta nos números, com categoria.'], ['movimentacao', 'mv', 'Mover', 'Entre as suas contas. Não conta como gasto.'], ['fatura', 'fat', 'Fatura', 'Pagamento de cartão. Não conta como gasto.'], ['ignorado', 'eye', 'Ignorar', 'Fica no histórico, riscado, fora de tudo.']];
   const ORIG = o => o === 'open_finance' ? 'Open Finance' : o === 'importacao' ? 'Importação' : o === 'manual' ? 'Manual' : 'Extrato';
 
+  // Saída/Entrada como no computador: pílula vertical com + e −, ao lado do valor (não gasta uma linha)
+  const dirT = E => '<div class="kb-dir2" data-fl="dir"><u data-fl="dir-u" class="' + E.dir + '"></u>'
+    + [['entrada', 'Entrada', '<path d="M12 5v14M5 12h14"/>'], ['saida', 'Saída', '<path d="M5 12h14"/>']].map(([k, l, ic]) => '<i data-k="eddir" data-v="' + k + '" data-fl="dir-' + k + '" class="' + (E.dir === k ? 'on' : '') + '" role="radio" aria-checked="' + (E.dir === k) + '" aria-label="' + l + '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">' + ic + '</svg></i>').join('') + '</div>';
+  // ícone do estabelecimento dentro do campo, antes do texto (só quando é um lugar conhecido)
+  const marcaDe = nome => { const n = (nome || '').trim(), e = n && M().estByName && M().estByName[n]; return e || (n && M().LOGO && M().LOGO[n]) ? U.marca(n, 26) : ''; };
   function sug() {
     const E = S.ed; if (!E || !S.edSug) return '';
     const q = (E.nome || '').trim(), nq = KD.norm(q), all = (M().est || []);
@@ -7393,60 +7435,60 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
   TX.tela = () => {
     const E = S.ed; if (!E) return '';
     const s = U.s, tp = E.tipo || null, edv = editavel(E), cn = cnome(E.catId), t = total(E), al = S.edAlerta, fo = fonteDe(E);
-    let h = '<div ' + s() + '><div class="kb-hd"><span class="kb-round" data-k="edfecha" aria-label="Fechar">' + I('x') + '</span><b>' + (E.isNew ? 'Nova transação' : 'Editar') + '</b><span class="kb-round" data-k="edler" aria-label="Ler nota">' + I('scan', 18) + '</span></div></div>';
+    let h = '<div ' + s() + ' data-fl="b-hd"><div class="kb-hd"><span class="kb-round" data-k="edfecha" aria-label="Fechar">' + I('x') + '</span><b>' + (E.isNew ? 'Nova transação' : 'Editar') + '</b><span class="kb-round" data-k="edler" aria-label="Ler nota">' + I('scan', 18) + '</span></div></div>';
     if (E.fromNota) {   // de onde veio a nota: a compra que achei no extrato, ou uma nova
       const F = E.fromNota, c = F.cands[F.i];
-      h += '<div ' + s() + '>' + (c ? '<div class="kb-placa"><span class="seta">' + I('clip', 18) + '</span><div><b>Anexando à compra do extrato</b><small>' + esc(c.row.k || '') + ' · ' + U.ddmm(c.row.iso) + ' · ' + brl(c.row.total) + ' · ' + (c.conf === 'provavel' ? 'mesmo valor, dia e nome' : 'mesmo valor e data perto') + '</small></div></div>'
+      h += '<div ' + s() + ' data-fl="b-placa">' + (c ? '<div class="kb-placa"><span class="seta">' + I('clip', 18) + '</span><div><b>Anexando à compra do extrato</b><small>' + esc(c.row.k || '') + ' · ' + U.ddmm(c.row.iso) + ' · ' + brl(c.row.total) + ' · ' + (c.conf === 'provavel' ? 'mesmo valor, dia e nome' : 'mesmo valor e data perto') + '</small></div></div>'
         : '<div class="kb-placa"><span class="seta">' + I('plus', 18) + '</span><div><b>Compra nova</b><small>' + (F.cands.length ? 'Vai criar uma transação com a nota.' : 'Não achei essa compra no extrato. Vai criar uma nova.') + '</small></div></div>')
         + '<div class="kb-nacoes">' + (c ? '<a class="kb-mini" data-k="ednova1">Não é essa: criar nova</a>' : '') + (F.cands.length > (c ? 1 : 0) ? '<a class="kb-mini" data-k="edcand">' + (c ? 'Outra compra' : 'Anexar a uma compra') + I('down', 14) + '</a>' : '') + '</div></div>';
     }
-    if (!E.isNew) h += '<div ' + s() + '><span class="kb-lab kb-eye">' + ORIG(E.row.origem) + (E.row.stPend ? ' · pra revisar' : '') + (E.row.proc ? ' · processando' : '') + '</span></div>';
+    if (!E.isNew) h += '<div ' + s() + ' data-fl="b-eye"><span class="kb-lab kb-eye">' + ORIG(E.row.origem) + (E.row.stPend ? ' · pra revisar' : '') + (E.row.proc ? ' · processando' : '') + '</span></div>';
     // valor
     const cor = tp ? '#F2F0EB' : cn ? ccor(cn) : '#F2F0EB';
-    h += '<div class="main"><div class="kb-edval">' + (edv && !tp ? '<div class="kb-dir">' + [['saida', 'Saída'], ['entrada', 'Entrada']].map(([k, l]) => '<i data-k="eddir" data-v="' + k + '" class="' + (E.dir === k ? 'on ' + k : '') + '">' + l + '</i>').join('') + '</div>' : '')
-      + '<div class="kb-edv' + (edv ? ' tap' : '') + (al === 'total' ? ' alerta' : '') + '"' + (edv ? ' data-k="edtecla"' : '') + '><span>' + (E.dir === 'entrada' && !tp ? '+ R$' : 'R$') + '</span><b style="color:' + cor + '">' + n2(t) + '</b>' + (edv ? '' : '<small>' + J('lock', 13) + 'valor do banco</small>') + '</div></div></div>';
+    h += '<div class="main" data-fl="b-val"><div class="kb-edval"><div class="kb-edv' + (edv ? ' tap' : '') + (al === 'total' ? ' alerta' : '') + '"' + (edv ? ' data-k="edtecla"' : '') + '>' + (edv && !tp ? dirT(E) : '')
+      + '<span data-fl="v-rs">R$</span><b data-fl="v-n" style="color:' + cor + '">' + n2(t) + '</b>' + (edv ? '' : '<small>' + J('lock', 13) + 'valor do banco</small>') + '</div></div></div>';
     // estabelecimento
-    h += '<div ' + s() + '>' + campo('Estabelecimento', '<label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="kb-sug" data-sug>' + sug() + '</div>') + '</div>';
+    h += '<div ' + s() + ' data-fl="b-est">' + campo('Estabelecimento', '<label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<span class="kb-mslot" data-marca>' + marcaDe(E.nome) + '</span><input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="kb-sug" data-sug>' + sug() + '</div>') + '</div>';
     // tipo
     if (TP()) { const ops = E.isNew ? TIPOS.slice(0, 3) : TIPOS, o = TIPOS.find(x => x[0] === tp) || TIPOS[0];
-      h += '<div ' + s() + '>' + campo('Tipo', '<div class="kb-tipo" style="grid-template-columns:repeat(' + ops.length + ',1fr)">' + ops.map(x => '<i data-k="edtipo" data-v="' + (x[0] || '') + '" class="' + (x[0] === tp ? 'on' : '') + '">' + J(x[1], 15) + x[2] + '</i>').join('') + '</div><p class="kb-hint">' + (E.isNew && tp === 'movimentacao' ? 'Mover dinheiro entre as suas contas. Não conta como gasto.' : o[3]) + '</p>') + '</div>'; }
+      h += '<div ' + s() + ' data-fl="b-tipo">' + campo('Tipo', '<div class="kb-tipo" style="--n:' + ops.length + ';grid-template-columns:repeat(' + ops.length + ',1fr)"><u data-fl="tipo-u" style="--i:' + Math.max(0, ops.indexOf(o)) + '"></u>' + ops.map(x => '<i data-k="edtipo" data-v="' + (x[0] || '') + '" data-fl="tp-' + (x[0] || 'g') + '" class="' + (x[0] === tp ? 'on' : '') + '">' + J(x[1], 15) + x[2] + '</i>').join('') + '</div><p class="kb-hint" data-fl="tph-' + (tp || 'g') + '">' + (E.isNew && tp === 'movimentacao' ? 'Mover dinheiro entre as suas contas. Não conta como gasto.' : o[3]) + '</p>') + '</div>'; }
     // categoria e trabalho (só gasto/entrada)
     if (!tp) {
-      h += '<div ' + s() + '>' + campo('Categoria', pill('edcat', cdot(cn, 26) + (cn ? '<span class="tx">' + esc(cn) + '</span>' : '<span class="tx mu">Escolher categoria</span>'), al === 'cat'), E.partes.length ? '' : '') + (E.partes.length ? '<p class="kb-hint">Dividida em ' + E.partes.length + (E.partes.length === 1 ? ' parte' : ' partes') + ' na nota, mais abaixo.</p>' : '') + '</div>';
+      h += '<div ' + s() + ' data-fl="b-cat">' + campo('Categoria', pill('edcat', cdot(cn, 26) + (cn ? '<span class="tx">' + esc(cn) + '</span>' : '<span class="tx mu">Escolher categoria</span>'), al === 'cat'), E.partes.length ? '' : '') + (E.partes.length ? '<p class="kb-hint">Dividida em ' + E.partes.length + (E.partes.length === 1 ? ' parte' : ' partes') + ' na nota, mais abaixo.</p>' : '') + '</div>';
       const lugar = (E.nome || '').trim() || 'deste lugar';
-      h += '<div ' + s() + '><div class="kb-f"><div class="kb-trab' + (E.trab ? ' on' : '') + '" data-k="edtrab"><span>' + J('mala', 19) + 'É trabalho</span><i class="kb-sw' + (E.trab ? ' on' : '') + '" role="switch" aria-checked="' + !!E.trab + '"></i></div>'
-        + (E.trab ? '<div class="kb-chk" data-k="edsempre"><i class="box' + (E.sempre ? ' on' : '') + '">' + (E.sempre ? I('check', 14) : '') + '</i><div><b>Sempre que vier de ' + esc(lugar) + '</b><small>As próximas já chegam marcadas.</small></div></div>' : '') + '</div></div>';
+      h += '<div ' + s() + ' data-fl="b-trab"><div class="kb-f"><div class="kb-trab' + (E.trab ? ' on' : '') + '" data-k="edtrab"><span>' + J('mala', 19) + 'É trabalho</span><i data-fl="sw-trab" class="kb-sw' + (E.trab ? ' on' : '') + '" role="switch" aria-checked="' + !!E.trab + '"></i></div>'
+        + (E.trab ? '<div class="kb-chk" data-k="edsempre" data-fl="sempre"><i class="box' + (E.sempre ? ' on' : '') + '">' + (E.sempre ? I('check', 14) : '') + '</i><div><b>Sempre que vier de ' + esc(lugar) + '</b><small>As próximas já chegam marcadas.</small></div></div>' : '') + '</div></div>';
     }
     // detalhe do tipo
     if (tp === 'fatura') { const c = M().cardById[E.fcard];
-      h += '<div ' + s() + '>' + campo('Paga a fatura de', pill('edfcard', c ? chip(c.bank, c.cor) + '<span class="tx">' + esc(c.nick || c.n) + '</span>' : '<span class="tx mu">Escolher o cartão</span>', al === 'fcard')) + '</div>'; }
+      h += '<div ' + s() + ' data-fl="b-fcard">' + campo('Paga a fatura de', pill('edfcard', c ? chip(c.bank, c.cor) + '<span class="tx">' + esc(c.nick || c.n) + '</span>' : '<span class="tx mu">Escolher o cartão</span>', al === 'fcard')) + '</div>'; }
     if (tp === 'movimentacao' && E.isNew) { const a = M().accs.find(x => x.id === E.mvPara);
-      h += '<div ' + s() + '>' + campo('Foi para', pill('edmvpara', a ? chip(a.bank, a.cor) + '<span class="tx">' + esc(a.nome) + '</span>' : '<span class="tx mu">Escolher a conta</span>', al === 'mvpara')) + '</div>'; }
+      h += '<div ' + s() + ' data-fl="b-mvpara">' + campo('Foi para', pill('edmvpara', a ? chip(a.bank, a.cor) + '<span class="tx">' + esc(a.nome) + '</span>' : '<span class="tx mu">Escolher a conta</span>', al === 'mvpara')) + '</div>'; }
     if (tp === 'movimentacao' && !E.isNew) {
       if (!E.cands && !E._busca && TP().buscaPar) { E._busca = true; TP().buscaPar(E, () => desenha(false)); }
       const r = E.row, sai = E.dir === 'saida', L = (E.cands || []).filter(c => !r.par || c.id !== r.par.id);
       const op = (c, on, k, v) => '<div class="kb-op' + (on ? ' on' : '') + '"' + (k ? ' data-k="' + k + '" data-v="' + esc(v) + '"' : '') + '><i class="box' + (on ? ' on' : '') + '">' + (on ? I('check', 14) : '') + '</i><div><b>' + esc(c.card || c.conta || 'outra conta') + '</b><small>' + U.ddmm(c.data) + ' · ' + esc(c.e || '') + '</small></div></div>';
-      h += '<div ' + s() + '>' + campo(sai ? 'Foi para' : 'Veio de', (r.par && !E.parSel ? op(r.par, true) : '') + L.map(c => op(c, E.parSel === c.id, 'edpar', c.id)).join('')
+      h += '<div ' + s() + ' data-fl="b-par">' + campo(sai ? 'Foi para' : 'Veio de', (r.par && !E.parSel ? op(r.par, true) : '') + L.map(c => op(c, E.parSel === c.id, 'edpar', c.id)).join('')
         + (!r.par && !L.length ? '<p class="kb-hint">' + (E.cands ? 'Não achei a outra ponta (mesmo valor, até 3 dias). Se ela está numa conta fora do Kontar, tudo bem: fica só esta.' : 'Procurando a outra ponta…') + '</p>' : '')) + '</div>';
     }
     if (tp === 'ignorado' && !E.isNew && E.row.e && TP().estIgnora) { const ign = TP().estIgnora(E.row);
-      h += '<div ' + s() + '><div class="kb-chk" data-k="edign"><i class="box' + (ign ? ' on' : '') + '">' + (ign ? I('check', 14) : '') + '</i><div><b>Ignorar sempre que vier de ' + esc(E.row.e) + '</b><small>Vale na hora, pra este lugar inteiro.</small></div></div></div>'; }
+      h += '<div ' + s() + ' data-fl="b-ign"><div class="kb-chk" data-k="edign"><i class="box' + (ign ? ' on' : '') + '">' + (ign ? I('check', 14) : '') + '</i><div><b>Ignorar sempre que vier de ' + esc(E.row.e) + '</b><small>Vale na hora, pra este lugar inteiro.</small></div></div></div>'; }
     // cartão ou conta
     const rotF = tp === 'movimentacao' && E.isNew ? 'Saiu de' : tp === 'fatura' ? 'Pago com' : 'Cartão ou conta';
-    h += '<div ' + s() + '>' + campo(rotF, pill('edfonte', fo ? chip(fo.bank, fo.cor) + '<span class="tx">' + esc(fo.n) + ' <small>' + fo.sub + '</small></span>' : '<span class="tx mu">Escolher</span>', al === 'fonte'))
-      + (E.isNew && E.accId && !tp ? '<div class="kb-formas">' + [['pix', 'Pix'], ['debito', 'Débito'], ['boleto', 'Boleto'], ['dinheiro', 'Dinheiro']].map(([k, l]) => '<i data-k="edforma" data-v="' + k + '" class="' + (E.meio === k ? 'on' : '') + '">' + l + '</i>').join('') + '</div>' : '') + '</div>';
+    h += '<div ' + s() + ' data-fl="b-fonte">' + campo(rotF, pill('edfonte', fo ? chip(fo.bank, fo.cor) + '<span class="tx">' + esc(fo.n) + ' <small>' + fo.sub + '</small></span>' : '<span class="tx mu">Escolher</span>', al === 'fonte'))
+      + (E.isNew && E.accId && !tp ? '<div class="kb-formas" data-fl="formas">' + [['pix', 'Pix'], ['debito', 'Débito'], ['boleto', 'Boleto'], ['dinheiro', 'Dinheiro']].map(([k, l]) => '<i data-k="edforma" data-v="' + k + '" class="' + (E.meio === k ? 'on' : '') + '">' + l + '</i>').join('') + '</div>' : '') + '</div>';
     // parcelas
     const pc = E.row && E.row.pc;
-    if (!tp && E.isNew && E.cardId) h += '<div ' + s() + '>' + campo('Parcelas', stepper('edparc', E.parc, t)) + '</div>';
-    else if (!tp && adiantavel(E)) h += '<div ' + s() + '>' + campo('Parcelar', stepper('edparcad', E.parcAd, E.row.total)) + '<p class="kb-hint">Quando o banco lançar as parcelas, elas tomam o lugar desta.</p></div>';
+    if (!tp && E.isNew && E.cardId) h += '<div ' + s() + ' data-fl="b-parc">' + campo('Parcelas', stepper('edparc', E.parc, t)) + '</div>';
+    else if (!tp && adiantavel(E)) h += '<div ' + s() + ' data-fl="b-parcad">' + campo('Parcelar', stepper('edparcad', E.parcAd, E.row.total)) + '<p class="kb-hint">Quando o banco lançar as parcelas, elas tomam o lugar desta.</p></div>';
     else if (pc) { const vP = Math.abs(E.row.amt) || 0, tot = pc.val || pc.de * vP;
-      h += '<div ' + s() + '>' + campo('Compra parcelada', '<div class="kb-pc"><div class="bl">' + Array.from({ length: Math.min(pc.de, 36) }, (_, i) => '<u class="' + (i + 1 < pc.n ? 'p' : i + 1 === pc.n ? 'c' : '') + '"></u>').join('') + '</div><div class="kv"><span>Parcela <b>' + pc.n + ' de ' + pc.de + '</b></span><span>' + brl(vP) + '/mês</span><span>Total <b>' + brl(tot) + '</b></span></div></div>') + '</div>'; }
+      h += '<div ' + s() + ' data-fl="b-pc">' + campo('Compra parcelada', '<div class="kb-pc"><div class="bl">' + Array.from({ length: Math.min(pc.de, 36) }, (_, i) => '<u class="' + (i + 1 < pc.n ? 'p' : i + 1 === pc.n ? 'c' : '') + '"></u>').join('') + '</div><div class="kv"><span>Parcela <b>' + pc.n + ' de ' + pc.de + '</b></span><span>' + brl(vP) + '/mês</span><span>Total <b>' + brl(tot) + '</b></span></div></div>') + '</div>'; }
     // data e observação
-    h += '<div ' + s() + '>' + campo('Data', '<label class="kb-pill">' + I('cal', 18) + '<span class="tx">' + quando(E.iso) + '</span><input type="date" data-in="ediso" value="' + esc(E.iso) + '" class="kb-dtin"></label>') + '</div>';
-    h += '<div ' + s() + '>' + campo('Observação', '<textarea class="kb-obs" data-in="edobs" rows="2" placeholder="Adicionar observação">' + esc(E.obs) + '</textarea>') + '</div>';
+    h += '<div ' + s() + ' data-fl="b-data">' + campo('Data', '<label class="kb-pill">' + I('cal', 18) + '<span class="tx">' + quando(E.iso) + '</span><input type="date" data-in="ediso" value="' + esc(E.iso) + '" class="kb-dtin"></label>') + '</div>';
+    h += '<div ' + s() + ' data-fl="b-obs">' + campo('Observação', '<textarea class="kb-obs" data-in="edobs" rows="2" placeholder="Adicionar observação">' + esc(E.obs) + '</textarea>') + '</div>';
     // nota e partes
-    if (!tp || tp === null) h += '<div ' + s() + '>' + blocoNota(E) + '</div>';
-    if (!E.isNew && E.row.origem === 'manual') h += '<div ' + s() + '><a class="kb-del" data-k="eddel">' + J('trash', 16) + 'Excluir transação</a></div>';
+    if (!tp || tp === null) h += '<div ' + s() + ' data-fl="b-nota">' + blocoNota(E) + '</div>';
+    if (!E.isNew && E.row.origem === 'manual') h += '<div ' + s() + ' data-fl="b-del"><a class="kb-del" data-k="eddel">' + J('trash', 16) + 'Excluir transação</a></div>';
     return '<div class="kb-tela kb-ed"><div class="kb-rolo">' + h + '</div></div>'
       + '<div class="kb-edpe s" style="--d:380ms">' + (S.edMsg ? '<p class="kb-edmsg">' + esc(S.edMsg) + '</p>' : '') + '<span class="kb-btn f' + (S.salvando ? ' ocup' : '') + '" data-k="edsalva">' + (S.salvando ? 'Salvando…' : E.isNew ? 'Criar transação' : 'Salvar') + '</span></div>'
       + (S.edTecla ? teclado(E) : '') + modal();
@@ -7455,14 +7497,14 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
     n = n || 1; return '<div class="kb-step"><i data-k="' + k + '" data-v="-1" class="' + (n <= 1 ? 'off' : '') + '">' + J('minus', 18) + '</i><b>' + (n > 1 ? n + 'x de ' + brl(Math.round((tot || 0) / n * 100) / 100) : 'À vista') + '</b><i data-k="' + k + '" data-v="1" class="' + (n >= 24 ? 'off' : '') + '">' + I('plus', 18) + '</i></div>';
   }
   function teclado(E) {
-    return '<div class="kb-veu" data-k="edtok"></div><div class="kb-folha kb-tec"><div class="alca"></div><div class="kb-hdf"><span class="kb-lab">Valor</span><span class="kb-round" data-k="edtok">' + I('check', 18) + '</span></div>'
+    return '<div class="kb-veu" data-k="edtok" data-fl="tec-veu"></div><div class="kb-folha kb-tec" data-fl="tec"><div class="alca"></div><div class="kb-hdf"><span class="kb-lab">Valor</span><span class="kb-round" data-k="edtok">' + I('check', 18) + '</span></div>'
       + '<div class="kb-valor"><span>R$</span><b>' + n2(E.totalV || 0) + '</b></div>'
       + '<div class="kb-teclado">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'].map(k => '<i data-k="edkey" data-v="' + k + '">' + k + '</i>').join('') + '<i class="salvar" data-k="edtok">OK</i></div></div>';
   }
   function modal() {
     if (!S.ask) return '';
     const T2 = { descarta: ['Descartar as mudanças?', 'O que você mudou nesta transação não vai ser salvo.', 'Descartar', 'edfora'], del: ['Excluir esta transação?', 'Ela some do extrato e das contas. Não dá pra desfazer.', 'Excluir', 'edapaga'] }[S.ask];
-    return '<div class="kb-veu" data-k="asknao"></div><div class="kb-modal"><b>' + T2[0] + '</b><p>' + T2[1] + '</p><div class="kb-2b"><span class="kb-btn" data-k="asknao">Voltar</span><span class="kb-btn f perigo" data-k="' + T2[3] + '">' + (S.salvando ? '…' : T2[2]) + '</span></div></div>';
+    return '<div class="kb-veu" data-k="asknao" data-fl="ask-veu"></div><div class="kb-modal" data-fl="ask"><b>' + T2[0] + '</b><p>' + T2[1] + '</p><div class="kb-2b"><span class="kb-btn" data-k="asknao">Voltar</span><span class="kb-btn f perigo" data-k="' + T2[3] + '">' + (S.salvando ? '…' : T2[2]) + '</span></div></div>';
   }
 
   /* ---------------- salvar, excluir, fechar ---------------- */
@@ -7563,7 +7605,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
   };
   TX.digita = (k, el) => {
     const E = S.ed; if (!E) return false;
-    if (k === 'ednome') { E.nome = el.value; S.edSug = true; const box = document.querySelector('#kb [data-sug]'); if (box) box.innerHTML = sug(); return true; }
+    if (k === 'ednome') { E.nome = el.value; S.edSug = true; const ms = document.querySelector('#kb [data-marca]'); if (ms) ms.innerHTML = marcaDe(E.nome); const box = document.querySelector('#kb [data-sug]'); if (box) box.innerHTML = sug(); return true; }
     if (k === 'edobs') { E.obs = el.value; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; return true; }
     if (k === 'edpv') { const p = E.partes[Number(el.dataset.i)]; if (p) { p.valor = Math.round((parseFloat(String(el.value).replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100; E.partesDirty = true; } return true; }
     return false;
@@ -7571,8 +7613,11 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
   TX.muda = (k, el) => { const E = S.ed; if (!E) return false; if (k === 'ediso') { E.iso = el.value || hoje(); desenha(false); return true; } if (k === 'edpv') { desenha(false); return true; } return false; };
   TX.foco = (k, entrou) => {
     if (k !== 'ednome') return;
-    if (entrou) { S.edSug = true; const box = document.querySelector('#kb [data-sug]'); if (box) box.innerHTML = sug(); }
-    else setTimeout(() => { if (!S.edSug) return; S.edSug = false; const box = document.querySelector('#kb [data-sug]'); if (box) box.innerHTML = ''; if (S.ed && S.ed.isNew && !S.ed.catId) { const e = M().estByName && M().estByName[(S.ed.nome || '').trim()]; if (e && e.cat) { S.ed.catId = cid(e.cat); desenha(false); } } }, 180);
+    const EZ = 'cubic-bezier(.65,0,.35,1)';
+    if (entrou) { S.edSug = true; const box = document.querySelector('#kb [data-sug]'); if (box) { box.innerHTML = sug(); box.querySelectorAll('a').forEach((a, i) => a.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 45, easing: EZ, fill: 'backwards' })); } }
+    else setTimeout(() => { if (!S.edSug) return; S.edSug = false; const box = document.querySelector('#kb [data-sug]'); if (box && box.children.length) { const an = box.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }); an.onfinish = () => { if (!S.edSug && S.ed) { autoCat(); desenha(false); } }; } else if (autoCat()) desenha(false); }, 180);
+    // lugar conhecido sem categoria escolhida: usa a categoria de sempre
+    function autoCat() { if (!(S.ed && S.ed.isNew && !S.ed.catId)) return false; const e = M().estByName && M().estByName[(S.ed.nome || '').trim()]; if (e && e.cat) { S.ed.catId = cid(e.cat); return true; } return false; }
   };
 
   /* ---------------- Pra revisar: todos os pendentes (como o computador), um por vez ---------------- */
@@ -7613,7 +7658,7 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
       + (r.obs ? '<p>' + esc(r.obs) + '</p>' : '') + (r.items && r.items.length ? '<p>' + r.items.length + ' itens da nota</p>' : '') + (r.pc ? '<p>Parcela ' + r.pc.n + ' de ' + r.pc.de + '</p>' : '') + '</div></div>'
       + '<div class="main"><div class="kb-rat">' + bars + '</div></div>'
       + '<div ' + s() + '><a class="kb-link" data-k="revoutra">Outra categoria' + I('down', 14) + '</a></div>'
-      + '<div ' + s() + '><div class="kb-f"><div class="kb-trab' + (S.revTrab ? ' on' : '') + '" data-k="revtrab"><span>' + J('mala', 19) + 'É trabalho</span><i class="kb-sw' + (S.revTrab ? ' on' : '') + '"></i></div></div></div>'
+      + '<div ' + s() + '><div class="kb-f"><div class="kb-trab' + (S.revTrab ? ' on' : '') + '" data-k="revtrab"><span>' + J('mala', 19) + 'É trabalho</span><i data-fl="sw-rev" class="kb-sw' + (S.revTrab ? ' on' : '') + '"></i></div></div></div>'
       + '<div ' + s() + '><div class="kb-slide' + (S.salvando ? ' ocup' : '') + '" data-slide="revok"><i>' + I('check', 20) + '</i><b>' + (S.salvando ? 'Salvando…' : S.revEsc ? 'Deslize: ' + esc(S.revEsc) : 'Escolha a categoria') + '</b><span>›››</span></div>'
       + '<div class="kb-nacoes c"><a class="kb-mini" data-k="revedit">' + I('pen', 15) + 'Editar tudo</a><a class="kb-mini mu" data-k="revnav" data-v="1">Pular</a></div></div>'
       + '</div></div>' + U.dock('revisar');
@@ -7656,7 +7701,10 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-eye{margin:6px 2px 0}
 .kb-ed .kb-rolo{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
 .kb-edval{margin-top:6px}
-.kb-dir{display:inline-flex;padding:3px;border-radius:99px;border:1px solid #3A3A40;gap:2px}.kb-dir i{font-style:normal;padding:7px 14px;border-radius:99px;font-size:12.5px;font-weight:700;color:#9A9AA3;cursor:pointer}.kb-dir i.on.saida{background:#FF6B57;color:#000}.kb-dir i.on.entrada{background:#5FD08A;color:#000}
+.kb-dir2{position:relative;display:flex;flex-direction:column;gap:2px;padding:3px;border-radius:99px;border:2px solid #2A2A2F;flex:none;align-self:center;margin-right:2px}
+.kb-dir2 i{position:relative;z-index:1;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#6A6A72;cursor:pointer;transition:color .3s ease}.kb-dir2 i.on{color:#0A0A0A}
+.kb-dir2>u{position:absolute;left:3px;top:3px;width:30px;height:30px;border-radius:50%;background:#6AFF2A;transition:background-color .3s ease}.kb-dir2>u.saida{top:35px;background:#FF5A4A}
+.kb-mslot{display:flex;flex:none}.kb-mslot:empty{display:none}
 .kb-edv{display:flex;align-items:flex-end;gap:8px;margin-top:10px;padding-bottom:8px;border-bottom:1.5px solid #2A2A2F}.kb-edv.tap{cursor:pointer}.kb-edv.alerta{border-color:#FF6B57}
 .kb-edv>span{font-size:22px;color:#6A6A72;font-weight:700;padding-bottom:7px}.kb-edv b{font-size:58px;letter-spacing:-.065em;line-height:1;transition:color .3s ease}.kb-edv small{margin-left:auto;display:flex;gap:5px;align-items:center;font-size:11.5px;color:#7C7C85;padding-bottom:9px;white-space:nowrap}
 .kb-f{margin-top:16px}.kb-f>.kb-lab{margin:0 4px 7px}
@@ -7666,9 +7714,10 @@ html.kb-on #dc-root{position:fixed!important;left:-200vw!important;top:0;width:1
 .kb-pill.sm{min-height:46px;font-size:14px;padding:0 12px 0 8px;gap:9px}
 .kb-dtin{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .kb-sug{display:flex;flex-direction:column;gap:6px}.kb-sug:not(:empty){margin-top:6px}
-.kb-sug a{height:48px;border-radius:18px;border:1px solid #2A2A2F;background:#0D0D10;display:flex;align-items:center;gap:12px;padding:0 12px 0 9px;font-size:15px;font-weight:700}.kb-sug a span:not(.kb-cdot){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-sug a small{color:#6A6A72;font-size:12px;font-weight:600}.kb-sug a.novo{border-style:dashed;border-color:#51515C}
+.kb-sug a{height:48px;border-radius:18px;border:1px solid #2A2A2F;background:#0D0D10;display:flex;align-items:center;gap:12px;padding:0 12px 0 9px;font-size:15px;font-weight:700}.kb-sug a span:not(.kb-cdot):not(.kb-av){flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-sug a small{color:#6A6A72;font-size:12px;font-weight:600}.kb-sug a.novo{border-style:dashed;border-color:#51515C}
 .kb-tipo{display:grid;padding:4px;border-radius:99px;border:1px solid #3A3A40;gap:2px}
-.kb-tipo i{font-style:normal;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border-radius:99px;font-size:12.5px;font-weight:700;color:#9A9AA3;cursor:pointer;transition:background .25s ease,color .25s ease}.kb-tipo i.on{background:#F2F0EB;color:#000}
+.kb-tipo{position:relative}.kb-tipo>u{position:absolute;top:4px;bottom:4px;width:calc((100% - 8px - (var(--n) - 1) * 2px) / var(--n));left:calc(4px + var(--i) * ((100% - 8px - (var(--n) - 1) * 2px) / var(--n) + 2px));border-radius:99px;background:#F2F0EB}
+.kb-tipo i{position:relative;z-index:1;font-style:normal;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border-radius:99px;font-size:12.5px;font-weight:700;color:#9A9AA3;cursor:pointer;transition:background .25s ease,color .25s ease}.kb-tipo i.on{color:#000}
 .kb-hint{font-size:12px;color:#7C7C85;margin:7px 6px 0;line-height:1.4}.kb-hint.alerta{color:#FF8A7A}
 .kb-trab{display:flex;align-items:center;justify-content:space-between;height:56px;border-radius:99px;border:1px solid #3A3A40;padding:0 8px 0 16px;font-size:15px;font-weight:700;cursor:pointer;transition:border-color .3s ease,background .3s ease}
 .kb-trab.on{border-color:#6A4BFF;background:color-mix(in srgb,#6A4BFF 12%,#000)}.kb-trab>span{display:flex;gap:10px;align-items:center}.kb-trab>span svg{color:#9A9AA3}.kb-trab.on>span svg{color:#B9A8FF}
