@@ -126,6 +126,10 @@
     const el = document.createElement('div'); el.id = 'kload';
     el.innerHTML = '<div class="ld" role="status" aria-live="polite" aria-label="Carregando"><div class="cols" aria-hidden="true"></div><div class="cc"><h1>Organizando<br>suas finanças</h1><span class="ln"></span><span class="wm">' + LOGO(28, '#FFFFFF', 'transparent') + '</span></div><div class="mk" aria-hidden="true"><h1>Organizando<br>suas finanças</h1><span class="ln"></span><span class="wm">' + LOGO(28, 'transparent', '#5B3DF5') + '</span></div></div>';
     document.body.appendChild(el); const ld = el.firstChild, cols = ld.firstChild; el.style.cssText = 'position:fixed;inset:0;z-index:2147483600';
+    /* app instalado no iPhone: o iOS corta o que é "fixed" antes do fim da tela; "absolute" numa página de 100vh vai até embaixo (mesmo remédio do #kb) */
+    const raiz = document.documentElement, app = navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches), alt = raiz.style.height;
+    if (app) { raiz.style.height = '100vh'; el.style.cssText = 'position:absolute;top:0;left:0;right:0;height:100vh;z-index:2147483600'; ld.style.position = 'absolute'; }
+    const tira = () => { el.remove(); st.remove(); if (app) raiz.style.height = alt; };
     const N = 20, T = 585, SPREAD = 335, HOLD = 300, TOTAL = T + SPREAD + 80, J = [.31, .82, .12, .67, .45, .93, .05, .58, .24, .76, .39, .88, .17, .63, .5, .97, .09, .71, .28, .84];
     for (let i = 0; i < N; i++) { const c = document.createElement('div'); c.className = 'col'; c.innerHTML = '<i class="t"></i><i class="b"></i>'; cols.appendChild(c); }
     const each = fn => [...cols.children].forEach((c, i) => c.style.setProperty('--d', Math.round(fn(i)) + 'ms')), edge = i => 1 - Math.abs(i - (N - 1) / 2) / ((N - 1) / 2);
@@ -135,8 +139,8 @@
     const toLight = () => { each(i => edge(i) * SPREAD * .8 + J[i] * SPREAD * .2); ld.classList.add('light'); claro = true; return waitOr(TOTAL); };
     const toDark = () => { each(i => (1 - i / (N - 1)) * SPREAD * .55 + edge(i) * SPREAD * .3 + J[i] * SPREAD * .15); ld.classList.remove('light'); claro = false; return waitOr(TOTAL); };
     let ready = false, dead = false, resolveGone; const gone = new Promise(r => { resolveGone = r; });
-    const end = () => { if (dead) return; dead = true; ld.classList.add('gone'); setTimeout(() => { el.remove(); st.remove(); resolveGone(); if (LOADER === ctl) LOADER = null; }, 650); };
-    const ctl = { finish: () => { ready = true; return gone; }, abort: (now) => { if (now) { dead = true; el.remove(); st.remove(); resolveGone(); LOADER = null; } else end(); return gone; } };
+    const end = () => { if (dead) return; dead = true; ld.classList.add('gone'); setTimeout(() => { tira(); resolveGone(); if (LOADER === ctl) LOADER = null; }, 650); };
+    const ctl = { finish: () => { ready = true; return gone; }, abort: (now) => { if (now) { dead = true; tira(); resolveGone(); LOADER = null; } else end(); return gone; } };
     LOADER = ctl; window.KontarLoader = ctl;
     (async () => { await wait(250);
       if (reduce()) { while (!ready && !dead) await wait(120); end(); return; }
