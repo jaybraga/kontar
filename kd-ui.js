@@ -7978,6 +7978,8 @@ html.kb-on [data-kb-det]>*,html.kb-on [data-kb-det2]>*{grid-area:auto!important;
 .kb-esp [style*="scroll-snap-align"]{width:100%!important}
 .kb-esp[data-esp="det4"] th,.kb-esp[data-esp="det4"] td{padding-left:4px!important;padding-right:4px!important;width:auto!important}
 .kb-esp[data-esp="det4"] tr>:first-child{padding-left:0!important}.kb-esp[data-esp="det4"] tr>:last-child{padding-right:0!important}
+.kb-esp[data-esp="det4"] td:nth-child(3){max-width:none!important}
+.kb-esp[data-esp="det4"] td:nth-child(3) [data-av]~*,.kb-esp[data-esp="det4"] td:nth-child(5) .sc-interp{display:none!important}
 .kb-esp :has(>table){overflow-x:auto!important}`;
 
   function originais() {
