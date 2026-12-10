@@ -6935,7 +6935,15 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     root.innerHTML = '<div class="kb-sb">' + BLUR + '<u></u></div>' + h
       + (S.msg ? '<div class="kb-toast" data-fl="toast">' + esc(S.msg) + '</div>' : '');
     if (refreshIndicator) root.appendChild(refreshIndicator);
-    const r2 = root.querySelector('.kb-rolo'); if (r2 && y) r2.scrollTop = y;
+    const r2 = root.querySelector('.kb-rolo');
+    if (r2 && refreshTabs.has(S.tela)) {
+      // Keep the native scrolling layer still. Only its contents move during the pull.
+      const content = document.createElement('div');
+      content.className = 'kb-refresh-content';
+      while (r2.firstChild) content.appendChild(r2.firstChild);
+      r2.appendChild(content);
+    }
+    if (r2 && y) r2.scrollTop = y;
     if (r2) veu(r2);
     bolha();
     if (B.home && S.tela === 'inicio') B.home.pinta();
@@ -7003,7 +7011,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   let refreshIndicator = null;
   function installPullToRefresh(container) {
     const distance = 76;
-    let gesture = null, refreshing = false;
+    let gesture = null, refreshing = false, frame = 0;
     const indicator = refreshIndicator = document.createElement('div');
     indicator.className = 'kb-refresh';
     indicator.setAttribute('role', 'status');
@@ -7012,47 +7020,60 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const canRefresh = () => refreshTabs.has(S.tela) && !S.esF && !S.askSair
       && !(KD.pdd && KD.pdd.aberto());
     const reset = () => {
-      if (gesture) {
-        gesture.scroller.removeAttribute('data-refresh-pull');
-        gesture.scroller.style.removeProperty('--refresh-offset');
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      if (gesture && gesture.active) {
+        gesture.content.classList.remove('dragging');
+        gesture.content.style.transform = '';
+        delete indicator.dataset.state;
+        indicator.style.opacity = '';
+        indicator.style.transform = '';
       }
       gesture = null;
-      delete indicator.dataset.state;
-      indicator.style.removeProperty('--refresh-progress');
+    };
+    const paint = () => {
+      frame = 0;
+      if (!gesture || !gesture.content.isConnected) return reset();
+      const pull = gesture.pull;
+      const progress = Math.min(1, pull / distance);
+      const offset = 95 * (1 - Math.exp(-pull / 74));
+      gesture.content.style.transform = 'translate3d(0,' + offset + 'px,0)';
+      indicator.style.transform = 'translate3d(-50%,' + (-14 + 26 * progress) + 'px,0)';
+      indicator.style.opacity = progress;
+      const state = pull >= distance ? 'ready' : 'pull';
+      if (indicator.dataset.state !== state) {
+        indicator.dataset.state = state;
+        label.textContent = state === 'ready' ? 'Solte para atualizar' : 'Puxe para atualizar';
+      }
     };
 
     container.addEventListener('touchstart', e => {
       reset();
       if (refreshing || e.touches.length !== 1 || !canRefresh()) return;
       const scroller = e.target.closest('.kb-rolo');
-      if (!scroller || scroller.scrollTop > 0 || e.target.closest('input,textarea,select,[contenteditable],.kscroll')) return;
+      const content = scroller && scroller.firstElementChild;
+      if (!content?.classList.contains('kb-refresh-content') || scroller.scrollTop > 0
+        || e.target.closest('input,textarea,select,[contenteditable],.kscroll')) return;
       const touch = e.touches[0];
       // Leave iOS edge navigation and system gestures alone.
       if (touch.clientX < 24 || touch.clientX > container.clientWidth - 24) return;
-      gesture = { scroller, x: touch.clientX, y: touch.clientY, pull: 0 };
+      gesture = { scroller, content, x: touch.clientX, y: touch.clientY, pull: 0, active: false };
     }, { passive: true });
 
     container.addEventListener('touchmove', e => {
       if (!gesture) return;
       if (e.touches.length !== 1 || !gesture.scroller.isConnected || !canRefresh()) return reset();
       const touch = e.touches[0], dy = touch.clientY - gesture.y;
-      if (!gesture.pull) {
+      if (!gesture.active) {
         const dx = Math.abs(touch.clientX - gesture.x);
         if (Math.max(dx, Math.abs(dy)) < 8) return;
         if (dy <= dx || !e.cancelable || gesture.scroller.scrollTop > 0) return reset();
+        gesture.active = true;
+        gesture.content.classList.add('dragging');
       }
       if (e.cancelable) e.preventDefault();
-      gesture.pull = Math.max(1, dy);
-      const ready = dy >= distance;
-      const progress = Math.min(1, Math.max(0, dy / distance));
-      // Keep the content under the finger with resistance, including past the release threshold.
-      const offset = 95 * (1 - Math.exp(-Math.max(0, dy) / 74));
-      gesture.scroller.setAttribute('data-refresh-pull', '');
-      gesture.scroller.style.setProperty('--refresh-offset', '0 ' + offset + 'px');
-      indicator.style.setProperty('--refresh-progress', progress);
-      indicator.dataset.state = ready ? 'ready' : 'pull';
-      const message = ready ? 'Solte para atualizar' : 'Puxe para atualizar';
-      if (label.textContent !== message) label.textContent = message;
+      gesture.pull = Math.max(0, dy);
+      if (!frame) frame = requestAnimationFrame(paint);
     }, { passive: false });
 
     container.addEventListener('touchcancel', reset, { passive: true });
@@ -7102,7 +7123,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   // que a emenda com o nítido não aparece (uma camada forte com transparência deixava ver os dois ao mesmo tempo).
   const BLUR = [.5, 1, 2, 4, 8, 16].map((r, k) => '<i style="height:calc(env(safe-area-inset-top) + ' + (64 - k * 14) + 'px);-webkit-backdrop-filter:blur(' + r + 'px);backdrop-filter:blur(' + r + 'px)"></i>').join('');
   // véu do relógio: aparece aos poucos conforme rola (parado no topo, o cabeçalho fica limpo)
-  const veu = el => { const v = root.querySelector('.kb-sb'); if (v) v.style.setProperty('--o', Math.min(1, el.scrollTop / 48)); };
+  const veu = el => {
+    const v = root.querySelector('.kb-sb');
+    if (!v) return;
+    const y = el.scrollTop;
+    v.hidden = y <= 0;
+    if (y > 0) v.style.setProperty('--o', Math.min(1, y / 48));
+  };
   function rolou(e) {
     const el = e.target; if (!el.classList || !el.classList.contains('kb-rolo')) return;
     veu(el);
@@ -7246,13 +7273,13 @@ html.k-load .kb-sb{display:none}
 .kb-tela{position:absolute;inset:0}
 .kb-rolo{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(8px + env(safe-area-inset-top)) 14px calc(120px + env(safe-area-inset-bottom));scrollbar-width:none}
 .kb-rolo::-webkit-scrollbar{display:none}
-.kb-rolo{translate:var(--refresh-offset, none);transition:translate .34s cubic-bezier(.22,.75,.25,1)}
-.kb-rolo[data-refresh-pull]{transition:none}
+.kb-refresh-content{display:flow-root;transition:transform .34s cubic-bezier(.22,.75,.25,1)}
+.kb-refresh-content.dragging{will-change:transform;transition:none}
 .kb-refresh{position:absolute;z-index:7;top:calc(env(safe-area-inset-top) + 6px);left:50%;display:flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid #3A3A40;border-radius:999px;background:#161619;color:#F2F0EB;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%, -14px);transition:opacity .24s ease,visibility .24s,transform .34s cubic-bezier(.22,.75,.25,1)}
-.kb-refresh[data-state]{opacity:var(--refresh-progress,0);visibility:visible;transform:translate(-50%, calc(-14px + 26px * var(--refresh-progress,0)));transition:none}
+.kb-refresh[data-state]{visibility:visible;transition:none}
 .kb-refresh i{display:flex;transition:transform .18s ease}
 .kb-refresh[data-state="ready"] i{transform:rotate(180deg)}
-@media(prefers-reduced-motion:reduce){.kb-rolo,.kb-refresh,.kb-refresh i{transition:none}}
+@media(prefers-reduced-motion:reduce){.kb-refresh-content,.kb-refresh,.kb-refresh i{transition:none}}
 .kb-tela:has(~.kb-dock)::after,.kb-tela:has(~.kb-pe)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(110px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#000 72%);pointer-events:none;z-index:2}
 .kb-lab{display:block;font-size:10px;font-weight:800;letter-spacing:.12em;color:#8A8A93;text-transform:uppercase}
 .kb-round{width:42px;height:42px;border-radius:50%;border:1px solid #2A2A2F;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
