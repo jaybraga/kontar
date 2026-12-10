@@ -863,7 +863,9 @@ h1{margin:0;font-size:clamp(40px,5.3vw,76px);letter-spacing:-.06em;line-height:.
   }
   async function start(sb, user) {
     if (started) return; started = true;
-    const L = loader(), KD = window.KD;
+    const KD = window.KD;
+    const pullRefresh = KD.bolso && KD.bolso.fromPullRefresh && KD.bolso.on();
+    const L = pullRefresh ? null : loader();
     /* o runtime do protótipo e o React baixam enquanto os dados chegam (antes só começavam depois deles) */
     ['./support.js', './vendor/react.production.min.js', './vendor/react-dom.production.min.js'].forEach(h => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = h; document.head.appendChild(l); });
     try {
@@ -871,14 +873,14 @@ h1{margin:0;font-size:clamp(40px,5.3vw,76px);letter-spacing:-.06em;line-height:.
       const p = KD.M.profile;
       if (p && p.avatar_url && sb.storage) { try { const r = await sb.storage.from('avatars').createSignedUrl(p.avatar_url, 3600 * 24 * 30); KD.avatarUrl = (r.data && r.data.signedUrl) || ''; } catch (e) {} }
       KD.primeLocalStorage();
-    } catch (e) { console.error(e); started = false; L.abort(); return failed(e.message || String(e), () => start(sb, user)); }
+    } catch (e) { console.error(e); started = false; if (L) L.abort(); return failed(e.message || String(e), () => start(sb, user)); }
     if (needsOnboarding()) {
       const guess = (KD.M.profile && KD.M.profile.nome_exibicao) || '', done = onboarding(guess);   /* monta embaixo do carregando */
-      await L.finish(); const a = await done;
+      if (L) await L.finish(); const a = await done;
       try { await saveOnboarding(sb, user, a); } catch (e) { console.error(e); }
       const L2 = loader(); await mountApp(); dismissRoot(); await L2.finish(); return;
     }
-    await mountApp(); performance.mark('kontar:app'); dismissRoot(); await L.finish(); performance.mark('kontar:pronto');
+    await mountApp(); performance.mark('kontar:app'); dismissRoot(); if (L) await L.finish(); performance.mark('kontar:pronto');
     syncSeVelho(sb, user);
     if (/[?&]paridade=1\b/.test(location.search)) paridade();
   }

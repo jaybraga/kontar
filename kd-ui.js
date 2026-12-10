@@ -6829,7 +6829,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   try {
     const tab = sessionStorage.getItem(refreshTabKey);
     sessionStorage.removeItem(refreshTabKey);
-    if (refreshTabs.has(tab)) S.tela = tab;
+    if (refreshTabs.has(tab)) {
+      S.tela = tab;
+      B.fromPullRefresh = true;
+    }
   } catch (e) {}
 
   /* ---------------- extrato e pendentes (a mesma função do servidor que o Extrato do computador usa) ---------------- */
@@ -7009,8 +7012,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const canRefresh = () => refreshTabs.has(S.tela) && !S.esF && !S.askSair
       && !(KD.pdd && KD.pdd.aberto());
     const reset = () => {
+      if (gesture) {
+        gesture.scroller.removeAttribute('data-refresh-pull');
+        gesture.scroller.style.removeProperty('--refresh-offset');
+      }
       gesture = null;
-      if (!refreshing) delete indicator.dataset.state;
+      delete indicator.dataset.state;
+      indicator.style.removeProperty('--refresh-progress');
     };
 
     container.addEventListener('touchstart', e => {
@@ -7036,7 +7044,12 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (e.cancelable) e.preventDefault();
       gesture.pull = Math.max(1, dy);
       const ready = dy >= distance;
-      indicator.style.setProperty('--pull', Math.min(23, gesture.pull * .21) + 'px');
+      const progress = Math.min(1, Math.max(0, dy / distance));
+      // Keep the content under the finger with resistance, including past the release threshold.
+      const offset = 95 * (1 - Math.exp(-Math.max(0, dy) / 74));
+      gesture.scroller.setAttribute('data-refresh-pull', '');
+      gesture.scroller.style.setProperty('--refresh-offset', '0 ' + offset + 'px');
+      indicator.style.setProperty('--refresh-progress', progress);
       indicator.dataset.state = ready ? 'ready' : 'pull';
       const message = ready ? 'Solte para atualizar' : 'Puxe para atualizar';
       if (label.textContent !== message) label.textContent = message;
@@ -7050,13 +7063,15 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (!ready || refreshing) return;
       const tab = S.tela;
       refreshing = true;
-      label.textContent = 'Atualizando…';
-      indicator.dataset.state = 'loading';
+      const settle = matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? Promise.resolve()
+        : new Promise(resolve => setTimeout(resolve, 340));
       try {
         const response = await fetch(new URL('./index.html', location.href), {
           cache: 'no-store', signal: AbortSignal.timeout(8000)
         });
         if (!response.ok) throw new Error('HTTP ' + response.status);
+        await settle;
         if (root !== container || S.tela !== tab || !canRefresh()) return;
         try { sessionStorage.setItem(refreshTabKey, tab); } catch (e) {}
         location.reload();
@@ -7231,14 +7246,13 @@ html.k-load .kb-sb{display:none}
 .kb-tela{position:absolute;inset:0}
 .kb-rolo{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(8px + env(safe-area-inset-top)) 14px calc(120px + env(safe-area-inset-bottom));scrollbar-width:none}
 .kb-rolo::-webkit-scrollbar{display:none}
-.kb-refresh{position:absolute;z-index:7;top:calc(env(safe-area-inset-top) + 6px);left:50%;display:flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid #3A3A40;border-radius:999px;background:#161619;color:#F2F0EB;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%, -8px);transition:opacity .18s ease,visibility .18s,transform .18s ease}
-.kb-refresh[data-state]{opacity:1;visibility:visible;transform:translate(-50%, var(--pull, 0px))}
+.kb-rolo{translate:var(--refresh-offset, none);transition:translate .34s cubic-bezier(.22,.75,.25,1)}
+.kb-rolo[data-refresh-pull]{transition:none}
+.kb-refresh{position:absolute;z-index:7;top:calc(env(safe-area-inset-top) + 6px);left:50%;display:flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid #3A3A40;border-radius:999px;background:#161619;color:#F2F0EB;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%, -14px);transition:opacity .24s ease,visibility .24s,transform .34s cubic-bezier(.22,.75,.25,1)}
+.kb-refresh[data-state]{opacity:var(--refresh-progress,0);visibility:visible;transform:translate(-50%, calc(-14px + 26px * var(--refresh-progress,0)));transition:none}
 .kb-refresh i{display:flex;transition:transform .18s ease}
 .kb-refresh[data-state="ready"] i{transform:rotate(180deg)}
-.kb-refresh[data-state="loading"] i{width:15px;height:15px;border:2px solid #6E6E77;border-top-color:#F2F0EB;border-radius:50%;animation:kb-refresh-spin .8s linear infinite}
-.kb-refresh[data-state="loading"] svg{display:none}
-@keyframes kb-refresh-spin{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.kb-refresh,.kb-refresh i{transition:none}.kb-refresh[data-state="loading"] i{animation:none}}
+@media(prefers-reduced-motion:reduce){.kb-rolo,.kb-refresh,.kb-refresh i{transition:none}}
 .kb-tela:has(~.kb-dock)::after,.kb-tela:has(~.kb-pe)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(110px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#000 72%);pointer-events:none;z-index:2}
 .kb-lab{display:block;font-size:10px;font-weight:800;letter-spacing:.12em;color:#8A8A93;text-transform:uppercase}
 .kb-round{width:42px;height:42px;border-radius:50%;border:1px solid #2A2A2F;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
