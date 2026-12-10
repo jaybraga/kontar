@@ -3882,7 +3882,57 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const P1 = [B[0] + (C1[0] - B[0]) * k, B[1] + (C1[1] - B[1]) * k], P2 = [B[0] + (C2[0] - B[0]) * k, B[1] + (C2[1] - B[1]) * k];
     return 'M' + f2(G.x1) + ',' + off + 'A' + F2 + ',' + F2 + ' 0 0 1 ' + f2(P1[0]) + ',' + f2(P1[1]) + 'A' + R2 + ',' + R2 + ' 0 0 0 ' + f2(P2[0]) + ',' + f2(P2[1]) + 'A' + F2 + ',' + F2 + ' 0 0 1 ' + f2(G.S - off) + ',' + f2(G.cy + G.dd);
   }
+  function watch(component) {
+    let targets = new Map(), navTargets = new Set(), shapes = new Set();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+      const changed = new Set();
+      let updateNav = false;
+      for (const { target } of entries) {
+        for (const shape of targets.get(target) || []) changed.add(shape);
+        if (navTargets.has(target)) updateNav = true;
+      }
+      if (changed.size) component._drawNotch(changed);
+      if (updateNav) component._navFade();
+    }) : null;
+
+    const resize = () => { component._drawNotch(); component._navFade(); };
+    component._syncNotchTargets = () => {
+      const next = new Map();
+      const nextShapes = new Set(document.querySelectorAll('svg[data-notch-bg]'));
+      const nav = document.querySelector('[data-nav-wrap]');
+      const nextNav = new Set(nav ? [nav, ...nav.querySelectorAll('[data-nav]')] : []);
+      const add = (target, shape) => {
+        if (!next.has(target)) next.set(target, []);
+        if (shape) next.get(target).push(shape);
+      };
+      nextNav.forEach(target => add(target));
+      nextShapes.forEach(shape => {
+        const card = shape.parentElement;
+        const control = card.querySelector(':scope > [data-notch-control]');
+        add(card, shape);
+        if (control) add(control, shape);
+      });
+      if (observer) {
+        for (const target of targets.keys()) if (!next.has(target)) observer.unobserve(target);
+        for (const target of next.keys()) if (!targets.has(target)) observer.observe(target, { box: 'border-box' });
+      }
+      const added = [...nextShapes].filter(shape => !shapes.has(shape));
+      targets = next;
+      navTargets = nextNav;
+      shapes = nextShapes;
+      component._drawNotch(observer ? added : shapes);
+      component._navFade();
+    };
+    component._stopNotchObserver = () => {
+      if (observer) observer.disconnect();
+      else window.removeEventListener('resize', resize);
+      component._syncNotchTargets = null;
+    };
+    component._syncNotchTargets();
+    if (!observer) window.addEventListener('resize', resize);
+  }
   KD.notch = {
+    watch,
     corner(rb, g, F) { const G = geo(rb, g, F); return { w: G.S, h: Math.ceil(G.cy + G.dd) + 2, vis: rb + G.dd, d: path(rb, g, F, 0) + 'L' + (G.S + 2) + ',' + f2(G.cy + G.dd) + 'L' + (G.S + 2) + ',-2L' + f2(G.x1) + ',-2Z' }; },
     edge(rb, g, F) { return path(rb, g, F, .5); },
     // coordenadas do corte relativas à borda direita do card (x negativo = pra dentro), pra montar o contorno inteiro de um card de qualquer largura
