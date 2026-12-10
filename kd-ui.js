@@ -874,7 +874,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       const q = ck(await c.from('transaction_items').select('id,ordem').eq('transaction_id', id).order('ordem')); ids = (q.data || []).map(x => x.id);
     }
     if (d.notaDirty || d.partesDirty) {
-      ck(await c.rpc('kontar_dividir', { p_tx: id, p_partes: (d.partes || []).map(x => ({ category_id: x.catId || null, valor: Math.round(x.valor * 100) / 100, rotulo: x.rotulo || null, itens: (x.itens || []).map(k => ids[k]).filter(Boolean) })) }));
+      ck(await c.rpc('kontar_dividir', { p_tx: id, p_partes: (d.partes || []).map(x => ({ category_id: x.catId || null, valor: Math.round(x.valor * 100) / 100, rotulo: x.rotulo || null, herda_categoria: !!x.herda, itens: (x.itens || []).map(k => ids[k]).filter(Boolean) })) }));
     }
     const fim = async () => { await KD.refresh(comp); if (KD.leve()) { try { await KD.buscaLinha(id); } catch (e) { console.error(e); } } };   // sem a lista inteira: traz a versão nova deste lançamento
     // edição simples (categoria, nome, observação...): grava, o painel fecha na hora e a releitura (2 a 5 s) roda por trás.
@@ -1605,7 +1605,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       link: row.nota && row.nota.url || '', texto: '', nota: row.nota ? { url: row.nota.url, chave_acesso: row.nota.chave_acesso, emitente: row.nota.emitente, cnpj: row.nota.cnpj, emitida_em: row.nota.emitida_em, total: row.nota.total } : null,
       itens: row.items.map(i => Object.assign({}, i)), partes: [], notaDirty: false, partesDirty: false, msg: '', alertField: null, busy: false, sel: 0, parcAd: row.x || 1 };
     const idx = {}; row.items.forEach((i, k) => { idx[i.id] = k; });
-    S.partes = row.parts.filter(p => !p.auto).map(p => ({ catId: p.catId, valor: p.valor, rotulo: p.rotulo, itens: row.items.filter(i => i.partId === p.id).map(i => idx[i.id]) }));
+    S.partes = row.parts.filter(p => !p.auto).map(p => ({ catId: p.catId, valor: p.valor, rotulo: p.rotulo, itens: row.items.filter(i => i.partId === p.id).map(i => idx[i.id]), herda: !!p.herda }));
     // valor/direção de um lançamento existente: totalV é sempre o módulo (valor_total), dir vem do sinal
     S.totalV = row.total || 0;
     S.dir = (row.amt < 0 || row.out > 0) ? 'saida' : 'entrada';
@@ -2081,9 +2081,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const bar = S.partes.map(p => '<i style="flex:' + Math.max(p.valor, 0.01) + ';background:' + catCor(catName(p.catId)) + '"></i>').join('') + (resto > 0.004 ? '<i style="flex:' + resto + ';background:repeating-linear-gradient(135deg,#2A2A2F 0 6px,#1C1C20 6px 12px)"></i>' : '');
     const rows = S.partes.map((p, k) => { const cor = catCor(catName(p.catId)), on = S.sel === k;
       if (S.merge && S.merge.from === k) return '<div data-a="domerge" style="display:flex;align-items:center;justify-content:center;gap:10px;padding:13px 14px;border-radius:9999px;background:#F2F0EB;color:#0A0A0A;font-weight:900;letter-spacing:.08em;font-size:13px;text-transform:uppercase;cursor:pointer;flex:none;animation:txfade .25s ease">Confirmar?<span style="font-weight:600;letter-spacing:0;text-transform:none;font-size:12px;opacity:.6">juntar com ' + esc(nomeP(S.partes[S.merge.to])) + '</span></div>';
-      return '<div draggable="true" data-pdrag="' + k + '" data-a="sel" data-v="' + k + '" data-drop="' + k + '" style="display:flex;align-items:center;gap:12px;padding:8px 10px 8px 14px;border-radius:9999px;border:2px solid ' + (on ? cor : '#2A2A2F') + ';background:#000;cursor:pointer;transition:border-color .25s ease;flex:none"><i style="width:12px;height:12px;border-radius:50%;background:' + cor + ';flex:none"></i><span style="font-size:15px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(nomeP(p)) + '</span><span style="font-size:12px;color:#9A9AA3;white-space:nowrap">' + p.itens.length + (p.itens.length === 1 ? ' item' : ' itens') + '</span><span style="display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:9999px;background:#1C1C20;font-size:11px;color:#9A9AA3;font-weight:700">R$<input data-in="pv" data-k="' + k + '" value="' + brl(p.valor) + '" style="width:78px;background:transparent;border:0;outline:0;color:#F2F0EB;font-family:inherit;font-size:15px;font-weight:700;text-align:right"></span><span data-a="pdel" data-v="' + k + '" style="width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#9A9AA3">' + svg('x', 14, 2.4) + '</span></div>'; }).join('');
+      return '<div draggable="true" data-pdrag="' + k + '" data-a="sel" data-v="' + k + '" data-drop="' + k + '" style="display:flex;align-items:center;gap:12px;padding:8px 10px 8px 14px;border-radius:9999px;border:2px solid ' + (on ? cor : '#2A2A2F') + ';background:#000;cursor:pointer;transition:border-color .25s ease;flex:none"><i style="width:12px;height:12px;border-radius:50%;background:' + cor + ';flex:none"></i><span style="font-size:15px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(nomeP(p)) + (p.herda ? '<small style="display:block;font-size:10px;font-weight:600;color:#777780">Categoria da transação</small>' : '') + '</span><span style="font-size:12px;color:#9A9AA3;white-space:nowrap">' + p.itens.length + (p.itens.length === 1 ? ' item' : ' itens') + '</span><span style="display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:9999px;background:#1C1C20;font-size:11px;color:#9A9AA3;font-weight:700">R$<input data-in="pv" data-k="' + k + '" value="' + brl(p.valor) + '" style="width:78px;background:transparent;border:0;outline:0;color:#F2F0EB;font-family:inherit;font-size:15px;font-weight:700;text-align:right"></span><span data-a="pdel" data-v="' + k + '" style="width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#9A9AA3">' + svg('x', 14, 2.4) + '</span></div>'; }).join('');
     const left = '<div style="display:flex;flex-direction:column;gap:14px;min-height:0;padding-right:34px"><div style="display:flex;height:14px;border-radius:9999px;overflow:hidden;gap:2px;flex:none">' + bar + '</div><div style="display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0;flex:1" class="kscroll">' + rows
-      + '<div data-a="padd" style="display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:9999px;border:2px dashed #3A3A40;cursor:pointer;color:#9A9AA3;font-size:14px;font-weight:700;flex:none"><span style="display:flex">' + svg('plus', 18, 2.4) + '</span>Adicionar parte<span style="font-weight:500;font-size:12.5px;margin-left:6px">o que sobrar vira parte “Outros” sozinho</span></div></div>'
+      + '<div data-a="padd" style="display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:9999px;border:2px dashed #3A3A40;cursor:pointer;color:#9A9AA3;font-size:14px;font-weight:700;flex:none"><span style="display:flex">' + svg('plus', 18, 2.4) + '</span>Adicionar parte<span style="font-weight:500;font-size:12.5px;margin-left:6px">o que sobrar' + (S.catId ? ' segue a categoria da transação' : ' vira parte “Outros” sozinho') + '</span></div></div>'
       + '<div style="font-size:12.5px;color:' + (over ? '#FF6B5A' : '#9A9AA3') + ';flex:none">' + (over ? 'As partes passam do total em R$ ' + brl(soma - t) : 'A transação original continua intacta · R$ ' + brl(resto) + ' sem parte') + '</div></div>';
     const P = S.partes[S.sel];
     let right;
@@ -2098,6 +2098,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       right = '<div style="border-left:1px solid #3A3A40;padding-left:34px;display:flex;flex-direction:column;gap:14px;min-height:0;position:relative">'
         + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px"><div style="display:flex;flex-direction:column;gap:8px;position:relative"><div style="font-size:14px;font-weight:700;color:#9A9AA3">Categoria</div><div data-a="pcat" style="display:flex;align-items:center;gap:12px;border-radius:9999px;padding:6px 10px 6px 8px;border:2px solid ' + cor + '8C;background:color-mix(in srgb,' + cor + ' 14%,#000);cursor:pointer;height:50px;box-sizing:border-box">' + icDot(cn, 30) + '<b style="font-size:15px;flex:1">' + esc(cn) + '</b><span style="width:28px;height:28px;border-radius:50%;background:#0A0A0A;display:flex;align-items:center;justify-content:center;color:#F2F0EB;transition:transform .3s ' + E + ';transform:rotate(' + (S.pop === 'pcat' ? 180 : 0) + 'deg)">' + svg('chev', 14, 2.6) + '</span></div>'
         + (S.pop === 'pcat' ? '<div data-pop class="kscroll" style="position:absolute;z-index:8;left:0;right:0;top:calc(100% + 6px);max-height:172px;overflow-y:auto;background:#151518;border:1px solid #2A2A2F;border-radius:20px;padding:8px;display:flex;flex-direction:column;gap:4px;box-shadow:0 24px 48px rgba(0,0,0,.6);transform-origin:top;animation:txdrop .26s ' + E + '">' + cats().map(n => '<span data-a="pset" data-v="' + esc(n) + '"' + (n === cn ? ' data-dd-on="1"' : '') + ' style="flex:none;display:flex;align-items:center;gap:10px;height:38px;border-radius:12px;border:1px solid ' + (n === cn ? '#F2F0EB' : 'transparent') + ';padding:0 10px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap" onmouseover="this.style.background=\'#1C1C20\'" onmouseout="this.style.background=\'\'">' + icDot(n, 22) + '<span style="flex:1">' + esc(n) + '</span>' + (n === cn ? '<span style="display:flex">' + svg('check', 14, 2.6) + '</span>' : '') + '</span>').join('') + '</div>' : '') + '</div>'
+        + (!P.herda && S.catId ? '<span data-a="inheritarpart" style="font-size:11px;color:#9A9AA3;cursor:pointer">Usar categoria da transação</span>' : '')
         + '<div style="display:flex;flex-direction:column;gap:8px"><div style="font-size:14px;font-weight:700;color:#9A9AA3">Título da parte <span style="font-weight:500">· opcional</span></div><input data-in="ptit" maxlength="40" value="' + esc(P.rotulo || '') + '" placeholder="Ex.: Água, Luz" style="' + fieldCss + 'border-radius:9999px;height:50px;padding:0 20px"></div></div>'
         + (S.itens.length ? '<div style="font-size:13px;font-weight:700;color:#9A9AA3;margin-top:2px">Itens da nota <span style="font-weight:500">· clique ou arraste pra incluir nesta parte</span></div><div class="kscroll" style="overflow:auto;min-height:0;flex:1;-webkit-mask-image:linear-gradient(#0000,#000 8px,#000 calc(100% - 18px),#0000);mask-image:linear-gradient(#0000,#000 8px,#000 calc(100% - 18px),#0000)">' + its + '</div>' : '') + '</div>';
     }
@@ -2121,8 +2122,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   async function salvarReduzido() {
     if (!S) return;
     const r = S.row;
-    const d = { id: r.id, nome: S.nome, obs: S.obs || '', iso: r.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, totalV: S.totalV, dir: S.dir, notaDirty: false, partesDirty: false, itens: r.items, partes: [] };
-    try { await KD.txSave(comp, d); if (S) { S.base = dirtyKey(); S.obsSalvo = d.obs; } } catch (e) { }
+    const d = { id: r.id, nome: S.nome, obs: S.obs || '', iso: r.iso, cardId: S.cardId, accId: S.accId, catId: S.catId, catTouched: !!S.catTouched, totalV: S.totalV, dir: S.dir, notaDirty: false, partesDirty: !!S.partesDirty, itens: r.items, partes: S.partes };
+    try { await KD.txSave(comp, d); if (S) { S.base = dirtyKey(); S.obsSalvo = d.obs; S.partesDirty = false; } } catch (e) { }
   }
   function renderReduced(first) {
     const keep = {}; host.querySelectorAll('[data-in]').forEach(i => { if (document.activeElement === i) keep.k = i.getAttribute('data-in'); });
@@ -2263,10 +2264,12 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (!its.length) { S.msg = 'Não achei itens nesse texto. Confira se copiou a página inteira.'; render(); return; }
     S.itens = its; S.nota = Object.assign({}, S.nota || {}, { url: url || (S.nota && S.nota.url) || null, total: its.reduce((a, i) => a + i.valor, 0) }); S.notaDirty = true; S.partes = []; S.partesDirty = true; S.msg = ''; S.mode = 'dividir';
     if (S.isNew) { const n = S.nota || {}; if (!(S.totalV > 0)) S.totalV = Math.round(its.reduce((a, i) => a + i.valor, 0) * 100) / 100; if (!(S.nome || '').trim() && n.emitente) S.nome = n.emitente.toLowerCase().replace(/(^|[\s.])([a-zà-ú])/g, (m0, a, b) => a + b.toUpperCase()); if (n.emitida_em && /^\d{4}-\d{2}-\d{2}$/.test(n.emitida_em)) S.iso = n.emitida_em; }
+    if (!S.tipo) S.partes = [{ catId: S.catId, valor: Math.round(its.reduce((a, i) => a + i.valor, 0) * 100) / 100, rotulo: '', itens: its.map((_, i) => i), herda: true }];
     S.dup = null;
     if (S.isNew && KD.dup) { const n = S.nota || {}, cand = { nome: n.emitente || S.nome, valor: n.total || S.totalV, dir: 'saida', iso: S.iso, cardId: S.cardId, accId: S.accId }, f = KD.dup.find(cand); if (f.length) S.dup = { m: f[0], n: f.length, cand }; }
     render();
   }
+  function masterCat(id) { if (S.catId === id) return; S.catId = id; S.partes.forEach(p => { if (p.herda) { p.catId = id; S.partesDirty = true; } }); }
   // aviso de duplicata (mockup 1A): a nota que acabou de ser lida ao lado da transação que já existe
   function dupModal() {
     const D = S.dup, m = D.m, r = m.row, c = D.cand, prov = m.conf === 'provavel', AM = '#F0C24B';
@@ -2657,13 +2660,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'discard') { if (S.askClose) { TX.close(); return; } restoreSnap(); S.askBack = false; S.mode = 'dados'; render(); }
       else if (a === 'keep') { if (S.busy) return; fecharModal(); }
       else if (a === 'dupother') { const md = host.querySelector('[data-modal]'), mine = S; if (md) { md.style.animation = 'none'; md.style.transition = 'opacity .2s ease'; md.style.pointerEvents = 'none'; requestAnimationFrame(() => { md.style.opacity = '0'; }); } setTimeout(() => { if (S !== mine) return; S.dup = null; render(); }, md ? 210 : 0); }
-      else if (a === 'dupsame') { const D = S.dup, keep = { itens: S.itens, nota: S.nota }, md = host.querySelector('[data-modal]'); if (!D) return; const go = () => { TX.open(comp, D.m.row); if (!S) return; S.itens = keep.itens; S.nota = Object.assign({}, S.nota || {}, keep.nota); S.notaDirty = true; S.partes = []; S.partesDirty = true; S.mode = 'dividir'; render(); }; if (md) { md.style.animation = 'none'; md.style.transition = 'opacity .2s ease'; md.style.pointerEvents = 'none'; requestAnimationFrame(() => { md.style.opacity = '0'; }); setTimeout(go, 210); } else go(); }
+      else if (a === 'dupsame') { const D = S.dup, keep = { itens: S.itens, nota: S.nota }, md = host.querySelector('[data-modal]'); if (!D) return; const go = () => { TX.open(comp, D.m.row); if (!S) return; S.itens = keep.itens; S.nota = Object.assign({}, S.nota || {}, keep.nota); S.notaDirty = true; S.partes = S.tipo ? [] : [{ catId: S.catId, valor: keep.itens.reduce((a, i) => a + i.valor, 0), rotulo: '', itens: keep.itens.map((_, i) => i), herda: true }]; S.partesDirty = true; S.mode = 'dividir'; render(); }; if (md) { md.style.animation = 'none'; md.style.transition = 'opacity .2s ease'; md.style.pointerEvents = 'none'; requestAnimationFrame(() => { md.style.opacity = '0'; }); setTimeout(go, 210); } else go(); }
       else if (KD.tipos && KD.tipos.acao(S, a, v, render)) { /* tipo, outra ponta, fatura, mover entre contas, ignorar o lugar */ }
       else if (a === 'mescla') { if (KD.mescla) KD.mescla.abrir(S.row); }
       else if (a === 'desmescla') { if (KD.mescla) KD.mescla.desfazer(S.row); }
       else if (a === 'askdel') { S.askDel = true; S.delErr = ''; S.askBack = false; S.askClose = false; render(); }
       else if (a === 'dodel') excluir();
-      else if (a === 'pop' && v === 'cat' && KD.catPick) { ev.stopPropagation(); S.pop = null; KD.catPick(el, catAtual(), n => { if (!S) return; S.catId = catId(n); S.catTouched = true; render(); if (S.inline && !S.cheio) salvarReduzido(); }); }
+      else if (a === 'pop' && v === 'cat' && KD.catPick) { ev.stopPropagation(); S.pop = null; KD.catPick(el, catAtual(), n => { if (!S) return; masterCat(catId(n)); S.catTouched = true; render(); if (S.inline && !S.cheio) salvarReduzido(); }); }
       else if (a === 'pop' && v === 'card' && !S.isNew && KD.pdd) { ev.stopPropagation(); S.pop = null; abreCartoes(el); }
       else if (a === 'pop') { ev.stopPropagation(); S.pop = S.pop === v ? null : v; render(); }
       else if (a === 'domerge') { const m = S.merge; S.merge = null; if (m && S.partes[m.from] && S.partes[m.to]) { const A = S.partes[m.from], B = S.partes[m.to]; B.valor = Math.round((A.valor + B.valor) * 100) / 100; B.itens = B.itens.concat(A.itens); S.partes.splice(m.from, 1); S.sel = Math.min(m.to > m.from ? m.to - 1 : m.to, S.partes.length - 1); S.partesDirty = true; } render(); }
@@ -2676,7 +2679,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'sempre') { if (S.trab) { S.sempre = !S.sempre; render(); } }
       else if (a === 'dir') { S.dir = v; render(); if (S.inline && !S.cheio) salvarReduzido(); }
       else if (a === 'forma') { ev.stopPropagation(); S.meio = v; S.cardId = null; render(); }
-      else if (a === 'cat') { S.catId = catId(v); S.catTouched = true; S.pop = null; render(); if (S.inline && !S.cheio) salvarReduzido(); }
+      else if (a === 'cat') { masterCat(catId(v)); S.catTouched = true; S.pop = null; render(); if (S.inline && !S.cheio) salvarReduzido(); }
       else if (a === 'meio') { const [t, id] = v.split(':'); if (t !== 'c') S.parc = 1; S.cardId = t === 'c' ? id : null; S.accId = t === 'a' ? id : null; S.pop = null; if (S.alertField === 'card') S.alertField = null; render(); if (S.inline && !S.cheio) salvarReduzido(); }
       else if (a === 'save') salvar();
       else if (a === 'confirm') { if (somaPartes() <= total() + 0.005) { S.partesDirty = true; salvar(true); } }
@@ -2685,7 +2688,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       else if (a === 'camoff') { camStop(); S.cam = null; render(); }
       else if (a === 'copylink') { ev.stopPropagation(); navigator.clipboard?.writeText(S.link || '').then(() => { S.copied = true; render(); clearTimeout(S._copyT); S._copyT = setTimeout(() => { if (S) { S.copied = false; render(); } }, 1600); }); }
       else if (a === 'lertexto') { const its = parseTexto(S.texto || ''); if (its.length) S.nota = Object.assign({}, S.nota || {}, parseTexto.meta); aceitarItens(its, S.link); }
-      else if (a === 'padd') { const used = new Set(S.partes.map(p => p.catId)), n = cats().find(c => !used.has(catId(c))) || 'Outros'; S.partes.push({ catId: catId(n), valor: Math.max(0, Math.round((total() - somaPartes()) * 100) / 100) || 0.01, rotulo: '', itens: [] }); S.sel = S.partes.length - 1; S.partesDirty = true; render(); }
+      else if (a === 'padd') { const used = new Set(S.partes.map(p => p.catId)), n = cats().find(c => !used.has(catId(c))) || 'Outros'; S.partes.push({ catId: catId(n), valor: Math.max(0, Math.round((total() - somaPartes()) * 100) / 100) || 0.01, rotulo: '', itens: [], herda: false }); S.sel = S.partes.length - 1; S.partesDirty = true; render(); }
       else if (a === 'pdel') {   // apagar parte: a linha some (fade + sobe + fecha o vão) e a faixa da barra encolhe antes de redesenhar, o inverso de quando a parte entra
         ev.stopPropagation(); if (S._pdel) return; const k = +v, mine = S, row = host && host.querySelector('[data-pdrag="' + k + '"]'), seg = host && host.querySelector('[style*="border-radius:9999px;overflow:hidden;gap:2px"]');
         const fim = () => { if (S !== mine) return; S._pdel = false; S.partes.splice(k, 1); S.sel = 0; S.partesDirty = true; render(); };
@@ -2696,9 +2699,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
         const sg = seg && seg.children[k]; if (sg && sg.animate) sg.animate([{ flexGrow: getComputedStyle(sg).flexGrow, opacity: 1 }, { flexGrow: 0, opacity: 0 }], { duration: 380, easing: ease, fill: 'forwards' });
         later(fim, 400);
       }
-      else if (a === 'pcat' && KD.catPick) { ev.stopPropagation(); S.pop = null; const p0 = S.partes[S.sel]; KD.catPick(el, p0 ? catName(p0.catId) : null, n => { if (!S || !S.partes[S.sel]) return; S.partes[S.sel].catId = catId(n); S.partesDirty = true; render(); }); }
+      else if (a === 'pcat' && KD.catPick) { ev.stopPropagation(); S.pop = null; const p0 = S.partes[S.sel]; KD.catPick(el, p0 ? catName(p0.catId) : null, n => { if (!S || !S.partes[S.sel]) return; S.partes[S.sel].catId = catId(n); S.partes[S.sel].herda = false; S.partesDirty = true; render(); }); }
       else if (a === 'pcat') { ev.stopPropagation(); S.pop = S.pop === 'pcat' ? null : 'pcat'; render(); }
-      else if (a === 'pset') { if (S.partes[S.sel]) S.partes[S.sel].catId = catId(v); S.pop = null; S.partesDirty = true; render(); }
+      else if (a === 'pset') { if (S.partes[S.sel]) { S.partes[S.sel].catId = catId(v); S.partes[S.sel].herda = false; } S.pop = null; S.partesDirty = true; render(); }
+      else if (a === 'inheritarpart') { const p = S.partes[S.sel]; if (p) { p.catId = S.catId; p.herda = true; } S.partesDirty = true; render(); }
       else if (a === 'sel') { if (!ev.target.closest('input')) { S.sel = +v; render(); } }
       else if (a === 'item') { const q = S.partes[S.sel]; if (q && q.itens.includes(+v)) { q.itens = q.itens.filter(x => x !== +v); recalc(); S.partesDirty = true; render(); } else assign(+v, S.sel); }
       if (had && S) render();
@@ -2727,7 +2731,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     pn.addEventListener('drop', ev => { const up = ev.target.closest && ev.target.closest('[data-up]'); if (up && ev.dataTransfer.files && ev.dataTransfer.files[0]) { ev.preventDefault(); lerArquivo(ev.dataTransfer.files[0]); return; } const t = ev.target.closest && ev.target.closest('[data-drop]'); if (!t) return; ev.preventDefault(); const pf = ev.dataTransfer.getData('application/x-kd-part'); if (pf !== '') { const a = +pf, b = +t.getAttribute('data-drop'); if (a !== b) { S.merge = { from: a, to: b }; render(); } return; } assign(+ev.dataTransfer.getData('text/plain'), +t.getAttribute('data-drop')); });
   }
   function assign(i, pi) {
-    if (!S.partes.length) { S.partes.push({ catId: S.catId, valor: 0, rotulo: '', itens: [] }); pi = 0; S.sel = 0; }
+    if (!S.partes.length) { S.partes.push({ catId: S.catId, valor: 0, rotulo: '', itens: [], herda: true }); pi = 0; S.sel = 0; }
     const p = S.partes[pi]; if (!p || !S.itens[i]) return;
     S.partes.forEach(q => { q.itens = q.itens.filter(x => x !== i); });
     p.itens.push(i); recalc(); S.partesDirty = true; render();
@@ -7378,7 +7382,7 @@ html.k-load .kb-sb{display:none}
     const E = { isNew: false, row, nome: row.e, obs: row.obs || '', iso: row.iso, cardId: row.cardId || null, accId: row.accId || null, catId: row.catId || cid(row.c), totalV: row.total || 0,
       dir: (row.amt < 0 || row.out > 0) ? 'saida' : 'entrada', meio: row.meio, parc: 1, parcAd: row.x || 1, trab: !!row.trab,
       itens: (row.items || []).map(i => ({ nome: i.nome, qtd: i.qtd, un: i.un, valor: i.valor, catId: i.catId || null })),
-      partes: (row.parts || []).filter(p => !p.auto).map(p => { const its = (row.items || []).filter(i => i.partId === p.id).map(i => idx[i.id]); return { catId: p.catId, valor: p.valor, rotulo: p.rotulo || '', itens: its, man: !its.length }; }),
+      partes: (row.parts || []).filter(p => !p.auto).map(p => { const its = (row.items || []).filter(i => i.partId === p.id).map(i => idx[i.id]); return { catId: p.catId, valor: p.valor, rotulo: p.rotulo || '', itens: its, man: !its.length, herda: !!p.herda }; }),
       nota: row.nota ? { url: row.nota.url, chave_acesso: row.nota.chave_acesso, emitente: row.nota.emitente, cnpj: row.nota.cnpj, emitida_em: row.nota.emitida_em, total: row.nota.total } : null, notaDirty: false, partesDirty: false };
     E.sempre = E.sempre0 = sempreDe(row);
     if (TP()) TP().init(E, row);
@@ -7391,8 +7395,10 @@ html.k-load .kb-sb{display:none}
   /* ---------------- nota lida: anexa à compra que já está no extrato ou cria uma nova ---------------- */
   const titulo = s2 => String(s2 || '').toLowerCase().replace(/(^|[\s.])([a-zà-ú])/g, (m0, a, b) => a + b.toUpperCase()).replace(/\b(Ltda|S\.?a|Me|Epp|Eireli)\b\.?/gi, '').replace(/\s+/g, ' ').trim();
   function poeNota(E, nota, itens) {   // itens novos: as partes feitas de itens antigos caem, as partes manuais ficam
-    E.nota = nota; E.itens = itens; E.partes = E.partes.filter(p => p.man); E.notaDirty = true; E.partesDirty = true;
+    E.nota = nota; E.itens = itens; E.partes = E.partes.filter(p => p.man);
     if (!E.catId && !E.tipo) { const e = M().estByName && M().estByName[E.nome]; if (e && e.cat) E.catId = cid(e.cat); }
+    if (!E.tipo && itens.length) E.partes.unshift({ catId: E.catId, valor: Math.round(itens.reduce((a, i) => a + i.valor, 0) * 100) / 100, rotulo: '', itens: itens.map((_, k) => k), man: false, herda: true });
+    E.notaDirty = true; E.partesDirty = true;
   }
   function deNota(nota, itens, cands, i) {
     const c = cands[i];
@@ -7414,9 +7420,14 @@ html.k-load .kb-sb{display:none}
   const parteDoItem = (E, k) => E.partes.findIndex(p => p.itens.includes(k));
   function itemCat(E, k, catId) {
     E.partes.forEach(p => { p.itens = p.itens.filter(x => x !== k); });
-    if (catId) { let p = E.partes.find(q => !q.man && q.catId === catId && !q.rotulo); if (!p) { p = { catId, valor: 0, rotulo: '', itens: [], man: false }; E.partes.push(p); } p.itens.push(k); }
+    if (catId === '__master__') {
+      if (E.catId) { let p = E.partes.find(q => !q.man && q.herda); if (!p) { p = { catId: E.catId, valor: 0, rotulo: '', itens: [], man: false, herda: true }; E.partes.push(p); } p.catId = E.catId; p.itens.push(k); }
+      E.itens[k].catId = E.catId || null; recalc(E); return;
+    }
+    if (catId) { let p = E.partes.find(q => !q.man && !q.herda && q.catId === catId && !q.rotulo); if (!p) { p = { catId, valor: 0, rotulo: '', itens: [], man: false, herda: false }; E.partes.push(p); } p.itens.push(k); }
     E.itens[k].catId = catId || null; recalc(E);
   }
+  function masterCat(E, catId) { if (E.catId === catId) return; E.catId = catId; E.partes.forEach(p => { if (p.herda) { p.catId = catId; E.partesDirty = true; } }); }
 
   /* ---------------- tela do editor ---------------- */
   const DS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'], MS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -7461,9 +7472,9 @@ html.k-load .kb-sb{display:none}
     if (E.partes.length) {
       h += '<div class="kb-pbar">' + E.partes.filter(p => p.valor > 0).map(p => '<i style="flex:' + p.valor + ';background:' + ccor(cnome(p.catId)) + '"></i>').join('') + (resto > 0.004 ? '<i class="rs" style="flex:' + resto + '"></i>' : '') + '</div>'
         + '<div class="kb-pleg">' + E.partes.map((p, i) => { const cn = cnome(p.catId);
-          if (p.man) return '<div class="kb-pm">' + '<div class="kb-pill sm" data-k="edpcat" data-v="' + i + '">' + cdot(cn, 22) + (cn ? '<span class="tx">' + esc(p.rotulo || cn) + '</span>' : '<span class="tx mu">Categoria</span>') + I('down', 16) + '</div><label class="kb-pv"><span>R$</span><input data-in="edpv" data-i="' + i + '" inputmode="decimal" value="' + (p.valor ? n2(p.valor) : '') + '" placeholder="0,00"></label><a data-k="edprm" data-v="' + i + '" aria-label="Tirar parte">' + I('x', 16) + '</a></div>';
-          return '<div class="kb-pl">' + cdot(cn, 18) + '<span>' + esc(p.rotulo || cn || 'Sem categoria') + '<small>' + p.itens.length + (p.itens.length === 1 ? ' item' : ' itens') + '</small></span><b>' + brl(p.valor) + '</b></div>'; }).join('')
-        + (resto > 0.004 ? '<div class="kb-pl">' + cdot('Outros', 18) + '<span>O que sobra vira Outros</span><b>' + brl(resto) + '</b></div>' : '') + '</div>'
+          if (p.man) return '<div class="kb-pm">' + '<div class="kb-pill sm" data-k="edpcat" data-v="' + i + '">' + cdot(cn, 22) + (cn ? '<span class="tx" title="' + (p.herda ? 'Categoria da transação' : '') + '">' + esc(p.rotulo || cn) + (p.herda ? ' · transação' : '') + '</span>' : '<span class="tx mu">Categoria</span>') + I('down', 16) + '</div><label class="kb-pv"><span>R$</span><input data-in="edpv" data-i="' + i + '" inputmode="decimal" value="' + (p.valor ? n2(p.valor) : '') + '" placeholder="0,00"></label><a data-k="edprm" data-v="' + i + '" aria-label="Tirar parte">' + I('x', 16) + '</a></div>';
+          return '<div class="kb-pl">' + cdot(cn, 18) + '<span>' + esc(p.rotulo || cn || 'Sem categoria') + (p.herda ? '<small>Categoria da transação</small>' : '<small>' + p.itens.length + (p.itens.length === 1 ? ' item' : ' itens') + '</small>') + '</span><b>' + brl(p.valor) + '</b></div>'; }).join('')
+        + (resto > 0.004 ? '<div class="kb-pl">' + cdot(E.catId ? cnome(E.catId) : 'Outros', 18) + '<span>O que sobra' + (E.catId ? ' segue a categoria da transação' : ' vira Outros') + '</span><b>' + brl(resto) + '</b></div>' : '') + '</div>'
         + (over ? '<p class="kb-hint alerta">As partes passam do total em ' + brl(soma - t) + '.</p>' : '');
     }
     h += '<div class="kb-nacoes"><a class="kb-mini" data-k="edpadd">' + J('split', 16) + 'Adicionar parte</a>' + (its.length ? '<a class="kb-mini mu" data-k="edanotar">Guardar itens só na observação</a>' : '') + '</div>';
@@ -7576,10 +7587,10 @@ html.k-load .kb-sb{display:none}
     } else if (editavel(E) && !(E.totalV > 0)) return alerta('total', 'Digite o valor.');
     const partes = E.partes.filter(p => p.valor > 0), soma = partes.reduce((a, p) => a + p.valor, 0), t = total(E);
     if (soma > t + 0.005) return alerta('partes', 'As partes passam do total em ' + brl(soma - t) + '.');
-    if (partes.some(p => !p.catId)) return alerta('partes', 'Escolha a categoria de cada parte.');
+    if (partes.some(p => !p.catId && !(p.herda && !E.catId))) return alerta('partes', 'Escolha a categoria de cada parte.');
     const d = { tipo: E.isNew && tp === 'fatura' ? 'fatura' : null, fcard: E.fcard || null, parc: E.parc || 1, parcAd: adiantavel(E) ? (E.parcAd || 1) : null, isNew: E.isNew, totalV: E.totalV, dir: E.dir, meio: E.meio,
       id: E.row.id, nome: E.nome, obs: E.obs, iso: E.iso, cardId: E.cardId, accId: E.accId, catId: E.catId, notaDirty: E.notaDirty, partesDirty: E.partesDirty, nota: E.nota, itens: E.itens,
-      partes: partes.map(p => ({ catId: p.catId, valor: p.valor, rotulo: p.rotulo || null, itens: p.itens })), trab: !!E.trab, sempre: !!E.sempre, sempre0: !!E.sempre0, chaves: chavesDe(E.row) };
+      partes: partes.map(p => ({ catId: p.catId, valor: p.valor, rotulo: p.rotulo || null, itens: p.itens, herda: !!p.herda })), trab: !!E.trab, sempre: !!E.sempre, sempre0: !!E.sempre0, chaves: chavesDe(E.row) };
     S.salvando = true; desenha(false);
     try {
       if (TP() && !E.isNew && TP().mudou(E)) { await TP().salva(E); d.tipoMudou = true; }
@@ -7615,9 +7626,9 @@ html.k-load .kb-sb{display:none}
       case 'edtecla': S.edTecla = true; break;
       case 'edtok': S.edTecla = false; break;
       case 'edkey': { let c = Math.round((E.totalV || 0) * 100); if (v === '⌫') c = Math.floor(c / 10); else if (c < 1e9) c = c * (v === '00' ? 100 : 10) + (v === '00' ? 0 : Number(v)); E.totalV = c / 100; if (E.partes.length) E.partesDirty = true; break; }
-      case 'edest': { E.nome = v; S.edSug = false; if (!E.catId && !E.tipo) { const e = M().estByName && M().estByName[v]; if (e && e.cat) E.catId = cid(e.cat); } E.sempre = E.sempre0 = E.isNew ? sempreDe({ e: v }) : E.sempre; break; }
+      case 'edest': { E.nome = v; S.edSug = false; if (!E.catId && !E.tipo) { const e = M().estByName && M().estByName[v]; if (e && e.cat) masterCat(E, cid(e.cat)); } E.sempre = E.sempre0 = E.isNew ? sempreDe({ e: v }) : E.sempre; break; }
       case 'edtipo': { const nv = v || null; if ((nv === 'fatura' || nv === 'movimentacao') && E.isNew) { E.dir = 'saida'; E.cardId = null; } if (TP()) TP().acao(E, 'tipo', nv, () => desenha(false)); return true; }
-      case 'edcat': drop(el, catItens(), E.catId, x => { E.catId = x; }); return true;
+      case 'edcat': drop(el, catItens(), E.catId, x => masterCat(E, x)); return true;
       case 'edtrab': E.trab = !E.trab; if (!E.trab) E.sempre = false; break;
       case 'edsempre': E.sempre = !E.sempre; break;
       case 'edfcard': drop(el, fontes('cartoes').map(o => Object.assign(o, { v: o.v.slice(2) })), E.fcard, x => { E.fcard = x; }); return true;
@@ -7629,11 +7640,11 @@ html.k-load .kb-sb{display:none}
       case 'edforma': E.meio = v; break;
       case 'edparc': E.parc = Math.max(1, Math.min(24, (E.parc || 1) + Number(v))); break;
       case 'edparcad': E.parcAd = Math.max(1, Math.min(24, (E.parcAd || 1) + Number(v))); break;
-      case 'editem': { const k2 = Number(v), pi = parteDoItem(E, k2), at = pi >= 0 ? E.partes[pi].catId : '';
-        drop(el, [{ v: '', n: 'Sem parte', sub: 'fica na compra', dot: cdot(null, 26) }].concat(catItens()), at, x => itemCat(E, k2, x || null)); return true; }
-      case 'edpadd': E.partes.push({ catId: null, valor: 0, rotulo: '', itens: [], man: true }); E.partesDirty = true; break;
+      case 'editem': { const k2 = Number(v), pi = parteDoItem(E, k2), p = pi >= 0 ? E.partes[pi] : null, at = p && p.herda ? '__master__' : p ? p.catId : '';
+        drop(el, (E.catId ? [{ v: '__master__', n: 'Categoria da transação', sub: 'acompanha a categoria principal', dot: cdot(cnome(E.catId), 26) }] : []).concat([{ v: '', n: 'Sem parte', sub: 'fica na compra', dot: cdot(null, 26) }], catItens()), at, x => itemCat(E, k2, x || null)); return true; }
+      case 'edpadd': E.partes.push({ catId: null, valor: 0, rotulo: '', itens: [], man: true, herda: false }); E.partesDirty = true; break;
       case 'edprm': E.partes.splice(Number(v), 1); E.partesDirty = true; break;
-      case 'edpcat': { const p = E.partes[Number(v)]; drop(el, catItens(), p.catId, x => { p.catId = x; E.partesDirty = true; }); return true; }
+      case 'edpcat': { const p = E.partes[Number(v)]; drop(el, (E.catId ? [{ v: '__master__', n: 'Categoria da transação', sub: 'acompanha a categoria principal', dot: cdot(cnome(E.catId), 26) }] : []).concat(catItens()), p.herda ? '__master__' : p.catId, x => { p.catId = x === '__master__' ? E.catId : x; p.herda = x === '__master__'; E.partesDirty = true; }); return true; }
       case 'edanotar': { if (!E.itens.length) break; const lin = E.itens.map(i => '• ' + i.nome + (i.qtd && i.qtd !== 1 ? ' (' + String(i.qtd).replace('.', ',') + (i.un ? ' ' + i.un : '') + ')' : '') + ' — R$ ' + n2(i.valor)).join('\n');
         E.obs = ((E.obs || '').trim() ? E.obs.trim() + '\n\n' : '') + 'Itens da nota' + (E.nota && E.nota.emitente ? ' · ' + E.nota.emitente : '') + ':\n' + lin;
         E.itens = []; E.partes = E.partes.filter(p => p.man); E.notaDirty = true; E.partesDirty = true; break; }
@@ -7657,7 +7668,7 @@ html.k-load .kb-sb{display:none}
     if (entrou) { S.edSug = true; const box = document.querySelector('#kb [data-sug]'); if (box) { box.innerHTML = sug(); box.querySelectorAll('a').forEach((a, i) => a.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 45, easing: EZ, fill: 'backwards' })); } }
     else setTimeout(() => { const ae = document.activeElement; if (!S.edSug || (ae && ae.dataset && ae.dataset.in === 'ednome')) return; S.edSug = false; const box = document.querySelector('#kb [data-sug]'); if (box && box.children.length) { const an = box.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }); an.onfinish = () => { if (!S.edSug && S.ed) { autoCat(); desenha(false); } }; } else if (autoCat()) desenha(false); }, 180);
     // lugar conhecido sem categoria escolhida: usa a categoria de sempre
-    function autoCat() { if (!(S.ed && S.ed.isNew && !S.ed.catId)) return false; const e = M().estByName && M().estByName[(S.ed.nome || '').trim()]; if (e && e.cat) { S.ed.catId = cid(e.cat); return true; } return false; }
+    function autoCat() { if (!(S.ed && S.ed.isNew && !S.ed.catId)) return false; const e = M().estByName && M().estByName[(S.ed.nome || '').trim()]; if (e && e.cat) { masterCat(S.ed, cid(e.cat)); return true; } return false; }
   };
 
   /* ---------------- Pra revisar: todos os pendentes (como o computador), um por vez ---------------- */
