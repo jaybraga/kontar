@@ -6824,6 +6824,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   /* ---------------- estado ---------------- */
   const S = B.S = { tela: 'inicio', go: true, gModo: 'mes', sModo: 'sobra', folha: null, msg: '', xt: null, xq: '', xp: '3m', rev: 0, revEsc: null, nova: null, nota: null, alvo: null, cam: false, lendo: '' };
   let root = null, sigData = '';
+  const refreshTabs = new Set(['inicio', 'extrato', 'estab', 'menu']);
+  const refreshTabKey = 'kontar:refresh-tab';
+  try {
+    const tab = sessionStorage.getItem(refreshTabKey);
+    sessionStorage.removeItem(refreshTabKey);
+    if (refreshTabs.has(tab)) S.tela = tab;
+  } catch (e) {}
 
   /* ---------------- extrato e pendentes (a mesma função do servidor que o Extrato do computador usa) ---------------- */
   const linha = (d, flags) => { const r = KD.mkRow(d.l, d.t || {}, d.parts, d.items, d.nota); KD.aplicaEstorno(r); const f = flags && flags[r.id]; if (f) { r.atyp = !!f[0]; r.interna = !!f[1]; r.xtra = f[2] || null; if (r.xtra) { r.pend = false; r.stPend = false; } } if (M().rowById) M().rowById[r.id] = r; return r; };
@@ -6907,6 +6914,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       const vp = document.querySelector('meta[name=viewport]'); if (vp) vp.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
       root.addEventListener('click', clique); root.addEventListener('input', digita); root.addEventListener('change', muda);
       root.addEventListener('scroll', rolou, true);
+      installPullToRefresh(root);
       root.addEventListener('pointerdown', e => { if (B.tx && e.target.closest('[data-slide] i')) B.tx.slide(e); });
       root.addEventListener('focusin', e => { if (B.tx && e.target.dataset.in) B.tx.foco(e.target.dataset.in, true); });
       root.addEventListener('focusout', e => { if (B.tx && e.target.dataset.in) B.tx.foco(e.target.dataset.in, false); });
@@ -6921,7 +6929,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     // abertura "Staggered Delayed": se a tela for redesenhada no meio dela, continua de onde estava (atraso negativo)
     const agora = performance.now(); if (anima) B._t0 = agora; const dt = agora - (B._t0 || -9e9), indo = dt < 1800;
     root.className = indo ? 'go' : ''; root.style.setProperty('--dt', (indo ? Math.round(dt) : 0) + 'ms');
-    root.innerHTML = '<div class="kb-sb">' + BLUR + '<u></u></div>' + h + (S.msg ? '<div class="kb-toast" data-fl="toast">' + esc(S.msg) + '</div>' : '');
+    root.innerHTML = '<div class="kb-sb">' + BLUR + '<u></u></div>' + h
+      + (S.msg ? '<div class="kb-toast" data-fl="toast">' + esc(S.msg) + '</div>' : '');
+    if (refreshIndicator) root.appendChild(refreshIndicator);
     const r2 = root.querySelector('.kb-rolo'); if (r2 && y) r2.scrollTop = y;
     if (r2) veu(r2);
     bolha();
@@ -6986,6 +6996,78 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   mq.addEventListener && mq.addEventListener('change', () => { sigData = ''; B.atualiza(); });
   const vai = tela => { if (tela === 'revisar' && (S.tela === 'inicio' || S.tela === 'extrato')) S.revVolta = S.tela; S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
   const aviso = t => { S.msg = t; desenha(false); clearTimeout(B._tm); B._tm = setTimeout(() => { S.msg = ''; desenha(false); }, 3200); };
+
+  let refreshIndicator = null;
+  function installPullToRefresh(container) {
+    const distance = 76;
+    let gesture = null, refreshing = false;
+    const indicator = refreshIndicator = document.createElement('div');
+    indicator.className = 'kb-refresh';
+    indicator.setAttribute('role', 'status');
+    indicator.innerHTML = '<i aria-hidden="true">' + I('down', 15) + '</i><span></span>';
+    const label = indicator.lastElementChild;
+    const canRefresh = () => refreshTabs.has(S.tela) && !S.esF && !S.askSair
+      && !(KD.pdd && KD.pdd.aberto());
+    const reset = () => {
+      gesture = null;
+      if (!refreshing) delete indicator.dataset.state;
+    };
+
+    container.addEventListener('touchstart', e => {
+      reset();
+      if (refreshing || e.touches.length !== 1 || !canRefresh()) return;
+      const scroller = e.target.closest('.kb-rolo');
+      if (!scroller || scroller.scrollTop > 0 || e.target.closest('input,textarea,select,[contenteditable],.kscroll')) return;
+      const touch = e.touches[0];
+      // Leave iOS edge navigation and system gestures alone.
+      if (touch.clientX < 24 || touch.clientX > container.clientWidth - 24) return;
+      gesture = { scroller, x: touch.clientX, y: touch.clientY, pull: 0 };
+    }, { passive: true });
+
+    container.addEventListener('touchmove', e => {
+      if (!gesture) return;
+      if (e.touches.length !== 1 || !gesture.scroller.isConnected || !canRefresh()) return reset();
+      const touch = e.touches[0], dy = touch.clientY - gesture.y;
+      if (!gesture.pull) {
+        const dx = Math.abs(touch.clientX - gesture.x);
+        if (Math.max(dx, Math.abs(dy)) < 8) return;
+        if (dy <= dx || !e.cancelable || gesture.scroller.scrollTop > 0) return reset();
+      }
+      if (e.cancelable) e.preventDefault();
+      gesture.pull = Math.max(1, dy);
+      const ready = dy >= distance;
+      indicator.style.setProperty('--pull', Math.min(23, gesture.pull * .21) + 'px');
+      indicator.dataset.state = ready ? 'ready' : 'pull';
+      const message = ready ? 'Solte para atualizar' : 'Puxe para atualizar';
+      if (label.textContent !== message) label.textContent = message;
+    }, { passive: false });
+
+    container.addEventListener('touchcancel', reset, { passive: true });
+    container.addEventListener('touchend', async e => {
+      const ready = !e.touches.length && gesture && gesture.pull >= distance
+        && gesture.scroller.isConnected && canRefresh();
+      reset();
+      if (!ready || refreshing) return;
+      const tab = S.tela;
+      refreshing = true;
+      label.textContent = 'Atualizando…';
+      indicator.dataset.state = 'loading';
+      try {
+        const response = await fetch(new URL('./index.html', location.href), {
+          cache: 'no-store', signal: AbortSignal.timeout(8000)
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        if (root !== container || S.tela !== tab || !canRefresh()) return;
+        try { sessionStorage.setItem(refreshTabKey, tab); } catch (e) {}
+        location.reload();
+      } catch (e) {
+        if (root === container && canRefresh()) aviso('Não consegui atualizar. Tente de novo.');
+      } finally {
+        refreshing = false;
+        reset();
+      }
+    }, { passive: true });
+  }
   /* Bolha da barra (estilo "liquid glass"): desliza até a aba atual com um estica-e-amassa leve. A barra é redesenhada
      junto com a tela, então a posição anterior fica guardada e um redesenho no meio do caminho continua de onde estava. */
   function bolha() {
@@ -7149,6 +7231,14 @@ html.k-load .kb-sb{display:none}
 .kb-tela{position:absolute;inset:0}
 .kb-rolo{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:calc(8px + env(safe-area-inset-top)) 14px calc(120px + env(safe-area-inset-bottom));scrollbar-width:none}
 .kb-rolo::-webkit-scrollbar{display:none}
+.kb-refresh{position:absolute;z-index:7;top:calc(env(safe-area-inset-top) + 6px);left:50%;display:flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid #3A3A40;border-radius:999px;background:#161619;color:#F2F0EB;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none;transform:translate(-50%, -8px);transition:opacity .18s ease,visibility .18s,transform .18s ease}
+.kb-refresh[data-state]{opacity:1;visibility:visible;transform:translate(-50%, var(--pull, 0px))}
+.kb-refresh i{display:flex;transition:transform .18s ease}
+.kb-refresh[data-state="ready"] i{transform:rotate(180deg)}
+.kb-refresh[data-state="loading"] i{width:15px;height:15px;border:2px solid #6E6E77;border-top-color:#F2F0EB;border-radius:50%;animation:kb-refresh-spin .8s linear infinite}
+.kb-refresh[data-state="loading"] svg{display:none}
+@keyframes kb-refresh-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.kb-refresh,.kb-refresh i{transition:none}.kb-refresh[data-state="loading"] i{animation:none}}
 .kb-tela:has(~.kb-dock)::after,.kb-tela:has(~.kb-pe)::after{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(110px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#000 72%);pointer-events:none;z-index:2}
 .kb-lab{display:block;font-size:10px;font-weight:800;letter-spacing:.12em;color:#8A8A93;text-transform:uppercase}
 .kb-round{width:42px;height:42px;border-radius:50%;border:1px solid #2A2A2F;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
