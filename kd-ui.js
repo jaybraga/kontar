@@ -1289,6 +1289,23 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const dec = s => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   const fmtCnpj = d => d && d.length === 14 ? d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : (d || null);
 
+  // Some portals return gross line prices and only expose a net total for the receipt.
+  function netItems(items, receiptTotal) {
+    const cents = value => Math.round(Number(value) * 100);
+    const total = cents(receiptTotal);
+    const prices = items.map(item => cents(item.valor));
+    const gross = prices.reduce((sum, price) => sum + price, 0);
+    if (!(total > 0 && gross > total) || prices.some(price => price < 0)) return items;
+    let grossSoFar = 0, netSoFar = 0;
+    return items.map((item, index) => {
+      grossSoFar += prices[index];
+      const net = Math.round(grossSoFar * total / gross);
+      const value = net - netSoFar;
+      netSoFar = net;
+      return { ...item, valor: value / 100 };
+    });
+  }
+
   // fecha a conta: frete e impostos/despesas viram linhas próprias; desconto que não veio por item é rateado nos itens.
   function finaliza(itens, t) {
     itens = itens.filter(i => i.valor > 0.004);
@@ -1414,7 +1431,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     return { itens, meta: { emitente: em ? em[1].trim() : null, cnpj: chave ? fmtCnpj(chave.slice(6, 20)) : null, chave_acesso: chave, emitida_em: abaixoDe(p1, /^DATA (DA|DE) EMISSAO/, 'data'), total: total || r2(itens.reduce((a, i) => a + i.valor, 0)) } };
   }
 
-  const api = { xml, xmlTipo, danfe, finaliza };
+  const api = { xml, xmlTipo, danfe, finaliza, netItems };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else g.KDNOTA = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -2258,6 +2275,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       while ((m = rb.exec(t))) out.push({ nome: m[1].trim(), qtd: num(m[2]) || 1, un: m[3].toUpperCase(), valor: num(m[5]), catId: null });
     }
     parseTexto.meta = { cnpj: (t.match(/CNPJ:?\s*(\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})/i) || [])[1] || null, chave_acesso: ((t.match(/(?:\d{4}\s){10}\d{4}/) || [])[0] || '').replace(/\s/g, '') || null, emitida_em: (() => { const e = t.match(/Emiss[ãa]o:?\s*(\d{2})\/(\d{2})\/(\d{4})/i); return e ? e[3] + '-' + e[2] + '-' + e[1] : null; })(), emitente: ((t.match(/([A-ZÀ-Ú0-9][A-ZÀ-Ú0-9&.\- ]{4,120}?)\s+CNPJ:?\s*\d{2}\./) || [])[1] || '').replace(/^.*ELETR[ÔO]NICA\s+/i, '').trim() || null };
+    const payable = t.match(/\bvalor\s+a\s+pagar\s*(?:\(R\$\)|R\$)?\s*:?\s*([\d.]+,\d{2})/i);
+    parseTexto.meta.total = payable ? num(payable[1]) : null;
     return out;
   }
   async function aceitarItens(its, url) {
@@ -2270,8 +2289,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       if (S !== editor || S.nota !== note || S.mode !== mode) return;
       if (!S.nome.trim() && merchant) S.nome = merchant;
     }
-    S.itens = its; S.nota = Object.assign({}, S.nota || {}, { url: url || (S.nota && S.nota.url) || null, total: its.reduce((a, i) => a + i.valor, 0) }); S.notaDirty = true; S.partes = []; S.partesDirty = true; S.msg = ''; S.mode = 'dividir';
-    if (S.isNew) { const n = S.nota || {}; if (!(S.totalV > 0)) S.totalV = Math.round(its.reduce((a, i) => a + i.valor, 0) * 100) / 100; if (!(S.nome || '').trim() && n.emitente) S.nome = n.emitente.toLowerCase().replace(/(^|[\s.])([a-zà-ú])/g, (m0, a, b) => a + b.toUpperCase()); if (n.emitida_em && /^\d{4}-\d{2}-\d{2}$/.test(n.emitida_em)) S.iso = n.emitida_em; }
+    const receiptTotal = Number(S.nota?.total) || Math.round(its.reduce((a, i) => a + i.valor, 0) * 100) / 100;
+    its = window.KDNOTA.netItems(its, receiptTotal);
+    S.itens = its; S.nota = Object.assign({}, S.nota || {}, { url: url || (S.nota && S.nota.url) || null, total: receiptTotal }); S.notaDirty = true; S.partes = []; S.partesDirty = true; S.msg = ''; S.mode = 'dividir';
+    if (S.isNew) { const n = S.nota; if (!(S.totalV > 0)) S.totalV = receiptTotal; if (!(S.nome || '').trim() && n.emitente) S.nome = n.emitente.toLowerCase().replace(/(^|[\s.])([a-zà-ú])/g, (m0, a, b) => a + b.toUpperCase()); if (n.emitida_em && /^\d{4}-\d{2}-\d{2}$/.test(n.emitida_em)) S.iso = n.emitida_em; }
     if (!S.tipo) S.partes = [{ catId: S.catId, valor: Math.round(its.reduce((a, i) => a + i.valor, 0) * 100) / 100, rotulo: '', itens: its.map((_, i) => i), herda: true }];
     S.dup = null;
     if (S.isNew && KD.dup) { const n = S.nota || {}, cand = { nome: merchant || n.emitente || S.nome, valor: n.total || S.totalV, dir: 'saida', iso: S.iso, cardId: S.cardId, accId: S.accId }, f = KD.dup.find(cand); if (f.length) S.dup = { m: f[0], n: f.length, cand }; }
@@ -6991,6 +7012,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const agora = performance.now(); if (anima) B._t0 = agora; const dt = agora - (B._t0 || -9e9), indo = dt < 1800;
     root.className = indo ? 'go' : ''; root.style.setProperty('--dt', (indo ? Math.round(dt) : 0) + 'ms');
     root.innerHTML = '<div class="kb-sb">' + BLUR + '<u></u></div>' + h
+      + (B.mais ? B.mais.folha() : '')
       + (S.msg ? '<div class="kb-toast" data-fl="toast">' + esc(S.msg) + '</div>' : '');
     if (refreshIndicator) root.appendChild(refreshIndicator);
     const r2 = root.querySelector('.kb-rolo');
@@ -7601,12 +7623,14 @@ html.k-load .kb-sb{display:none}
   TX.aceita = async (nota, itens) => {
     const reading = S.receiptLookup = {}, editor = S.ed, target = S.alvo;
     const tot = Math.round(itens.reduce((a, i) => a + i.valor, 0) * 100) / 100; nota.total = nota.total || tot;
+    itens = window.KDNOTA.netItems(itens, nota.total);
     const useName = target !== 'ed' || (editor?.isNew && !editor.nome.trim());
     const merchant = useName ? await KD.receiptMerchant(nota).catch(e => { console.warn(e); return null; }) : null;
     if (S.receiptLookup !== reading || S.ed !== editor || S.alvo !== target) return;
     S.lendo = '';
     if (editor && target === 'ed') {
       if (useName && !editor.nome.trim()) editor.nome = merchant || titulo(nota.emitente);
+      if (editor.isNew && !editor.totalV) editor.totalV = nota.total;
       poeNota(editor, nota, itens); S.alvo = null; U.vai('tx'); U.aviso(itens.length + ' itens lidos.'); return;
     }
     let cands = [];
@@ -7691,7 +7715,8 @@ html.k-load .kb-sb{display:none}
     h += '<div class="main" data-fl="b-val"><div class="kb-edval"><div class="kb-edv' + (edv ? ' tap' : '') + (al === 'total' ? ' alerta' : '') + '" style="--fs:' + fsVal(n2(t) + (edv ? '' : '000')) + 'px"' + (edv ? ' data-k="edtecla"' : '') + '>'
       + '<span data-fl="v-rs">R$</span><b data-fl="v-n" style="color:' + cor + '">' + n2(t) + '</b>' + (edv && !tp ? dirT(E) : '') + (edv ? '' : '<small>' + J('lock', 13) + 'valor do banco</small>') + '</div></div></div>';
     // estabelecimento
-    h += '<div ' + s() + ' data-fl="b-est">' + campo('Estabelecimento', '<label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<span class="kb-mslot" data-marca>' + marcaDe(E.nome) + '</span><input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="kb-sug" data-sug>' + sug() + '</div>') + nomeBanco(E) + '</div>';
+    h += '<div ' + s() + ' data-fl="b-est">' + campo('Estabelecimento', '<label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<span class="kb-mslot" data-marca>' + marcaDe(E.nome) + '</span><input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="kb-sug" data-sug>' + sug() + '</div>') + nomeBanco(E)
+      + (!tp && B.mais ? '<button type="button" class="kb-mini kb-edit-place" data-k="edplace">' + I('pen', 15) + 'Editar estabelecimento</button>' : '') + '</div>';
     // tipo
     if (TP()) { const ops = E.isNew ? TIPOS.slice(0, 3) : TIPOS, o = TIPOS.find(x => x[0] === tp) || TIPOS[0];
       h += '<div ' + s() + ' data-fl="b-tipo">' + campo('Tipo', '<div class="kb-tipo" style="--n:' + ops.length + ';grid-template-columns:repeat(' + ops.length + ',1fr)"><u data-fl="tipo-u" style="--i:' + Math.max(0, ops.indexOf(o)) + '"></u>' + ops.map(x => '<i data-k="edtipo" data-v="' + (x[0] || '') + '" data-fl="tp-' + (x[0] || 'g') + '" class="' + (x[0] === tp ? 'on' : '') + '">' + J(x[1], 15) + x[2] + '</i>').join('') + '</div><p class="kb-hint" data-fl="tph-' + (tp || 'g') + '">' + (E.isNew && tp === 'movimentacao' ? 'Mover dinheiro entre as suas contas. Não conta como gasto.' : o[3]) + '</p>') + '</div>'; }
@@ -7753,6 +7778,12 @@ html.k-load .kb-sb{display:none}
   }
   function modal() {
     if (!S.ask) return '';
+    if (S.ask === 'merchant') {
+      return '<div class="kb-veu" data-k="asknao" data-fl="ask-veu"></div><div class="kb-modal" data-fl="ask">'
+        + '<b>Salvar a transação?</b><p>Salve para abrir o editor do estabelecimento ou continue preenchendo a transação.</p>'
+        + '<div class="kb-2b"><button type="button" class="kb-btn" data-k="asknao">Continuar editando</button>'
+        + '<button type="button" class="kb-btn f" data-k="edsaveplace">Salvar e continuar</button></div></div>';
+    }
     const T2 = { descarta: ['Descartar as mudanças?', 'O que você mudou nesta transação não vai ser salvo.', 'Descartar', 'edfora'], del: ['Excluir esta transação?', 'Ela some do extrato e das contas. Não dá pra desfazer.', 'Excluir', 'edapaga'] }[S.ask];
     return '<div class="kb-veu" data-k="asknao" data-fl="ask-veu"></div><div class="kb-modal" data-fl="ask"><b>' + T2[0] + '</b><p>' + T2[1] + '</p><div class="kb-2b"><span class="kb-btn" data-k="asknao">Voltar</span><span class="kb-btn f perigo" data-k="' + T2[3] + '">' + (S.salvando ? '…' : T2[2]) + '</span></div></div>';
   }
@@ -7760,8 +7791,9 @@ html.k-load .kb-sb{display:none}
   /* ---------------- salvar, excluir, fechar ---------------- */
   function alerta(campo2, msg) { S.edAlerta = campo2; S.edMsg = msg || ''; desenha(false); const el = document.querySelector('#kb .alerta'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return false; }
   function sai(msg, id) { const v = id ? 'extrato' : (S.edVolta || 'inicio'); S.ed = null; S.edMsg = ''; S.edAlerta = null; S.ask = null; S.edTecla = false; if (id) { S.xt = null; S.xAlvo = { id, n: 0 }; } U.vai(v); if (msg) U.aviso(msg); }
-  async function salva() {
+  async function salva(openMerchant = false) {
     const E = S.ed; if (!E || S.salvando) return;
+    if (openMerchant) S.ask = null;
     if (demo()) return U.aviso('Conta de demonstração: nada é salvo.');
     S.edAlerta = null; S.edMsg = '';
     const tp = E.tipo || null;
@@ -7788,7 +7820,7 @@ html.k-load .kb-sb{display:none}
     const partes = E.partes.filter(p => p.valor > 0), soma = partes.reduce((a, p) => a + p.valor, 0), t = total(E);
     if (soma > t + 0.005) return alerta('partes', 'As partes passam do total em ' + brl(soma - t) + '.');
     if (partes.some(p => !p.catId && !(p.herda && !E.catId))) return alerta('partes', 'Escolha a categoria de cada parte.');
-    const d = { tipo: E.isNew && tp === 'fatura' ? 'fatura' : null, fcard: E.fcard || null, parc: E.parc || 1, parcAd: adiantavel(E) ? (E.parcAd || 1) : null, isNew: E.isNew, totalV: E.totalV, dir: E.dir, meio: E.meio,
+    const d = { tipo: E.isNew && tp === 'fatura' ? 'fatura' : null, fcard: E.fcard || null, parc: E.parc || 1, parcAd: adiantavel(E) ? (E.parcAd || 1) : null, isNew: E.isNew, stay: openMerchant, totalV: E.totalV, dir: E.dir, meio: E.meio,
       id: E.row.id, nome: E.nome, obs: E.obs, iso: E.iso, cardId: E.cardId, accId: E.accId, catId: E.catId, notaDirty: E.notaDirty, partesDirty: E.partesDirty, nota: E.nota, itens: E.itens,
       partes: partes.map(p => ({ catId: p.catId, valor: p.valor, rotulo: p.rotulo || null, itens: p.itens, herda: !!p.herda })), trab: !!E.trab, sempre: !!E.sempre, sempre0: !!E.sempre0, chaves: chavesDe(E.row) };
     S.salvando = true; desenha(false);
@@ -7796,7 +7828,12 @@ html.k-load .kb-sb{display:none}
       if (TP() && !E.isNew && TP().mudou(E)) { await TP().salva(E); d.tipoMudou = true; }
       const novoId = await KD.txSave(KD.comp, d);
       if (!E.isNew && E.row.id) TX.feito(E.row.id);
-      S.salvando = false; sai(E.isNew ? 'Transação criada.' : 'Salvo.', novoId || E.row.id);
+      const id = novoId || E.row.id;
+      S.salvando = false; sai(E.isNew ? 'Transação criada.' : 'Salvo.', id);
+      if (openMerchant) {
+        const name = M().rowById?.[id]?.e || E.nome.trim();
+        if (!B.mais.abreFolha(name)) U.aviso('Transação salva. Não achei o estabelecimento em Lugares.');
+      }
     } catch (e) { console.error('[kontar] celular salvar', e); S.salvando = false; alerta(null, 'Não consegui salvar: ' + ((e && e.message) || 'erro')); }
   }
   async function apaga() {
@@ -7818,6 +7855,15 @@ html.k-load .kb-sb{display:none}
       case 'edfecha': fecha(); return true;
       case 'edfora': sai(); return true;
       case 'edsalva': salva(); return true;
+      case 'edplace':
+        if (S.salvando) return true;
+        document.activeElement?.blur();
+        S.edSug = false;
+        if (E.isNew || sujo(E) || E.notaDirty || E.partesDirty) { S.ask = 'merchant'; break; }
+        if (B.mais.abreFolha(E.nome.trim())) sai();
+        else U.aviso('Não achei o estabelecimento em Lugares.');
+        return true;
+      case 'edsaveplace': salva(true); return true;
       case 'eddel': S.ask = 'del'; break;
       case 'edapaga': apaga(); return true;
       case 'edler': S.alvo = 'ed'; U.vai('scan'); return true;
@@ -7986,6 +8032,9 @@ html.k-load .kb-sb{display:none}
 .kb-nota{background:#141417;border:1px solid #232327;border-radius:26px;padding:14px 14px 12px;margin-top:22px}
 .kb-nota .hd{display:flex;align-items:center;justify-content:space-between;gap:10px}.kb-nota .hd b{font-size:17px;display:block}.kb-nota .hd small{font-size:12px;color:#8A8A93}
 .kb-mini{color:#F2F0EB;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:99px;border:1px solid #3A3A40;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}.kb-mini.mu{border-color:transparent;color:#8A8A93;padding:0 6px}
+.kb-edit-place{margin-top:10px;background:transparent;font-family:inherit}
+.kb-modal button.kb-btn{font-family:inherit;padding:0 8px;line-height:1.15}
+.kb-modal button.kb-btn:not(.f){background:transparent;color:inherit}
 .kb-nacoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}.kb-nacoes.c{justify-content:center;margin-top:14px}
 .kb-lista2{margin-top:8px}
 .kb-it{display:grid;grid-template-columns:24px minmax(0,1fr) auto 14px;gap:10px;align-items:center;min-height:52px;border-bottom:1px solid #232327;cursor:pointer}.kb-it:last-child{border:0}.kb-it.fixo{cursor:default}
@@ -8052,7 +8101,7 @@ html.k-load .kb-sb{display:none}
     return '<div class="kb-tela"><div class="kb-rolo"><div ' + s() + '><h2 class="kb-h2 kb-h2m">Estabelecimentos</h2><p class="kb-sub">' + todas.length + ' lugares · depois de 3 compras o Kontar categoriza sozinho.</p></div>'
       + '<div ' + s() + '><label class="kb-busca">' + I('search', 18) + '<input data-in="eq" value="' + esc(S.eq || '') + '" placeholder="Buscar estabelecimento" enterkeyhint="search"></label>'
       + '<div class="kb-chips">' + FILTROS.map(([k, l]) => '<span data-k="esf" data-v="' + k + '" class="kb-chip' + (ef === k ? ' on' : '') + '">' + l + ' <small>' + conta(k) + '</small></span>').join('') + '</div></div>'
-      + '<div class="main">' + lista + '</div></div></div>' + U.dock('estab') + folha();
+      + '<div class="main">' + lista + '</div></div></div>' + U.dock('estab');
   };
   MX.rolou = el => {
     if (S.tela !== 'estab' || !el.classList.contains('kb-rolo')) return;
@@ -8061,14 +8110,18 @@ html.k-load .kb-sb{display:none}
   const root = () => document.getElementById('kb');
 
   // folha de edição de um lugar
-  function abreFolha(nome) {
-    const r = linhas().find(x => x.nome === nome); if (!r) return;
+  MX.abreFolha = function (nome) {
+    const places = linhas();
+    const r = places.find(x => x.nome === nome) || places.find(x => x.nm === nome);
+    if (!r) return false;
+    nome = r.nome;
     S.esF = { nome, nm: r.nm, cat: r.cat, alt: r.alt, logo: r.logo, dom: undefined, ops: null, busca: false, orig: (r.e.orig || []).map(x => String(x).replace(/\s+/g, ' ').trim()).filter(x => x && KD.norm(x) !== KD.norm(r.nm)).slice(0, 2), n: r.e.n };
     S.esF.base = JSON.stringify([S.esF.nm, S.esF.cat, S.esF.alt, S.esF.logo]);
     desenha(false);
-  }
+    return true;
+  };
   const mudou = F => JSON.stringify([F.nm, F.cat, F.alt, F.logo]) !== F.base;
-  function folha() {
+  MX.folha = function () {
     const F = S.esF; if (!F) return '';
     const r = { nome: F.nome, nm: F.nm, logo: F.logo }, cor = KD.comp.cor ? KD.comp.cor(F.cat) : '#78788A';
     const dot = B.tx && B.tx._cat ? B.tx._cat.dot(F.cat, 26) : '';
@@ -8082,7 +8135,7 @@ html.k-load .kb-sb{display:none}
       + '<p class="kb-hint">' + (F.alt ? 'Ligado. Cada compra nova cai em “Pra revisar”.' : 'Desligado. Depois de 3 compras, categoriza sozinho.') + '</p></div>'
       + '<div class="kb-f"><span class="kb-lab">Ícone</span><div class="kb-nacoes"><a class="kb-mini" data-k="esbusca">' + I('search', 16) + (F.busca ? 'Procurando…' : 'Buscar ícone') + '</a>' + (F.logo !== null && (F.logo || M().LOGO && M().LOGO[F.nome]) ? '<a class="kb-mini mu" data-k="essemic">Tirar ícone</a>' : '') + '</div>' + ops + '</div>'
       + '<span class="kb-btn f kb-essalva' + (S.salvando ? ' ocup' : '') + '" data-k="essalva">' + I('check', 18) + (S.salvando ? 'Salvando…' : 'Salvar') + '</span></div>';
-  }
+  };
   async function buscaIcones() {
     const F = S.esF; if (!F || F.busca || !KD.estIcones) return;
     F.busca = true; desenha(false);
@@ -8123,7 +8176,7 @@ html.k-load .kb-sb{display:none}
   MX.clique = (k, v, el) => {
     switch (k) {
       case 'esf': S.ef = v; S.esLim = 60; desenha(false); return true;
-      case 'esabre': abreFolha(v); return true;
+      case 'esabre': MX.abreFolha(v); return true;
       case 'esfecha': S.esF = null; desenha(false); return true;
       case 'esalt': S.esF.alt = !S.esF.alt; desenha(false); return true;
       case 'escat': { const F = S.esF, w = el.getBoundingClientRect().width, it = B.tx && B.tx._cat ? B.tx._cat.itens() : [];
