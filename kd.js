@@ -203,6 +203,74 @@
     const ks = new Set(Object.values(M.maByChave || {}).filter(m => m.estab_id === cur).map(m => m.chave));
     return (M.est || []).find(e => (e.chaves || []).some(k => ks.has(k))) || null;
   };
+  // Receipt identity is separate from the display name and the bank's description.
+  KD.receiptMerchant = async note => {
+    const taxIdOf = n => {
+      const digits = String(n.cnpj || '').replace(/\D/g, '');
+      if (digits.length === 14) return digits;
+      const key = String(n.chave_acesso || '').replace(/\D/g, '');
+      return key.length === 44 ? key.slice(6, 20) : '';
+    };
+    const nameKey = name => KD.norm(name).replace(/\s+/g, '');
+    const emitter = String(note.emitente || '').trim();
+    const key = nameKey(emitter), taxId = taxIdOf(note);
+    if (!key && !taxId) return null;
+    const model = KD.M;
+    const aliases = model.maByChave || {};
+    const merchants = Object.fromEntries((KD.raw.estabs || []).map(e => [e.id, e]));
+    const canonical = (description, aliasKey, customName) => {
+      if (customName?.trim()) return customName.trim();
+      const alias = Object.hasOwn(aliases, aliasKey) ? aliases[aliasKey] : null;
+      let merchant = merchants[alias?.estab_id];
+      for (let i = 0; i < 20 && merchant?.juntado_em; i++) merchant = merchants[merchant.juntado_em];
+      return merchant?.nome || alias?.apelido || description;
+    };
+    const unique = names => new Map(names.filter(Boolean).map(name => [nameKey(name), name]));
+    const fromNotes = (rows, filter) => unique(rows.filter(filter).map(row => {
+      const tx = row.transaction;
+      return tx && canonical(tx.estabelecimento, tx.chave, tx.apelido);
+    }));
+    const single = matches => matches.size === 1 ? matches.values().next().value : null;
+    const signal = AbortSignal.timeout(2500);
+    async function history(column, values) {
+      const matches = [];
+      // Page in stable order so repeated purchases cannot hide a later conflicting match.
+      for (let start = 0; ; start += 500) {
+        const query = KD.sb.from('transaction_notas')
+          .select('cnpj,chave_acesso,transaction:transactions!inner(estabelecimento,chave,apelido)')
+          .eq('user_id', KD.user.id);
+        if (values.length === 1) query.eq(column, values[0]);
+        else query.in(column, values);
+        const { data, error } = await query.order('transaction_id').range(start, start + 499).abortSignal(signal);
+        if (error) throw error;
+        matches.push(...data);
+        if (data.length < 500) return matches;
+      }
+    }
+    if (taxId) {
+      const formatted = taxId.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+      try {
+        const rows = await history('cnpj', [...new Set([taxId, formatted, note.cnpj].filter(Boolean))]);
+        const match = fromNotes(rows, row => taxIdOf(row) === taxId);
+        if (match.size) return single(match);
+      } catch (e) { console.warn('[kontar] receipt merchant lookup', e); }
+    }
+    if (!key) return null;
+    const known = unique((model.est || []).filter(e => nameKey(e.nome) === key).map(e => e.nome));
+    for (const alias of Object.values(aliases)) {
+      if (nameKey(alias.amostra) !== key && nameKey(alias.chave) !== key) continue;
+      const name = canonical(alias.amostra, alias.chave);
+      if (name) known.set(nameKey(name), name);
+    }
+    if (known.size) return single(known);
+    try {
+      const rows = await history('emitente', [emitter]);
+      return single(fromNotes(rows, row => !taxId || !taxIdOf(row) || taxIdOf(row) === taxId));
+    } catch (e) {
+      console.warn('[kontar] receipt issuer lookup', e);
+      return null;
+    }
+  };
   KD.parc = r => {
     const p = r && r.pc;
     if (!p && r && r.cardId && (r.x || 1) >= 2 && r.out > 0) {   // compra cheia marcada em N vezes (lançada à mão ou "processando"): até o banco lançar as parcelas

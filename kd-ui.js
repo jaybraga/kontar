@@ -2260,13 +2260,21 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     parseTexto.meta = { cnpj: (t.match(/CNPJ:?\s*(\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2})/i) || [])[1] || null, chave_acesso: ((t.match(/(?:\d{4}\s){10}\d{4}/) || [])[0] || '').replace(/\s/g, '') || null, emitida_em: (() => { const e = t.match(/Emiss[ãa]o:?\s*(\d{2})\/(\d{2})\/(\d{4})/i); return e ? e[3] + '-' + e[2] + '-' + e[1] : null; })(), emitente: ((t.match(/([A-ZÀ-Ú0-9][A-ZÀ-Ú0-9&.\- ]{4,120}?)\s+CNPJ:?\s*\d{2}\./) || [])[1] || '').replace(/^.*ELETR[ÔO]NICA\s+/i, '').trim() || null };
     return out;
   }
-  function aceitarItens(its, url) {
+  async function aceitarItens(its, url) {
     if (!its.length) { S.msg = 'Não achei itens nesse texto. Confira se copiou a página inteira.'; render(); return; }
+    let merchant = null;
+    if (S.isNew && !S.nome.trim() && S.nota) {
+      const editor = S, note = S.nota, mode = S.mode;
+      S.msg = 'Identificando o estabelecimento…'; render();
+      merchant = await KD.receiptMerchant(note).catch(e => { console.warn(e); return null; });
+      if (S !== editor || S.nota !== note || S.mode !== mode) return;
+      if (!S.nome.trim() && merchant) S.nome = merchant;
+    }
     S.itens = its; S.nota = Object.assign({}, S.nota || {}, { url: url || (S.nota && S.nota.url) || null, total: its.reduce((a, i) => a + i.valor, 0) }); S.notaDirty = true; S.partes = []; S.partesDirty = true; S.msg = ''; S.mode = 'dividir';
     if (S.isNew) { const n = S.nota || {}; if (!(S.totalV > 0)) S.totalV = Math.round(its.reduce((a, i) => a + i.valor, 0) * 100) / 100; if (!(S.nome || '').trim() && n.emitente) S.nome = n.emitente.toLowerCase().replace(/(^|[\s.])([a-zà-ú])/g, (m0, a, b) => a + b.toUpperCase()); if (n.emitida_em && /^\d{4}-\d{2}-\d{2}$/.test(n.emitida_em)) S.iso = n.emitida_em; }
     if (!S.tipo) S.partes = [{ catId: S.catId, valor: Math.round(its.reduce((a, i) => a + i.valor, 0) * 100) / 100, rotulo: '', itens: its.map((_, i) => i), herda: true }];
     S.dup = null;
-    if (S.isNew && KD.dup) { const n = S.nota || {}, cand = { nome: n.emitente || S.nome, valor: n.total || S.totalV, dir: 'saida', iso: S.iso, cardId: S.cardId, accId: S.accId }, f = KD.dup.find(cand); if (f.length) S.dup = { m: f[0], n: f.length, cand }; }
+    if (S.isNew && KD.dup) { const n = S.nota || {}, cand = { nome: merchant || n.emitente || S.nome, valor: n.total || S.totalV, dir: 'saida', iso: S.iso, cardId: S.cardId, accId: S.accId }, f = KD.dup.find(cand); if (f.length) S.dup = { m: f[0], n: f.length, cand }; }
     render();
   }
   function masterCat(id) { if (S.catId === id) return; S.catId = id; S.partes.forEach(p => { if (p.herda) { p.catId = id; S.partesDirty = true; } }); }
@@ -7055,7 +7063,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if ((KD._ver || 0) !== B._verP) { B._verP = KD._ver || 0; if (B.tx) B.tx.buscaPend(); }   // pendentes para o aviso e o selo do Revisar
   };
   mq.addEventListener && mq.addEventListener('change', () => { sigData = ''; B.atualiza(); });
-  const vai = tela => { if (tela === 'revisar' && (S.tela === 'inicio' || S.tela === 'extrato')) S.revVolta = S.tela; S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
+  const vai = tela => { if (tela === 'revisar' && (S.tela === 'inicio' || S.tela === 'extrato')) S.revVolta = S.tela; if (S.tela === 'scan' || tela === 'scan') { S.receiptLookup = null; S.lendo = ''; } S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
   const aviso = t => { S.msg = t; desenha(false); clearTimeout(B._tm); B._tm = setTimeout(() => { S.msg = ''; desenha(false); }, 3200); };
 
   let refreshIndicator = null;
@@ -7223,9 +7231,10 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 
   /* ---------------- ler a nota ---------------- */
   function aceita(nota, itens) {
-    S.lendo = '';
-    if (!itens.length) return aviso('Não achei itens nessa nota.');
-    B.tx.aceita(nota, itens);   // abre o editor: anexa à compra que já está no extrato ou cria uma nova
+    if (S.tela !== 'scan') return;
+    if (!itens.length) { S.lendo = ''; return aviso('Não achei itens nessa nota.'); }
+    S.lendo = 'Identificando o estabelecimento…'; desenha(false);
+    return B.tx.aceita(nota, itens);
   }
   async function lerLink(url) {
     S.lendo = 'Lendo a nota…'; camDesliga(); desenha(false);
@@ -7581,18 +7590,28 @@ html.k-load .kb-sb{display:none}
     if (!E.tipo && itens.length) E.partes.unshift({ catId: E.catId, valor: Math.round(itens.reduce((a, i) => a + i.valor, 0) * 100) / 100, rotulo: '', itens: itens.map((_, k) => k), man: false, herda: true });
     E.notaDirty = true; E.partesDirty = true;
   }
-  function deNota(nota, itens, cands, i) {
+  function deNota(nota, itens, cands, i, merchant) {
     const c = cands[i];
-    if (c) { const E = edDe(c.row); poeNota(E, nota, itens); E.fromNota = { cands, i, nota, itens }; return E; }
-    const E = edNovo({ nome: titulo(nota.emitente) || '', totalV: nota.total || 0, iso: String(nota.emitida_em || hoje()).slice(0, 10) });
-    poeNota(E, nota, itens); E.fromNota = { cands, i: -1, nota, itens }; E.base = chave(E); return E;
+    const E = c ? edDe(c.row) : edNovo({ nome: merchant || titulo(nota.emitente) || '', totalV: nota.total || 0, iso: String(nota.emitida_em || hoje()).slice(0, 10) });
+    poeNota(E, nota, itens);
+    E.fromNota = { cands, i: c ? i : -1, nota, itens, merchant };
+    if (!c) E.base = chave(E);
+    return E;
   }
-  TX.aceita = (nota, itens) => {
+  TX.aceita = async (nota, itens) => {
+    const reading = S.receiptLookup = {}, editor = S.ed, target = S.alvo;
     const tot = Math.round(itens.reduce((a, i) => a + i.valor, 0) * 100) / 100; nota.total = nota.total || tot;
-    if (S.ed && S.alvo === 'ed') { poeNota(S.ed, nota, itens); S.alvo = null; U.vai('tx'); U.aviso(itens.length + ' itens lidos.'); return; }
+    const useName = target !== 'ed' || (editor?.isNew && !editor.nome.trim());
+    const merchant = useName ? await KD.receiptMerchant(nota).catch(e => { console.warn(e); return null; }) : null;
+    if (S.receiptLookup !== reading || S.ed !== editor || S.alvo !== target) return;
+    S.lendo = '';
+    if (editor && target === 'ed') {
+      if (useName && !editor.nome.trim()) editor.nome = merchant || titulo(nota.emitente);
+      poeNota(editor, nota, itens); S.alvo = null; U.vai('tx'); U.aviso(itens.length + ' itens lidos.'); return;
+    }
     let cands = [];
-    try { if (KD.dup) cands = KD.dup.find({ nome: nota.emitente || '', valor: nota.total, dir: 'saida', iso: String(nota.emitida_em || hoje()).slice(0, 10) }) || []; } catch (e) { console.error(e); }
-    S.ed = null; abrir(deNota(nota, itens, cands, cands.length ? 0 : -1), 'inicio');
+    try { if (KD.dup) cands = KD.dup.find({ nome: merchant || nota.emitente || '', valor: nota.total, dir: 'saida', iso: String(nota.emitida_em || hoje()).slice(0, 10) }) || []; } catch (e) { console.error(e); }
+    S.ed = null; abrir(deNota(nota, itens, cands, cands.length ? 0 : -1, merchant), 'inicio');
   };
 
   /* ---------------- partes (dividir por categoria) ---------------- */
@@ -7829,8 +7848,8 @@ html.k-load .kb-sb{display:none}
       case 'edanotar': { if (!E.itens.length) break; const lin = E.itens.map(i => '• ' + i.nome + (i.qtd && i.qtd !== 1 ? ' (' + String(i.qtd).replace('.', ',') + (i.un ? ' ' + i.un : '') + ')' : '') + ' — R$ ' + n2(i.valor)).join('\n');
         E.obs = ((E.obs || '').trim() ? E.obs.trim() + '\n\n' : '') + 'Itens da nota' + (E.nota && E.nota.emitente ? ' · ' + E.nota.emitente : '') + ':\n' + lin;
         E.itens = []; E.partes = E.partes.filter(p => p.man); E.notaDirty = true; E.partesDirty = true; break; }
-      case 'ednova1': { const F = E.fromNota; S.ed = deNota(F.nota, F.itens, F.cands, -1); break; }
-      case 'edcand': { const F = E.fromNota; drop(el, F.cands.map((c, i) => ({ v: String(i), n: c.row.e, sub: U.ddmm(c.row.iso) + ' · ' + brl(c.row.total), dot: U.marca(c.row.e, 26) })), String(F.i), x => { S.ed = deNota(F.nota, F.itens, F.cands, Number(x)); }); return true; }
+      case 'ednova1': { const F = E.fromNota; S.ed = deNota(F.nota, F.itens, F.cands, -1, F.merchant); break; }
+      case 'edcand': { const F = E.fromNota; drop(el, F.cands.map((c, i) => ({ v: String(i), n: c.row.e, sub: U.ddmm(c.row.iso) + ' · ' + brl(c.row.total), dot: U.marca(c.row.e, 26) })), String(F.i), x => { S.ed = deNota(F.nota, F.itens, F.cands, Number(x), F.merchant); }); return true; }
       default: return false;
     }
     desenha(false); return true;
