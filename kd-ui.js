@@ -651,8 +651,12 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
     if (ch.includes('eov')) changedKeys(old.eov, st.eov).forEach(nome => { const e = M.estByName[nome], ov = st.eov[nome]; if (!e || !ov) return; queue(async () => {
       const p = {}; if (ov.name != null && ov.name.trim() && ov.name.trim() !== nome) p.apelido = ov.name.trim(); if (ov.cat) p.category_id = catId(ov.cat);
-      if (ov.logo !== undefined) p.logo_url = ov.logo ? await KD.smallImage(ov.logo) : null; if (ov.dom) p.dominio = ov.dom;
+      const previous = (old.eov || {})[nome] || {};
+      const logoChanged = ov.logo !== undefined && ov.logo !== previous.logo;
+      if (logoChanged) p.logo_url = ov.logo ? await KD.smallImage(ov.logo) : null;
+      if (ov.dom) p.dominio = ov.dom;
       if (Object.keys(p).length) await maSave(e, p);
+      if (ov.fit && (logoChanged || ov.fit !== previous.fit)) await KD.lg.set(logoChanged ? p.logo_url : (M.LOGO[nome] || ov.logo), ov.fit);
       if (p.apelido) ck(await sb().from('transactions').update({ apelido: null }).in('chave', e.chaves)); }); });
     if (ch.includes('cOv')) changedKeys(old.cOv, st.cOv).forEach(n => { const c = M.cards.find(x => x.n === n), o = st.cOv[n]; if (!c || !o) return; queue(async () => {
       const lim = Number(o.lim) || null; ck(await sb().from('cards').update({ apelido: o.name || null, final4: o.fin || null, limite: lim, disponivel_informado: lim != null ? Math.max(0, lim - c.used) : null, limite_em: KD.iso(KD.today) }).eq('id', c.id));
@@ -685,22 +689,25 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
 
   /* ---- logos: modos de encaixe (ajustar / preencher / estender cor) + URL de imagem ---- */
   const hsh = u => { let h = 5381; for (let i = 0; i < u.length; i++) h = ((h << 5) + h + u.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+  const logoSources = new Map();
   KD.lg = { info: {}, tmpU: null, tmpM: null,
-    fit(u) { if (!u) return 'cor'; if (KD.lg.tmpU === u && KD.lg.tmpM) return KD.lg.tmpM; return ((KD.M && KD.M.prefs && KD.M.prefs.lgFit) || {})[hsh(u)] || 'cor'; },
+    fit(u) { if (!u) return 'cor'; if (KD.lg.tmpU === u && KD.lg.tmpM) return KD.lg.tmpM; const fits = KD.M?.prefs?.lgFit || {}; return fits[hsh(logoSources.get(u) || u)] || fits[hsh(u)] || 'cor'; },
     tmp(u, m) { KD.lg.tmpU = u; KD.lg.tmpM = m; KD.lgPass(); },
     clear() { KD.lg.tmpU = KD.lg.tmpM = null; KD.lgPass(); },
-    set(u, m) { if (!u || !m) return; const P = Object.assign({}, KD.M.prefs); P.lgFit = Object.assign({}, P.lgFit); if (m === 'cor') delete P.lgFit[hsh(u)]; else P.lgFit[hsh(u)] = m; KD.M.prefs = P;
-      sb().from('user_prefs').upsert({ user_id: uid(), prefs: P, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }).then(r => r && r.error && console.error('[kontar] logo', r.error)); KD.lg.clear(); },
+    set(u, m) { if (!u || !m) return; const P = Object.assign({}, KD.M.prefs); P.lgFit = Object.assign({}, P.lgFit);
+      delete P.lgFit[hsh(u)]; const key = hsh(logoSources.get(u) || u);
+      if (m === 'cor') delete P.lgFit[key]; else P.lgFit[key] = m; KD.M.prefs = P;
+      const saved = sb().from('user_prefs').upsert({ user_id: uid(), prefs: P, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }).then(r => r && r.error && console.error('[kontar] logo', r.error)); KD.lg.clear(); return saved; },
     probe(u) { if (u in KD.lg.info) return KD.lg.info[u]; KD.lg.info[u] = null; const im = new Image(); im.crossOrigin = 'anonymous';
       im.onload = () => { try { const n = 24, cv = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, n, n); const d = g.getImageData(0, 0, n, n).data; let r = 0, gg = 0, b = 0, a = 0, c = 0;
           for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (y > 1 && y < n - 2 && x > 1 && x < n - 2) continue; const i = (y * n + x) * 4; r += d[i]; gg += d[i + 1]; b += d[i + 2]; a += d[i + 3]; c++; }
           a /= c; const col = a < 128 ? '#000000' : 'rgb(' + Math.round(r / c) + ',' + Math.round(gg / c) + ',' + Math.round(b / c) + ')'; const lum = a < 128 ? 0 : (0.2126 * r + 0.7152 * gg + 0.0722 * b) / c / 255;
           KD.lg.info[u] = { ok: true, col: col, dark: lum < 0.16, sq: Math.abs((im.naturalWidth || 1) / (im.naturalHeight || 1) - 1) < 0.06 }; } catch (e) { KD.lg.info[u] = { ok: false }; } KD.lgPass(); };
       im.onerror = () => { KD.lg.info[u] = { ok: false }; KD.lgPass(); }; im.src = u; return null; } };
-  KD.lgPass = function () {
-    document.querySelectorAll('[data-lg]').forEach(el => { const m = /url\(["']?(.*?)["']?\)/.exec(el.style.backgroundImage || ''); if (!m) return; const u = m[1].replace(/&amp;/g, '&');
+  KD.lgPass = function (scope = document) {
+    scope.querySelectorAll('[data-lg]').forEach(el => { const m = /url\(["']?(.*?)["']?\)/.exec(el.style.backgroundImage || ''); if (!m) return; const u = m[1].replace(/&amp;/g, '&');
       if (!el.dataset.lgS) el.dataset.lgS = el.style.backgroundSize || '';
-      const mode = KD.lg.fit(u), inf = mode === 'cor' ? KD.lg.probe(u) : null, inf0 = mode === 'preencher' ? KD.lg.probe(u) : null, base = el.dataset.lgS;
+      const mode = el.dataset.lgMode || KD.lg.fit(u), inf = mode === 'cor' ? KD.lg.probe(u) : null, inf0 = mode === 'preencher' ? KD.lg.probe(u) : null, base = el.dataset.lgS;
       let size = base, bg = '#000', sh = 'none';   // fundo padrão do logo: preto
       if (mode === 'preencher') size = (inf0 && inf0.ok && !inf0.sq) ? 'cover' : '136%';
       else if (mode === 'cor') { if (inf && inf.ok) { size = inf.sq ? '104%' : 'contain'; bg = inf.col; } else if (inf) size = 'cover'; }   // 104%: a imagem passa um pouco da borda do círculo (com 100% a borda dela aparecia nos 4 lados)
@@ -711,7 +718,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   KD.safeImg = u => { if (!u || typeof u !== 'string' || !/^data:/.test(u)) return u; let b = SAFE.get(u); if (b) return b;
     try { const i = u.indexOf(','), h = u.slice(0, i), d = u.slice(i + 1), mime = (h.match(/^data:([^;,]+)/) || [])[1] || 'image/png', bin = /;base64/i.test(h) ? atob(d) : decodeURIComponent(d), a = new Uint8Array(bin.length);
       for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k); b = URL.createObjectURL(new Blob([a], { type: mime })); } catch (e) { return u; }
-    SAFE.set(u, b); return b; };
+    SAFE.set(u, b); logoSources.set(b, u); return b; };
   /* Imagem do estabelecimento pronta pra guardar: 128×128, SEM transparência (03/12/2026).
      PNG de logo com fundo transparente aparecia preto no preto (o avatar é escuro). Agora o fundo é escolhido pela leitura do logo:
        · borda da imagem opaca (a imagem já tem fundo) → o fundo estendido é a cor média da borda;
@@ -3372,15 +3379,15 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   };
 
   /* menu do ícone aberto: ⌘V cola a imagem copiada (ou um link de imagem) — o componente expõe _esPaste (build.py, "icone: colar") */
-  document.addEventListener('paste', e => { const c = KD.comp; if (c && c.state && c.state.es && c.state.es.lgm && c._esPaste) c._esPaste(e); });
+  document.addEventListener('paste', e => { if (KD.bolso?.mais?.paste(e)) return; const c = KD.comp; if (c && c.state && c.state.es && c.state.es.lgm && c._esPaste) c._esPaste(e); });
 
   /* ---------- gravação do merge ---------- */
   /* avatar do estabelecimento (03/12/2026): se ele tem ícone/logo salvo, aparece em TODOS os lugares onde o nome aparece.
      Devolve o círculo com a imagem (data-lg: o mesmo ajuste de fundo/enquadramento das linhas do Extrato) ou '' quando não há imagem (quem chama põe o ícone padrão). */
-  KD.estAv = (nome, sz, logoDireto) => {
+  KD.estAv = (nome, sz, logoDireto, fit) => {
     const u = logoDireto || (KD.M && KD.M.LOGO && KD.M.LOGO[nome]); if (!u) return '';
     const src = KD.safeImg ? KD.safeImg(u) : u;
-    return '<span data-lg="1" aria-hidden="true" style="width:' + sz + 'px;height:' + sz + 'px;flex:none;position:relative;border-radius:50%;background-color:#000;background-image:url(\'' + String(src).replace(/'/g, '%27') + '\');background-size:cover;background-position:center;background-repeat:no-repeat;display:block"></span>';
+    return '<span data-lg="1"' + (fit ? ' data-lg-mode="' + esc(fit) + '"' : '') + ' aria-hidden="true" style="width:' + sz + 'px;height:' + sz + 'px;flex:none;position:relative;border-radius:50%;background-color:#000;background-image:url(\'' + esc(String(src).replace(/'/g, '%27')) + '\');background-size:cover;background-position:center;background-repeat:no-repeat;display:block"></span>';
   };
   KD.estMerge = async (orig, nomes, id) => {
     const M = KD.M, sb = KD.sb, A = M.estByName[orig]; if (!A) throw new Error('estabelecimento sumiu');
@@ -6897,7 +6904,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const cats = () => Object.values(M().catById || {}).filter(c => !c.parent_id).sort((a, b) => (a.ordem || 99) - (b.ordem || 99));
   const contaCor = nome => { const c = (M().cards || []).find(x => x.n === nome || x.nick === nome); if (c) return c.destaque || c.cor; const a = (M().accs || []).find(x => x.nome === nome); return a ? (a.destaque || a.cor || '#78788A') : '#78788A'; };
   const bola = (txt, cor, tinta, sz) => '<span class="kb-av" style="width:' + (sz || 38) + 'px;height:' + (sz || 38) + 'px;background:' + cor + ';color:' + (tinta || '#0A0A0A') + '">' + esc(txt) + '</span>';
-  const marca = (nome, sz) => { const l = M().LOGO && M().LOGO[nome]; return l ? '<span class="kb-av" style="width:' + (sz || 38) + 'px;height:' + (sz || 38) + 'px;background:#fff url(\'' + esc(l) + '\') center/cover no-repeat"></span>' : bola((nome || '?').trim().charAt(0).toUpperCase(), '#2A2A2F', '#F2F0EB', sz); };
+  const marca = (nome, sz = 38) => (KD.estAv && KD.estAv(nome, sz)) || bola((nome || '?').trim().charAt(0).toUpperCase(), '#2A2A2F', '#F2F0EB', sz);
   const demo = () => KD.isDemo && KD.isDemo();
 
   /* ---------------- estado ---------------- */
@@ -6997,12 +7004,14 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       root.addEventListener('click', clique); root.addEventListener('input', digita); root.addEventListener('change', muda);
       root.addEventListener('scroll', rolou, true);
       installPullToRefresh(root);
+      if (B.mais) B.mais.wire(root);
       root.addEventListener('pointerdown', e => { if (B.tx && e.target.closest('[data-slide] i')) B.tx.slide(e); });
       root.addEventListener('focusin', e => { if (B.tx && e.target.dataset.in) B.tx.foco(e.target.dataset.in, true); });
       root.addEventListener('focusout', e => { if (B.tx && e.target.dataset.in) B.tx.foco(e.target.dataset.in, false); });
       root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.in === 'xq') { e.target.blur(); } });
     }
     const rolo = root.querySelector('.kb-rolo'), y = rolo && !anima ? rolo.scrollTop : 0, foco = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.in;
+    const merchantScroll = root.querySelector('.kb-esf')?.scrollTop || 0;
     const antes = anima ? null : fotos();   // posições e classes de antes, para animar a troca (flip)
     di = 0;
     let h;
@@ -7015,6 +7024,9 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
       + (B.mais ? B.mais.folha() : '')
       + (S.msg ? '<div class="kb-toast" data-fl="toast">' + esc(S.msg) + '</div>' : '');
     if (refreshIndicator) root.appendChild(refreshIndicator);
+    const merchantSheet = root.querySelector('.kb-esf');
+    if (merchantSheet) merchantSheet.scrollTop = merchantScroll;
+    if (KD.lgPass) KD.lgPass(root);
     const r2 = root.querySelector('.kb-rolo');
     if (r2 && refreshTabs.has(S.tela)) {
       // Keep the native scrolling layer still. Only its contents move during the pull.
@@ -7248,6 +7260,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   function muda(e) {
     const k = e.target.dataset.in; if (!k) return;
     if (B.tx && B.tx.muda(k, e.target)) return;
+    if (B.mais && B.mais.muda(k, e.target)) return;
     if (k === 'arq' && e.target.files && e.target.files[0]) lerArquivo(e.target.files[0]);
   }
 
@@ -7715,8 +7728,8 @@ html.k-load .kb-sb{display:none}
     h += '<div class="main" data-fl="b-val"><div class="kb-edval"><div class="kb-edv' + (edv ? ' tap' : '') + (al === 'total' ? ' alerta' : '') + '" style="--fs:' + fsVal(n2(t) + (edv ? '' : '000')) + 'px"' + (edv ? ' data-k="edtecla"' : '') + '>'
       + '<span data-fl="v-rs">R$</span><b data-fl="v-n" style="color:' + cor + '">' + n2(t) + '</b>' + (edv && !tp ? dirT(E) : '') + (edv ? '' : '<small>' + J('lock', 13) + 'valor do banco</small>') + '</div></div></div>';
     // estabelecimento
-    h += '<div ' + s() + ' data-fl="b-est">' + campo('Estabelecimento', '<label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<span class="kb-mslot" data-marca>' + marcaDe(E.nome) + '</span><input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label><div class="kb-sug" data-sug>' + sug() + '</div>') + nomeBanco(E)
-      + (!tp && B.mais ? '<button type="button" class="kb-mini kb-edit-place" data-k="edplace">' + I('pen', 15) + 'Editar estabelecimento</button>' : '') + '</div>';
+    const editPlace = !tp && B.mais ? '<button type="button" class="kb-edit-place" data-k="edplace" aria-label="Editar estabelecimento">' + I('pen', 17) + '</button>' : '';
+    h += '<div ' + s() + ' data-fl="b-est">' + campo('Estabelecimento', '<div class="kb-place-field' + (editPlace ? ' has-edit' : '') + '"><label class="kb-pill in' + (al === 'nome' ? ' alerta' : '') + '">' + J('home', 18) + '<span class="kb-mslot" data-marca>' + marcaDe(E.nome) + '</span><input data-in="ednome" value="' + esc(E.nome) + '" placeholder="' + (tp === 'fatura' ? 'Ex.: Fatura Itaú paga' : 'Onde foi? Ex.: Padaria Central') + '" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label>' + editPlace + '</div><div class="kb-sug" data-sug>' + sug() + '</div>') + nomeBanco(E) + '</div>';
     // tipo
     if (TP()) { const ops = E.isNew ? TIPOS.slice(0, 3) : TIPOS, o = TIPOS.find(x => x[0] === tp) || TIPOS[0];
       h += '<div ' + s() + ' data-fl="b-tipo">' + campo('Tipo', '<div class="kb-tipo" style="--n:' + ops.length + ';grid-template-columns:repeat(' + ops.length + ',1fr)"><u data-fl="tipo-u" style="--i:' + Math.max(0, ops.indexOf(o)) + '"></u>' + ops.map(x => '<i data-k="edtipo" data-v="' + (x[0] || '') + '" data-fl="tp-' + (x[0] || 'g') + '" class="' + (x[0] === tp ? 'on' : '') + '">' + J(x[1], 15) + x[2] + '</i>').join('') + '</div><p class="kb-hint" data-fl="tph-' + (tp || 'g') + '">' + (E.isNew && tp === 'movimentacao' ? 'Mover dinheiro entre as suas contas. Não conta como gasto.' : o[3]) + '</p>') + '</div>'; }
@@ -8032,7 +8045,8 @@ html.k-load .kb-sb{display:none}
 .kb-nota{background:#141417;border:1px solid #232327;border-radius:26px;padding:14px 14px 12px;margin-top:22px}
 .kb-nota .hd{display:flex;align-items:center;justify-content:space-between;gap:10px}.kb-nota .hd b{font-size:17px;display:block}.kb-nota .hd small{font-size:12px;color:#8A8A93}
 .kb-mini{color:#F2F0EB;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:99px;border:1px solid #3A3A40;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}.kb-mini.mu{border-color:transparent;color:#8A8A93;padding:0 6px}
-.kb-edit-place{margin-top:10px;background:transparent;font-family:inherit}
+.kb-place-field{position:relative}.kb-place-field.has-edit .kb-pill{padding-right:52px}
+.kb-edit-place{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:#A3A3AB;cursor:pointer}.kb-edit-place:active{background:#25252B;color:#F2F0EB}
 .kb-modal button.kb-btn{font-family:inherit;padding:0 8px;line-height:1.15}
 .kb-modal button.kb-btn:not(.f){background:transparent;color:inherit}
 .kb-nacoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}.kb-nacoes.c{justify-content:center;margin-top:14px}
@@ -8080,13 +8094,13 @@ html.k-load .kb-sb{display:none}
   function linhas() {
     const st = comp().state, L = (comp().constructor.EST || M().est || []);
     return L.map(e => { const ov = (st.eov || {})[e.nome] || {}, alt = !!(st.alt || {})[e.nome], known = !alt && e.n >= 3;
-      return { e, nome: e.nome, nm: ov.name || e.nome, cat: ov.cat || e.cat, alt, known, logo: ov.logo, st: alt ? 'alt' : known ? 'known' : 'learn' }; });
+      return { e, nome: e.nome, nm: ov.name || e.nome, cat: ov.cat || e.cat, alt, known, logo: ov.logo, fit: ov.fit, st: alt ? 'alt' : known ? 'known' : 'learn' }; });
   }
   const FILTROS = [['all', 'Todos'], ['known', 'Conhecidos'], ['learn', 'Aprendendo'], ['alt', 'Sempre perguntam']];
   function av(r, sz) {
     if (r.logo === null) return U.bola((r.nm || '?').trim().charAt(0).toUpperCase(), '#2A2A2F', '#F2F0EB', sz);
-    if (r.logo) return '<span class="kb-av" style="width:' + sz + 'px;height:' + sz + 'px;background:#fff url(\'' + esc(r.logo) + '\') center/cover no-repeat"></span>';
-    return U.marca(r.nome, sz);
+    if (r.logo) return KD.estAv(r.nome, sz, r.logo, r.fit);
+    return KD.estAv(r.nome, sz, null, r.fit) || U.marca(r.nome, sz);
   }
   const selo = r => r.alt ? '<em class="kb-selo q">Pergunta</em>' : r.known ? '<em class="kb-selo k">Conhecido</em>' : '<em class="kb-selo l">' + Math.min(r.e.n, 2) + ' de 3</em>';
 
@@ -8110,22 +8124,47 @@ html.k-load .kb-sb{display:none}
   const root = () => document.getElementById('kb');
 
   // folha de edição de um lugar
+  const logoOf = F => F.logo === undefined ? M().LOGO?.[F.nome] : F.logo;
+  const iconFits = [['ajustar', 'Ajustar'], ['preencher', 'Preencher'], ['cor', 'Estender cor']];
+  const draft = F => JSON.stringify([F.nm, F.cat, F.alt, F.logo, F.dom, F.fit]);
   MX.abreFolha = function (nome) {
     const places = linhas();
     const r = places.find(x => x.nome === nome) || places.find(x => x.nm === nome);
     if (!r) return false;
     nome = r.nome;
     S.esF = { nome, nm: r.nm, cat: r.cat, alt: r.alt, logo: r.logo, dom: undefined, ops: null, busca: false, orig: (r.e.orig || []).map(x => String(x).replace(/\s+/g, ' ').trim()).filter(x => x && KD.norm(x) !== KD.norm(r.nm)).slice(0, 2), n: r.e.n };
-    S.esF.base = JSON.stringify([S.esF.nm, S.esF.cat, S.esF.alt, S.esF.logo]);
+    S.esF.fit = r.fit;
+    S.esF.base = draft(S.esF);
     desenha(false);
     return true;
   };
-  const mudou = F => JSON.stringify([F.nm, F.cat, F.alt, F.logo]) !== F.base;
+  const mudou = F => draft(F) !== F.base;
+  const iconButton = (action, label, v, cls = '') => '<button type="button" class="kb-mini ' + cls + '" data-k="' + action + '"' + (v == null ? '' : ' data-v="' + esc(v) + '"') + '>' + esc(label) + '</button>';
+  function iconEditor(F) {
+    if (!F.editIcon) return '';
+    const results = (items, action, web) => !items?.length ? '' : '<div class="kb-icops">' + items.map((item, i) => {
+      const src = web ? item.thumb : item.url, label = (web ? item.titulo || item.site : item.dom) || 'Ícone ' + (i + 1);
+      return '<button type="button" data-k="' + action + '" data-v="' + i + '" aria-label="' + esc(label) + '" aria-pressed="' + (F.preview?.source === src) + '"><img src="' + esc(src) + '" alt=""></button>';
+    }).join('') + '</div>';
+    const logo = F.preview?.url || logoOf(F), fit = F.preview?.fit || F.fit || KD.lg.fit(logo);
+    return '<div class="kb-icon-editor" data-fl="es-icon-editor">'
+      + iconButton('esbusca', F.busca ? 'Procurando…' : 'Buscar ícone de novo')
+      + (F.ops ? '<div><span class="kb-lab">Marcas e sites</span>' + (results(F.ops, 'esicop', false) || '<p class="kb-hint">Nenhuma marca encontrada.</p>') + '</div>' : '')
+      + (F.web || F.webMsg ? '<div><span class="kb-lab">Imagens da web</span>' + results(F.web, 'eswebpick', true) + (F.webMsg ? '<p class="kb-hint">' + esc(F.webMsg) + '</p>' : '') + '</div>' : '')
+      + '<label class="kb-icon-drop" data-icon-drop>' + I('img', 20) + '<b>Escolher imagem</b><small>Toque para escolher ou arraste um arquivo</small><input type="file" accept="image/*,.svg" data-in="esiconfile" aria-label="Escolher imagem"></label>'
+      + '<div class="kb-icon-link"><label class="kb-pill in">' + I('link', 17) + '<input data-in="esiconurl" type="url" aria-label="Link da imagem" placeholder="Cole o link da imagem" value="' + esc(F.url || '') + '" autocomplete="off" autocapitalize="off" enterkeyhint="go"></label>'
+      + iconButton('esiconurlgo', 'Abrir') + '</div>'
+      + (F.iconMsg ? '<p class="kb-hint" role="status">' + esc(F.iconMsg) + '</p>' : '')
+      + (logo ? '<div class="kb-icon-fit-row">' + KD.estAv(F.nome, 48, logo, fit) + '<div><span class="kb-lab">Encaixe no círculo</span><div class="kb-icon-fits">' + iconFits.map(([mode, label]) =>
+        '<button type="button" data-k="esfit" data-v="' + mode + '" aria-pressed="' + (fit === mode) + '">' + label + '</button>').join('') + '</div></div></div>' : '')
+      + (F.preview ? '<div class="kb-nacoes">' + iconButton('esuseicon', 'Usar prévia') + iconButton('escancelicon', 'Descartar prévia', null, 'mu') + '</div>'
+        : logo ? iconButton('essemic', 'Remover ícone', null, 'mu') : '')
+      + '</div>';
+  }
   MX.folha = function () {
     const F = S.esF; if (!F) return '';
-    const r = { nome: F.nome, nm: F.nm, logo: F.logo }, cor = KD.comp.cor ? KD.comp.cor(F.cat) : '#78788A';
+    const r = { nome: F.nome, nm: F.nm, logo: F.preview?.url || logoOf(F), fit: F.preview?.fit || F.fit };
     const dot = B.tx && B.tx._cat ? B.tx._cat.dot(F.cat, 26) : '';
-    const ops = F.ops ? (F.ops.length ? '<div class="kb-icops">' + F.ops.map((o, i) => '<i data-k="esicop" data-v="' + i + '" class="' + (F.logo === o.url ? 'on' : '') + '" style="background-image:url(\'' + esc(o.url) + '\')"></i>').join('') + '</div>' : '<p class="kb-hint">Não achei um ícone pra esse nome.</p>') : '';
     return '<div class="kb-veu" data-k="esfecha" data-fl="es-veu"></div><div class="kb-folha kb-esf" data-fl="es-folha"><div class="alca"></div>'
       + '<div class="kb-hdf"><span class="kb-lab">Estabelecimento</span><span class="kb-round" data-k="esfecha" aria-label="Fechar">' + I('x', 18) + '</span></div>'
       + '<div class="kb-esid">' + av(r, 56) + '<label class="kb-pill in"><input data-in="esnome" value="' + esc(F.nm) + '" placeholder="Nome do lugar" autocapitalize="words" enterkeyhint="done"></label></div>'
@@ -8133,14 +8172,119 @@ html.k-load .kb-sb{display:none}
       + '<div class="kb-f"><span class="kb-lab">Categoria</span><div class="kb-pill" data-k="escat">' + dot + '<span class="tx">' + esc(F.cat || 'Escolher') + '</span>' + I('down', 18) + '</div><p class="kb-hint">As próximas compras daqui já chegam nessa categoria.</p></div>'
       + '<div class="kb-f"><div class="kb-trab' + (F.alt ? ' on' : '') + '" data-k="esalt"><span>' + I('swap', 19) + 'Pode ser trabalho?</span><i data-fl="sw-esalt" class="kb-sw kb-swx' + (F.alt ? ' on' : '') + '" role="switch" aria-checked="' + F.alt + '"></i></div>'
       + '<p class="kb-hint">' + (F.alt ? 'Ligado. Cada compra nova cai em “Pra revisar”.' : 'Desligado. Depois de 3 compras, categoriza sozinho.') + '</p></div>'
-      + '<div class="kb-f"><span class="kb-lab">Ícone</span><div class="kb-nacoes"><a class="kb-mini" data-k="esbusca">' + I('search', 16) + (F.busca ? 'Procurando…' : 'Buscar ícone') + '</a>' + (F.logo !== null && (F.logo || M().LOGO && M().LOGO[F.nome]) ? '<a class="kb-mini mu" data-k="essemic">Tirar ícone</a>' : '') + '</div>' + ops + '</div>'
+      + '<div class="kb-f"><span class="kb-lab">Ícone</span>' + iconButton('esediticon', F.editIcon ? 'Fechar opções' : 'Editar ícone') + iconEditor(F) + '</div>'
       + '<span class="kb-btn f kb-essalva' + (S.salvando ? ' ocup' : '') + '" data-k="essalva">' + I('check', 18) + (S.salvando ? 'Salvando…' : 'Salvar') + '</span></div>';
   };
   async function buscaIcones() {
     const F = S.esF; if (!F || F.busca || !KD.estIcones) return;
-    F.busca = true; desenha(false);
-    try { F.ops = (await KD.estIcones(F.nm || F.nome)) || []; } catch (e) { console.error('[kontar] celular ícones', e); F.ops = []; }
+    const name = F.nm.trim() || F.nome;
+    F.busca = true; F.ops = null; F.web = null; F.webMsg = '';
+    desenha(false);
+    await Promise.all([
+      KD.estIcones(name).catch(() => []).then(items => {
+        if (S.esF === F) { F.ops = items; desenha(false); }
+      }),
+      KD.estGoogle(name).catch(() => ({ erro: 'rede' })).then(result => {
+        if (S.esF !== F) return;
+        F.web = result.itens || [];
+        F.webMsg = result.erro ? 'A busca de imagens está indisponível.' : F.web.length ? '' : 'Nenhuma imagem encontrada.';
+        desenha(false);
+      })
+    ]);
     if (S.esF === F) { F.busca = false; desenha(false); }
+  }
+  async function previewIcon(load, source, dom) {
+    const F = S.esF;
+    if (!F || !F.editIcon) return;
+    const request = F.iconRequest = {};
+    F.iconMsg = 'Abrindo imagem…';
+    desenha(false);
+    const url = await load().catch(() => null);
+    if (S.esF !== F || F.iconRequest !== request) return;
+    F.iconRequest = null;
+    F.iconMsg = url ? '' : 'Não consegui abrir essa imagem.';
+    if (url) F.preview = { url, dom, source, fit: KD.lg.fit(url) };
+    desenha(false);
+  }
+  function openImageLink(value) {
+    const F = S.esF;
+    let url;
+    try { url = new URL(String(value).trim()); } catch (e) {}
+    if (!url || !['https:', 'http:'].includes(url.protocol)) {
+      F.iconMsg = 'Cole o link completo de uma imagem.';
+      desenha(false);
+      return;
+    }
+    previewIcon(() => KD.imgFromUrl(url.href), url.href);
+  }
+  function openImageFile(file) {
+    if (!file) return;
+    previewIcon(() => new Promise(resolve => {
+      if (!/^image\//i.test(file.type) && !/\.(png|jpe?g|webp|svg|gif|avif|hei[cf])$/i.test(file.name)) return resolve(null);
+      const reader = new FileReader();
+      reader.onerror = () => resolve(null);
+      reader.onload = () => {
+        const image = new Image();
+        image.onerror = () => resolve(null);
+        image.onload = () => resolve(reader.result);
+        image.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }));
+  }
+  function transferLink(data) {
+    return data.getData('text/uri-list').split(/\r?\n/).find(line => /^https?:\/\//i.test(line))
+      || /<img[^>]+src=["']([^"']+)/i.exec(data.getData('text/html'))?.[1]
+      || data.getData('text/plain').trim();
+  }
+  MX.paste = e => {
+    if (!S.esF?.editIcon || !B.on() || !e.clipboardData) return false;
+    const file = Array.from(e.clipboardData.files).find(f => /^image\//.test(f.type));
+    if (file) { e.preventDefault(); openImageFile(file); return true; }
+    if (e.target.closest?.('input,textarea')) return false;
+    const link = transferLink(e.clipboardData);
+    if (!/^https?:\/\//i.test(link)) return false;
+    e.preventDefault(); openImageLink(link); return true;
+  };
+  MX.wire = container => {
+    container.addEventListener('dragover', e => {
+      const zone = e.target.closest('[data-icon-drop]');
+      if (zone) { e.preventDefault(); zone.classList.add('dragging'); }
+    });
+    container.addEventListener('dragleave', e => {
+      const zone = e.target.closest('[data-icon-drop]');
+      if (zone && !zone.contains(e.relatedTarget)) zone.classList.remove('dragging');
+    });
+    container.addEventListener('drop', e => {
+      const zone = e.target.closest('[data-icon-drop]');
+      if (!zone || !e.dataTransfer) return;
+      e.preventDefault(); zone.classList.remove('dragging');
+      const file = e.dataTransfer.files[0];
+      if (file) openImageFile(file);
+      else openImageLink(transferLink(e.dataTransfer));
+    });
+    container.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.target.dataset.in !== 'esiconurl') return;
+      e.preventDefault();
+      openImageLink(e.target.value);
+    });
+  };
+  MX.muda = (key, el) => {
+    if (key !== 'esiconfile') return false;
+    openImageFile(el.files[0]);
+    return true;
+  };
+  function autoIcon(F) {
+    clearTimeout(F.iconTimer);
+    const name = F.nm.trim(), auto = () => !F.iconTouched && !F.preview && !F.iconRequest &&
+      (!logoOf(F) || /^https:\/\/(cdn\.brandfetch\.io|www\.google\.com\/s2)\//.test(logoOf(F)));
+    if (!name || name === F.nome || !auto()) return;
+    F.iconTimer = setTimeout(async () => {
+      if (S.esF !== F || !auto()) return;
+      const found = await KD.estIcon(name).catch(() => null);
+      if (!found || S.esF !== F || F.nm.trim() !== name || !auto()) return;
+      F.logo = found.url; F.dom = found.dom; desenha(false);
+    }, 2000);
   }
   function salva() {
     const F = S.esF; if (!F) return;
@@ -8149,6 +8293,7 @@ html.k-load .kb-sb{display:none}
     const c = comp(), st = c.state, ov = Object.assign({}, (st.eov || {})[F.nome] || {});
     ov.name = (F.nm || '').trim() || F.nome;   // igual ao nome de origem = sem apelido novo
     ov.cat = F.cat; if (F.logo !== undefined) ov.logo = F.logo; if (F.dom) ov.dom = F.dom;
+    if (F.fit) ov.fit = F.fit; else if (F.logo === null) delete ov.fit;
     const alt = Object.assign({}, st.alt || {}); if (F.alt) alt[F.nome] = true; else delete alt[F.nome];
     c.setState({ eov: Object.assign({}, st.eov || {}, { [F.nome]: ov }), alt });   // o KD.sync grava (mesmo caminho do computador)
     S.esF = null; U.aviso('Salvo.');
@@ -8174,17 +8319,40 @@ html.k-load .kb-sb{display:none}
 
   /* ---------------- eventos ---------------- */
   MX.clique = (k, v, el) => {
+    const F = S.esF;
     switch (k) {
       case 'esf': S.ef = v; S.esLim = 60; desenha(false); return true;
       case 'esabre': MX.abreFolha(v); return true;
-      case 'esfecha': S.esF = null; desenha(false); return true;
+      case 'esfecha': clearTimeout(F?.iconTimer); S.esF = null; desenha(false); return true;
       case 'esalt': S.esF.alt = !S.esF.alt; desenha(false); return true;
       case 'escat': { const F = S.esF, w = el.getBoundingClientRect().width, it = B.tx && B.tx._cat ? B.tx._cat.itens() : [];
         if (KD.pdd) KD.pdd.open(el, { itens: it, atual: (it.find(x => x.n === F.cat) || {}).v, cols: 1, colw: Math.max(200, Math.round(w) - 22), morph: false, onPick: x => { const c = it.find(y => y.v === x); if (c) F.cat = c.n; desenha(false); } });
         return true; }
       case 'esbusca': buscaIcones(); return true;
-      case 'esicop': { const o = S.esF.ops[Number(v)]; if (o) { S.esF.logo = o.url; S.esF.dom = o.dom; } desenha(false); return true; }
-      case 'essemic': S.esF.logo = null; S.esF.dom = undefined; desenha(false); return true;
+      case 'esediticon':
+        F.editIcon = !F.editIcon;
+        if (!F.editIcon) { F.preview = null; F.iconRequest = null; F.iconMsg = ''; }
+        desenha(false); return true;
+      case 'esicop': {
+        const o = F.ops?.[Number(v)];
+        if (o) { F.iconRequest = null; F.iconMsg = ''; F.preview = { url: o.url, dom: o.dom, source: o.url, fit: KD.lg.fit(o.url) }; desenha(false); }
+        return true;
+      }
+      case 'eswebpick': {
+        const o = F.web?.[Number(v)];
+        if (o) previewIcon(() => KD.estGoogleBaixa(o.thumb), o.thumb, o.site);
+        return true;
+      }
+      case 'esiconurlgo': openImageLink(F.url); return true;
+      case 'esfit':
+        if (F.preview) F.preview.fit = v;
+        else { F.fit = v; F.iconTouched = true; }
+        desenha(false); return true;
+      case 'esuseicon':
+        if (F.preview) { F.logo = F.preview.url; F.dom = F.preview.dom; F.fit = F.preview.fit; F.iconTouched = true; }
+        F.preview = null; F.iconRequest = null; F.iconMsg = ''; desenha(false); return true;
+      case 'escancelicon': F.preview = null; F.iconRequest = null; F.iconMsg = ''; desenha(false); return true;
+      case 'essemic': F.logo = null; F.dom = undefined; F.fit = undefined; F.iconTouched = true; desenha(false); return true;
       case 'essalva': salva(); return true;
       case 'desk': MX.desk(v); return true;
       case 'sair': S.askSair = true; desenha(false); return true;
@@ -8195,7 +8363,8 @@ html.k-load .kb-sb{display:none}
   };
   MX.digita = (k, el) => {
     if (k === 'eq') { S.eq = el.value; clearTimeout(MX._t); MX._t = setTimeout(() => { S.esLim = 60; desenha(false); }, 250); return true; }
-    if (k === 'esnome' && S.esF) { S.esF.nm = el.value; return true; }
+    if (k === 'esnome' && S.esF) { S.esF.nm = el.value; autoIcon(S.esF); return true; }
+    if (k === 'esiconurl' && S.esF) { S.esF.url = el.value; return true; }
     return false;
   };
 
@@ -8207,7 +8376,19 @@ html.k-load .kb-sb{display:none}
 .kb-esf{display:flex;flex-direction:column}.kb-esid{display:flex;align-items:center;gap:12px;margin-top:6px}.kb-esid .kb-pill{flex:1}
 .kb-esf .kb-orig{margin-left:72px}.kb-essalva{margin-top:22px;height:56px}
 .kb-swx::before{content:"✕";position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:900;color:#8A8A93;transition:opacity .3s ease}.kb-swx.on::before{content:"✓";left:10px;right:auto;color:#fff}
-.kb-icops{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:10px}.kb-icops i{aspect-ratio:1;border-radius:50%;background:#fff center/cover no-repeat;border:2px solid transparent;box-shadow:0 0 0 1px #2A2A2F;cursor:pointer;transition:border-color .25s ease}.kb-icops i.on{border-color:#9D85FF;box-shadow:0 0 0 2px #9D85FF}
+.kb-icon-editor{display:grid;gap:14px;margin-top:12px;padding:14px 4px 2px;border-top:1px solid #2A2A2F}
+.kb-esf button.kb-mini{width:max-content;background:transparent;font-family:inherit}
+.kb-icops{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:3px;margin-top:6px}
+.kb-icops button{min-width:0;aspect-ratio:1;padding:0;border-radius:50%;border:1px solid #3A3A40;background:#151518;cursor:pointer}
+.kb-icops img{width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit}
+.kb-icops button[aria-pressed="true"]{outline:2px solid #9D85FF;outline-offset:2px}
+.kb-icon-drop{position:relative;display:grid;justify-items:center;gap:4px;padding:14px 10px;border:1px dashed #52525E;border-radius:18px;color:#F2F0EB;cursor:pointer}
+.kb-icon-drop small{font-size:12px;color:#9A9AA3}.kb-icon-drop.dragging,.kb-icon-drop:focus-within{border-color:#F2F0EB;background:#1C1C20}
+.kb-icon-drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.kb-icon-link,.kb-icon-fit-row{display:flex;gap:8px;align-items:center}.kb-icon-link label,.kb-icon-fit-row>div{flex:1;min-width:0}
+.kb-icon-fits{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.kb-icon-fits button{min-height:32px;padding:5px 9px;border:1px solid #3A3A40;border-radius:99px;background:#151518;color:#C9C9D0;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.kb-icon-fits button[aria-pressed="true"]{background:#F2F0EB;color:#0A0A0A;border-color:#F2F0EB}
 .kb-ajg{display:block;background:#111114;border:1px solid #232328;border-radius:22px;margin-top:18px;overflow:hidden}
 .kb-perfil{display:flex;align-items:center;gap:14px;padding:16px}.kb-perfil>div{flex:1;min-width:0}.kb-perfil b{display:block;font-size:18px;letter-spacing:-.02em}.kb-perfil small{display:block;font-size:12.5px;color:#8A8A93;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kb-perfil>svg{color:#5E5E66}
 .kb-aj,.kb-aj:hover,.kb-aj:visited,.kb-perfil,.kb-perfil:hover{color:#F2F0EB}.kb-aj.sair,.kb-aj.sair:hover{color:#FF6B57}
