@@ -146,7 +146,9 @@
   /* um lançamento pelo id, no formato do app (guarda em M.rowById) */
   KD.buscaLinha = async id => {
     const r = await KD.sb.rpc('kontar_lanc_det', { p_ids: [id] }); if (r.error) throw new Error('kontar_lanc_det: ' + r.error.message);
-    const d = (r.data || [])[0]; if (!d) return null; const row = mkRow(d.l, d.t || {}, d.parts, d.items, d.nota); aplicaEstorno(row);
+    const d = (r.data || [])[0]; if (!d) return null;
+    if (KD.xt?.details) await KD.xt.details([d]);
+    const row = mkRow(d.l, d.t || {}, d.parts, d.items, d.nota); aplicaEstorno(row);
     const old = KD.M.rowById[id]; if (old && old.atyp != null && !d.t.fora_do_comum) row.atyp = old.atyp;
     KD.M.rowById[id] = row; return row;
   };

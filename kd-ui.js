@@ -945,6 +945,64 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   };
   const rpc = (f, offset, lim) => KD.sb.rpc('kontar_extrato', { p_f: f, p_hoje: KD.iso(KD.today), p_offset: offset, p_lim: lim })
     .then(r => { if (r.error) throw new Error('kontar_extrato: ' + r.error.message); return r.data; });
+  /* Some deployments of kontar_lanc_det return receipt parts but omit the row metadata.
+     Only supplement rows from the current page, through the same authenticated data API. */
+  X.details = async list => {
+    const missing = list.filter(d => d.l?.id && !Object.hasOwn(d.t || {}, 'tipo'));
+    const ids = [...new Set(missing.map(d => d.l.id))];
+    if (!ids.length) return list;
+    const query = (select, filter) => filter(KD.sb.from('transactions').select(select).eq('user_id', KD.user.id))
+      .then(({ data, error }) => { if (error) throw error; return data || []; });
+    const batch = async (keys, get) => {
+      const pages = [];
+      for (let i = 0; i < keys.length; i += 50) pages.push(get(keys.slice(i, i + 50)));
+      return (await Promise.all(pages)).flat();
+    };
+    const meta = await batch(ids, keys => query(
+      'id,tipo,tipo_auto,par_id,iof_de,fatura_card_id,parcela_n,parcela_de,compra_chave,compra_valor,compra_data,mescla_antes',
+      q => q.in('id', keys)));
+    const pairIds = [...new Set(meta.map(t => t.par_id).filter(Boolean))];
+    const cardIds = new Set(missing.filter(d => d.t?.card_id).map(d => d.l.id));
+    const mergedIds = new Set(missing.filter(d => d.t?.mesclada_em).map(d => d.l.id));
+    const [related, charges] = await Promise.all([
+      batch(pairIds, keys => query('id,estabelecimento,apelido,chave,data_compra,card_id,account_id', q => q.in('id', keys))),
+      batch([...new Set([...cardIds, ...mergedIds])], keys => {
+        const iof = keys.filter(k => cardIds.has(k)), merges = keys.filter(k => mergedIds.has(k));
+        const clauses = [iof.length && 'iof_de.in.(' + iof.join(',') + ')', merges.length && 'mesclada_com.in.(' + merges.join(',') + ')'].filter(Boolean);
+        return query('id,iof_de,mesclada_com,estabelecimento,valor_total,data_compra,origem,created_at', q => q.or(clauses.join(',')).order('data_compra').order('id'));
+      })
+    ]);
+    const byId = new Map(meta.map(t => [t.id, t])), pairs = new Map(related.map(t => [t.id, t]));
+    const iofs = new Map(), merged = new Map(), model = KD.M;
+    for (const t of charges) {
+      if (t.mesclada_com && (!merged.has(t.mesclada_com) || t.origem === 'open_finance')) merged.set(t.mesclada_com, t);
+      if (t.iof_de && !t.mesclada_com) {
+        if (!iofs.has(t.iof_de)) iofs.set(t.iof_de, []);
+        iofs.get(t.iof_de).push([t.id, t.valor_total, t.data_compra]);
+      }
+    }
+    const cardName = id => {
+      const c = model.cardById[id] || (KD.raw.cards || []).find(c => c.id === id);
+      return c?.nick || c?.apelido || c?.n || c?.nome || null;
+    };
+    const accountName = id => model.accById[id]?.nome || (KD.raw.accs || []).find(a => a.id === id)?.nome || null;
+    for (const d of missing) {
+      const t = byId.get(d.l.id);
+      if (!t) continue;
+      const p = pairs.get(t.par_id);
+      d.t = { ...d.t, ...t, fatura_card: cardName(t.fatura_card_id),
+        par: p ? { id: p.id, e: p.apelido || model.maByChave[p.chave]?.apelido || p.estabelecimento,
+          card: cardName(p.card_id), conta: accountName(p.account_id), data: p.data_compra } : null,
+        iofs: iofs.get(t.id), mescla_banco: merged.get(t.id)?.estabelecimento || '' };
+    }
+    return list;
+  };
+  X.parseRow = linha;
+  X.fetch = async (f, offset, limit) => {
+    const d = await rpc(f, offset, limit);
+    await X.details([...(d.rows || []), ...(d.pend || []).filter(x => x.t?.mesclada_em)]);
+    return d;
+  };
   const redesenha = () => { const c = KD.comp; if (c) c.setState({}); };
 
   /* chamado a cada desenho: se os filtros (ou os dados, KD._ver) mudaram, busca de novo. Enquanto não chega, fica o que já estava. */
@@ -6891,7 +6949,6 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   /* ---------------- utilidades ---------------- */
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const n2 = v => Math.abs(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const n0 = v => Math.round(Math.abs(Number(v) || 0)).toLocaleString('pt-BR');
   const brl = v => 'R$ ' + n2(v), sinal = v => (v < 0 ? '– ' : '+ ') + brl(v);
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -6901,14 +6958,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   const LOGO = '<svg width="22" height="22" viewBox="0 0 207 213" style="fill:#5B3DF5"><path d="M207 0H42L0 40v8l161 163h6l37-38v-5L96 60h111zM60 119h-6L0 173v40h60z"/></svg>';
   const comp = () => KD.comp, M = () => KD.M;
   const catCor = nome => { const c = M().catByName && M().catByName[nome]; return (c && c.cor) || (KD.CAT_DEF && KD.CAT_DEF[nome]) || '#78788A'; };
-  const cats = () => Object.values(M().catById || {}).filter(c => !c.parent_id).sort((a, b) => (a.ordem || 99) - (b.ordem || 99));
   const contaCor = nome => { const c = (M().cards || []).find(x => x.n === nome || x.nick === nome); if (c) return c.destaque || c.cor; const a = (M().accs || []).find(x => x.nome === nome); return a ? (a.destaque || a.cor || '#78788A') : '#78788A'; };
   const bola = (txt, cor, tinta, sz) => '<span class="kb-av" style="width:' + (sz || 38) + 'px;height:' + (sz || 38) + 'px;background:' + cor + ';color:' + (tinta || '#0A0A0A') + '">' + esc(txt) + '</span>';
   const marca = (nome, sz = 38) => (KD.estAv && KD.estAv(nome, sz)) || bola((nome || '?').trim().charAt(0).toUpperCase(), '#2A2A2F', '#F2F0EB', sz);
   const demo = () => KD.isDemo && KD.isDemo();
 
   /* ---------------- estado ---------------- */
-  const S = B.S = { tela: 'inicio', go: true, gModo: 'mes', sModo: 'sobra', folha: null, msg: '', xt: null, xq: '', xp: '3m', rev: 0, revEsc: null, nova: null, nota: null, alvo: null, cam: false, lendo: '' };
+  const S = B.S = { tela: 'inicio', go: true, gModo: 'mes', sModo: 'sobra', folha: null, msg: '', xt: null, rev: 0, revEsc: null, nova: null, nota: null, alvo: null, cam: false, lendo: '' };
   let root = null, sigData = '';
   const refreshTabs = new Set(['inicio', 'extrato', 'estab', 'menu']);
   const refreshTabKey = 'kontar:refresh-tab';
@@ -6921,29 +6977,8 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }
   } catch (e) {}
 
-  /* ---------------- extrato e pendentes (a mesma função do servidor que o Extrato do computador usa) ---------------- */
-  const linha = (d, flags) => { const r = KD.mkRow(d.l, d.t || {}, d.parts, d.items, d.nota); KD.aplicaEstorno(r); const f = flags && flags[r.id]; if (f) { r.atyp = !!f[0]; r.interna = !!f[1]; r.xtra = f[2] || null; if (r.xtra) { r.pend = false; r.stPend = false; } } if (M().rowById) M().rowById[r.id] = r; return r; };
-  async function buscaExtrato(mais) {
-    const X = S.xt && !mais ? null : S.xt, f = { p: S.xp, k: null, c: null, q: S.xq || null, nc: null, rg: null };
-    const off = mais && X ? X.rows.length : 0, my = (B._seq = (B._seq || 0) + 1);
-    const r = await KD.sb.rpc('kontar_extrato', { p_f: f, p_hoje: iso(KD.today), p_offset: off, p_lim: 50 });
-    if (r.error) throw r.error; if (my !== B._seq) return;
-    const d = r.data || {}, rows = (d.rows || []).map(x => linha(x, d.flags));
-    if (mais && X) { const ids = new Set(X.rows.map(x => x.id)); X.rows = X.rows.concat(rows.filter(x => !ids.has(x.id))); X.fim = !rows.length || X.rows.length >= (d.nLista || 0); }
-    else { const dias = {}; (d.dias || []).forEach(x => { dias[String(x[0]).slice(0, 10)] = Number(x[2]) || 0; }); S.xt = { rows, pend: (d.pend || []).map(x => linha(x, d.flags)), dias, tot: Number(d.tot) || 0, n: d.n || 0, top: d.top || null, fim: rows.length >= (d.nLista || 0) }; }
-    desenha(false);
-    achaAlvo();
-  }
-  function achaAlvo() {
-    const A = S.xAlvo, X = S.xt; if (!A || !X || S.tela !== 'extrato') return;
-    const i = X.rows.findIndex(r => r.id === A.id);
-    if (i === 0) { S.xAlvo = null; return; }   // é o mais recente: o topo normal
-    if (i > 0) { S.xAlvo = null; requestAnimationFrame(() => { const el = root && root.querySelector('.kb-tx[data-v="' + A.id + '"]'); if (!el) return; el.scrollIntoView({ block: 'center' }); el.classList.add('kb-acha'); });
-      S.xAcha = { id: A.id, ate: Date.now() + 2400 }; return; }
-    if (!X.fim && A.n++ < 10) { B._xb = 1; buscaExtrato(true).catch(e => console.error(e)).finally(() => { B._xb = 0; }); return; }
-    S.xAlvo = null;
-  }
-  const pendentes = () => (B.tx ? B.tx.pend() : []);   // Pra revisar: todos os pendentes (src/bolso-tx.js)
+  const linha = (d, flags) => KD.xt.parseRow(d, flags);
+  const pendentes = () => B.tx ? B.tx.pend() : [];
 
   /* ---------------- telas ---------------- */
   const dock = on => { const tab = (t, i, l, extra) => '<a data-k="tela" data-v="' + t + '" class="' + (on === t ? 'on' : '') + '">' + I(i, 24) + l + (extra || '') + '</a>', n = pendentes().length;
@@ -6959,29 +6994,6 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const topo = '<div ' + s() + '><div class="kb-hd2"><span class="kb-logo">' + LOGO + 'Kontar</span><span class="kb-mes"><i data-k="mes" data-v="-1">' + I('back', 16) + '</i>' + MES[mi % 12].slice(0, 3) + '/' + String(Math.floor(mi / 12)).slice(2) + '<i data-k="mes" data-v="1">' + I('chev', 16) + '</i></span></div></div>';
     return '<div class="kb-tela"><div class="kb-rolo">' + topo + (B.home ? B.home.html(s, rev) : rev)
       + '<a class="kb-desk" data-k="desk">' + I('monitor', 16) + 'Ver a versão do computador</a></div></div>' + dock('inicio');
-  }
-
-  function linhaTx(r) {
-    const v = r.amt != null ? r.amt : -(r.out || 0) + (r.inn || 0);
-    const ac = S.xAcha && S.xAcha.id === r.id && Date.now() < S.xAcha.ate;   // destaque do lançamento recém-salvo, mesmo se a lista redesenhar
-    return '<div class="kb-tx' + (ac ? ' kb-acha' : '') + '" data-k="abre" data-v="' + esc(r.id) + '"' + (ac ? ' style="animation-delay:-' + (2400 - (S.xAcha.ate - Date.now())) + 'ms"' : '') + '>' + marca(r.e, 38) + '<div><b>' + esc(r.e) + '</b><small>' + esc(r.c || 'Sem categoria') + ' · ' + esc(r.k || '') + '</small></div><span class="v' + (v > 0 ? ' in' : '') + '">' + sinal(v) + '</span></div>';
-  }
-  function extrato() {
-    const X = S.xt; if (!X && !B._xb) { B._xb = 1; buscaExtrato().catch(e => { console.error(e); S.msg = 'Não consegui carregar o extrato.'; desenha(false); }).finally(() => { B._xb = 0; }); }
-    let corpo = '<div class="kb-vazio">Carregando…</div>';
-    if (X) {
-      const dias = {}; X.rows.forEach(r => { (dias[r.iso] = dias[r.iso] || []).push(r); });
-      const DS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
-      corpo = Object.keys(dias).sort().reverse().map((d, i) => { const dt = new Date(d + 'T12:00'), t = X.dias[d]; return '<div ' + (i < 3 ? s() : '') + '><div class="kb-bloco"><div class="kb-dia"><b>' + d.slice(8) + '<small>' + DS[dt.getDay()] + (dt.getMonth() !== KD.today.getMonth() ? ' · ' + MES[dt.getMonth()].slice(0, 3) : '') + '</small></b>' + (t ? '<span class="' + (t > 0 ? 'in' : '') + '">' + sinal(t) + '</span>' : '') + '</div>' + dias[d].map(linhaTx).join('') + '</div></div>'; }).join('')
-        + (X.fim ? '' : '<div class="kb-vazio" data-mais>Carregando mais…</div>');
-      if (!X.rows.length) corpo = '<div class="kb-vazio">Nada encontrado.</div>';
-    }
-    const P2 = [['7d', '7 dias'], ['mes', 'Este mês'], ['ant', 'Mês passado'], ['3m', '3 meses']];
-    const np = pendentes().length, rev = np ? '<div ' + s() + ' data-fl="x-rev"><div class="kb-aviso" data-k="tela" data-v="revisar"><span>' + I('swap', 18) + '</span>' + np + ' pra revisar' + I('chev') + '</div></div>' : '';
-    return '<div class="kb-tela"><div class="kb-rolo"><div ' + s() + '><h2 class="kb-h2">Extrato</h2></div>'
-      + '<div class="main"><div class="kb-kpi"><div><span class="kb-tagl">' + esc((P2.find(p => p[0] === S.xp) || P2[3])[1]) + '</span><b>' + (X ? n0(X.tot) : '—') + '<span>R$</span></b></div><div class="o">' + (X ? X.n + ' lançamentos' + (X.top ? '<br>mais em ' + esc(X.top[0]) : '') : '') + '</div></div></div>'
-      + '<div ' + s() + '><label class="kb-busca">' + I('search', 18) + '<input data-in="xq" value="' + esc(S.xq) + '" placeholder="Buscar estabelecimento" enterkeyhint="search"></label><div class="kb-chips">' + P2.map(p => '<span data-k="xp" data-v="' + p[0] + '" class="kb-chip' + (S.xp === p[0] ? ' on' : '') + '">' + p[1] + '</span>').join('') + '</div></div>'
-      + rev + corpo + '</div></div>' + dock('extrato');
   }
 
   function scan() {
@@ -7015,7 +7027,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const antes = anima ? null : fotos();   // posições e classes de antes, para animar a troca (flip)
     di = 0;
     let h;
-    try { h = S.tela === 'extrato' ? extrato() : S.tela === 'revisar' ? B.tx.revisar() : S.tela === 'tx' && S.ed ? B.tx.tela() : S.tela === 'scan' ? scan() : S.tela === 'estab' && B.mais ? B.mais.estab() : S.tela === 'menu' && B.mais ? B.mais.menu() : inicio(); }
+    try { h = S.tela === 'extrato' ? B.extrato.tela() : S.tela === 'revisar' ? B.tx.revisar() : S.tela === 'tx' && S.ed ? B.tx.tela() : S.tela === 'scan' ? scan() : S.tela === 'estab' && B.mais ? B.mais.estab() : S.tela === 'menu' && B.mais ? B.mais.menu() : inicio(); }
     catch (e) { console.error('[kontar] celular', e); h = '<div class="kb-tela"><div class="kb-rolo"><div class="kb-vazio">Algo deu errado nesta tela.<br><a class="kb-link" data-k="tela" data-v="inicio">Voltar ao início</a></div></div></div>' + dock(''); }
     // abertura "Staggered Delayed": se a tela for redesenhada no meio dela, continua de onde estava (atraso negativo)
     const agora = performance.now(); if (anima) B._t0 = agora; const dt = agora - (B._t0 || -9e9), indo = dt < 1800;
@@ -7091,13 +7103,12 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const sig = [KD._ver, comp() && comp().state.mes, JSON.stringify((comp() && comp().state.cats) || {}).length].join('|');
     if (root && sig === sigData) return;
     const novo = !root; sigData = sig;
-    if (!novo && S.xt && KD._ver !== B._verX) { B._verX = KD._ver; S.xt = null; }   // dados mudaram: busca o extrato de novo
-    if (novo) B._verX = KD._ver;
+    if (B.extrato) B.extrato.atualiza();
     desenha(novo);
     if ((KD._ver || 0) !== B._verP) { B._verP = KD._ver || 0; if (B.tx) B.tx.buscaPend(); }   // pendentes para o aviso e o selo do Revisar
   };
   mq.addEventListener && mq.addEventListener('change', () => { sigData = ''; B.atualiza(); });
-  const vai = tela => { if (tela === 'revisar' && (S.tela === 'inicio' || S.tela === 'extrato')) S.revVolta = S.tela; if (S.tela === 'scan' || tela === 'scan') { S.receiptLookup = null; S.lendo = ''; } S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
+  const vai = tela => { if (tela === 'revisar' && (S.tela === 'inicio' || S.tela === 'extrato')) { S.revVolta = S.tela; S.revI = 0; } if (S.tela === 'scan' || tela === 'scan') { S.receiptLookup = null; S.lendo = ''; } S.tela = tela; S.msg = ''; if (KD.pdd && KD.pdd.aberto()) KD.pdd.fecha(); desenha(true); };
   const aviso = t => { S.msg = t; desenha(false); clearTimeout(B._tm); B._tm = setTimeout(() => { S.msg = ''; desenha(false); }, 3200); };
 
   let refreshIndicator = null;
@@ -7226,7 +7237,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const el = e.target; if (!el.classList || !el.classList.contains('kb-rolo')) return;
     veu(el);
     if (B.mais) B.mais.rolou(el);
-    if (S.tela === 'extrato' && S.xt && !S.xt.fim && !B._xb && el.scrollTop + el.clientHeight > el.scrollHeight - 500) { B._xb = 1; buscaExtrato(true).catch(err => console.error(err)).finally(() => { B._xb = 0; }); }
+    if (B.extrato) B.extrato.rolou(el);
   }
 
   /* ---------------- ações ---------------- */
@@ -7244,7 +7255,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     if (k === 'mes') { const c = comp(), mi = c.state.mes + Number(v); if (mi > M().CUR || mi < M().MIN) return; c.setState({ mes: mi }); return; }
     if (k === 'ancora') { const el = root.querySelector('#kb-a' + v); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (k === 'desk') { if (B.mais) return B.mais.desk('home'); try { sessionStorage.setItem('kontar:bolso', '0'); } catch (err) {} location.reload(); return; }
-    if (k === 'xp') { S.xp = v; S.xt = null; return desenha(false); }
+    if (B.extrato && B.extrato.clique(k, v, a, e)) return;
     if (k === 'abre') return abre(v);
     if (k === 'scan') { S.alvo = null; return vai('scan'); }
     if (k === 'nova') return B.tx.nova();
@@ -7255,12 +7266,13 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const k = e.target.dataset.in; if (!k) return;
     if (B.tx && B.tx.digita(k, e.target)) return;
     if (B.mais && B.mais.digita(k, e.target)) return;
-    if (k === 'xq') { S.xq = e.target.value; clearTimeout(B._tq); B._tq = setTimeout(() => { S.xt = null; desenha(false); }, 350); }
+    if (B.extrato) B.extrato.digita(k, e.target);
   }
   function muda(e) {
     const k = e.target.dataset.in; if (!k) return;
     if (B.tx && B.tx.muda(k, e.target)) return;
     if (B.mais && B.mais.muda(k, e.target)) return;
+    if (B.extrato && B.extrato.muda(k, e.target)) return;
     if (k === 'arq' && e.target.files && e.target.files[0]) lerArquivo(e.target.files[0]);
   }
 
@@ -7340,7 +7352,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) camDesliga(); else if (S.tela === 'scan' && root) camLiga(); });
 
-  B._u = { S, esc, bola, n2, brl, I, iso, ddmm, marca, desenha, vai, aviso, linha, dock, s: () => s() };   // peças pro src/bolso-tx.js
+  B._u = { S, esc, bola, n2, brl, I, iso, ddmm, marca, desenha, vai, aviso, linha, dock, acha, catCor, contaCor, sinal, MES, s: () => s() };   // peças pro src/bolso-tx.js
 
   /* ---------------- estilo (mockup v4) ---------------- */
   const CSS = `
@@ -7803,7 +7815,7 @@ html.k-load .kb-sb{display:none}
 
   /* ---------------- salvar, excluir, fechar ---------------- */
   function alerta(campo2, msg) { S.edAlerta = campo2; S.edMsg = msg || ''; desenha(false); const el = document.querySelector('#kb .alerta'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return false; }
-  function sai(msg, id) { const v = id ? 'extrato' : (S.edVolta || 'inicio'); S.ed = null; S.edMsg = ''; S.edAlerta = null; S.ask = null; S.edTecla = false; if (id) { S.xt = null; S.xAlvo = { id, n: 0 }; } U.vai(v); if (msg) U.aviso(msg); }
+  function sai(msg, id) { const v = id ? 'extrato' : (S.edVolta || 'inicio'); S.ed = null; S.edMsg = ''; S.edAlerta = null; S.ask = null; S.edTecla = false; if (id) { B.extrato.localiza(id); } U.vai(v); if (msg) U.aviso(msg); }
   async function salva(openMerchant = false) {
     const E = S.ed; if (!E || S.salvando) return;
     if (openMerchant) S.ask = null;
@@ -7933,13 +7945,16 @@ html.k-load .kb-sb{display:none}
   /* ---------------- Pra revisar: todos os pendentes (como o computador), um por vez ---------------- */
   S.feitos = {};
   TX.feito = id => { S.feitos[id] = 1; };
-  TX.pend = () => (S.pendAll || []).filter(r => !S.feitos[r.id] && r.stPend !== false && r.pend !== false && !((KD.comp && KD.comp.state.cats) || {})[r.id]);
+  TX.pend = (rows = S.pendAll || []) => rows.filter(r => !S.feitos[r.id] && (r.mconf || (r.stPend && r.pend && !KD.comp.state.cats?.[r.id])));
+  const reviewList = () => TX.pend(B.extrato.revisao()?.pend || []);
   TX.buscaPend = async () => {
     if (TX._pb) return; TX._pb = 1;
     try {
       const r = await KD.sb.rpc('kontar_extrato', { p_f: { p: 'tudo', k: null, c: null, q: null, nc: null, rg: null }, p_hoje: hoje(), p_offset: 0, p_lim: 1 });
       if (r.error) throw r.error; const d = r.data || {};
-      S.pendAll = (d.pend || []).map(x => U.linha(x, d.flags)); desenha(false);
+      await KD.xt.details((d.pend || []).filter(x => x.t?.mesclada_em));
+      S.pendAll = (d.pend || []).map(x => U.linha(x, d.flags));
+      S.reviewAll = { pend: S.pendAll, auto: d.auto || [], sug: d.sug || [] }; desenha(false);
     } catch (e) { console.error('[kontar] celular pendentes', e); } finally { TX._pb = 0; }
   };
   function chances(r) {
@@ -7952,17 +7967,22 @@ html.k-load .kb-sb{display:none}
     return L;
   }
   TX.revisar = () => {
-    const s = U.s, L = TX.pend(); if (!S.pendAll) TX.buscaPend();
-    const topo = '<div ' + s() + '><div class="kb-hd"><span class="kb-round" data-k="tela" data-v="' + (S.revVolta || 'extrato') + '" aria-label="Voltar">' + I('back') + '</span><b>' + (S.revVolta === 'inicio' ? 'Início' : 'Extrato') + '</b><span style="width:42px"></span></div></div><div ' + s() + '><h2 class="kb-h2">Pra revisar</h2><p class="kb-sub">' + (S.pendAll ? (L.length ? L.length + (L.length === 1 ? ' esperando' : ' esperando') + ' · o Kontar aprende com a sua escolha.' : '') : 'Carregando…') + '</p></div>';
-    if (!L.length) return '<div class="kb-tela"><div class="kb-rolo">' + topo + (S.pendAll ? '<div class="main"><div class="kb-ok">' + I('check', 28) + '<b>Tudo revisado</b><p>Nada esperando categoria.</p></div></div>' : '') + '</div></div>' + U.dock(S.revVolta || 'extrato');
+    const s = U.s, L = reviewList(); if (!S.pendAll) TX.buscaPend();
+    const data = B.extrato.revisao(), extras = B.extrato.reviewExtras(data);
+    const topo = '<div ' + s() + '><div class="kb-hd"><span class="kb-round" data-k="tela" data-v="' + (S.revVolta || 'extrato') + '" aria-label="Voltar">' + I('back') + '</span><b>' + (S.revVolta === 'inicio' ? 'Início' : 'Extrato') + '</b><span style="width:42px"></span></div></div><div ' + s() + '><h2 class="kb-h2">Pra revisar</h2><p class="kb-sub">' + (data ? (L.length ? L.length + ' esperando · o Kontar aprende com a sua escolha.' : '') : 'Carregando…') + '</p></div>';
+    if (!L.length) return '<div class="kb-tela"><div class="kb-rolo">' + topo + extras + (data && !extras ? '<div class="main"><div class="kb-ok">' + I('check', 28) + '<b>Tudo revisado</b><p>Nada esperando categoria.</p></div></div>' : '') + '</div></div>' + U.dock(S.revVolta || 'extrato');
     S.revI = Math.max(0, Math.min(S.revI || 0, L.length - 1));
-    const r = L[S.revI], ch = chances(r);
+    const r = L[S.revI];
+    if (r.mconf) return '<div class="kb-tela"><div class="kb-rolo">' + topo + extras
+      + '<div class="kb-revnav"><a data-k="revnav" data-v="-1">' + I('back', 18) + '</a><span>' + (S.revI + 1) + ' de ' + L.length
+      + '</span><a data-k="revnav" data-v="1">' + I('chev', 18) + '</a></div>' + B.extrato.reviewMerge(r) + '</div></div>' + U.dock(S.revVolta || 'extrato');
+    const ch = chances(r);
     if (S.revId !== r.id) { S.revId = r.id; S.revEsc = ch[0] ? ch[0].c : (r.c !== 'Outros' ? r.c : null); S.revTrab = !!r.trab; }
     const v = r.amt != null ? r.amt : -(r.out || 0) + (r.inn || 0), outra = S.revEsc && !ch.some(x => x.c === S.revEsc);
     const cls = ['a', 'b', 'c'], bars = ch.map((x, i) => '<div class="rt ' + cls[i] + (S.revEsc === x.c ? ' on' : '') + '" data-k="revesc" data-v="' + esc(x.c) + '"><div><b>' + (x.p != null ? x.p + '%' : esc(x.c)) + '</b><small>' + (x.p != null ? esc(x.c) : 'das mais usadas') + '</small></div><span>' + (x.n ? x.n + (x.n === 1 ? ' parecido' : ' parecidos') : '') + '</span></div>').join('')
       + (outra ? '<div class="rt d on" data-k="revesc" data-v="' + esc(S.revEsc) + '" style="--c:' + ccor(S.revEsc) + '"><div><b>' + esc(S.revEsc) + '</b><small>sua escolha</small></div><span>' + cdot(S.revEsc, 30) + '</span></div>' : '');
     const meta = [U.ddmm(r.iso), r.k, r.t, ORIG(r.origem)].filter(Boolean).map(esc).join(' · ');
-    return '<div class="kb-tela"><div class="kb-rolo">' + topo
+    return '<div class="kb-tela"><div class="kb-rolo">' + topo + extras
       + '<div ' + s() + '><div class="kb-revnav"><a data-k="revnav" data-v="-1" class="' + (S.revI ? '' : 'off') + '">' + I('back', 18) + '</a><span>' + (S.revI + 1) + ' de ' + L.length + '</span><a data-k="revnav" data-v="1" class="' + (S.revI < L.length - 1 ? '' : 'off') + '">' + I('chev', 18) + '</a></div></div>'
       + '<div ' + s() + '><div class="kb-revc" data-k="revedit"><div class="t">' + U.marca(r.e, 44) + '<div><b>' + esc(r.e) + '</b><small>' + meta + '</small></div></div><div class="v">' + (v > 0 ? '+ ' : '') + 'R$ ' + n2(v) + '</div>'
       + (r.obs ? '<p>' + esc(r.obs) + '</p>' : '') + (r.items && r.items.length ? '<p>' + r.items.length + ' itens da nota</p>' : '') + (r.pc ? '<p>Parcela ' + r.pc.n + ' de ' + r.pc.de + '</p>' : '') + '</div></div>'
@@ -7974,7 +7994,7 @@ html.k-load .kb-sb{display:none}
       + '</div></div>' + U.dock(S.revVolta || 'extrato');
   };
   function rev(k, v, el) {
-    const L = TX.pend(), r = L[S.revI || 0];
+    const L = reviewList(), r = L[S.revI || 0];
     if (k === 'revnav') { const n = (S.revI || 0) + Number(v); if (n < 0 || n >= L.length) return true; S.revI = n; desenha(true); return true; }
     if (!r) return true;
     if (k === 'revesc') { S.revEsc = v; desenha(false); return true; }
@@ -7984,7 +8004,7 @@ html.k-load .kb-sb{display:none}
     return false;
   }
   TX.revOk = async () => {
-    const L = TX.pend(), r = L[S.revI || 0], c = r && cid(S.revEsc); if (!r || !c || S.salvando) return;
+    const L = reviewList(), r = L[S.revI || 0], c = r && cid(S.revEsc); if (!r || !c || S.salvando) return;
     if (demo()) return U.aviso('Conta de demonstração: nada é salvo.');
     S.salvando = true; desenha(false);
     try {
@@ -8073,6 +8093,488 @@ html.k-load .kb-sb{display:none}
 .kb-link{display:flex!important;align-items:center;justify-content:center;gap:6px}
 .kb-slide{touch-action:none;user-select:none;-webkit-user-select:none;position:relative}.kb-slide i{position:relative;z-index:1;cursor:grab}.kb-slide b{transition:opacity .2s;opacity:calc(1 - var(--p,0) * 1.4)}.kb-slide.ocup{opacity:.6}
 `; document.head.appendChild(st);
+})();
+
+/* Kontar · Extrato mobile. Filters, pagination and transaction types share the desktop model. */
+(function () {
+  'use strict';
+  const KD = window.KD, B = KD.bolso, X = (B.extrato = {});
+  const U = B._u, { S, esc, I, brl, sinal, ddmm, MES, desenha, aviso } = U;
+  const defaults = () => ({ p: '3m', k: null, c: null, q: '', nc: null, rg: null });
+  let filters = defaults(), request = null, version, failure = '', timer;
+  let expanded = null, range = null, reviewBusy = false, showAuto = false, autoRows = null;
+  const periods = [
+    { v: '3m', n: 'Últimos 3 meses' }, { v: 'mes', n: 'Este mês' },
+    { v: 'ant', n: 'Mês passado' }, { v: '7d', n: 'Últimos 7 dias' },
+    { v: 'tudo', n: 'Todo o histórico' }
+  ];
+  const weekdays = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+  const sortNames = names => [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const button = (action, text, value, cls, attrs = '') => '<button type="button" class="' + cls + '" data-k="' + action + '"'
+    + (value == null ? '' : ' data-v="' + esc(value) + '"') + ' ' + attrs + '>' + text + '</button>';
+  const tag = (text, cls = '', icon = '') => '<span class="kb-x-tag ' + cls + '">' + icon + esc(text) + '</span>';
+  const label = (f, v) => f === 'p' ? periods.find(p => p.v === v)?.n : v;
+  const changed = () => filters.p !== '3m' || filters.k || filters.c || filters.nc || filters.q || filters.rg;
+  const counted = (n, word, plural = word + 's') => n + ' ' + (n === 1 ? word : plural);
+
+  function reload(resetScroll) {
+    clearTimeout(timer);
+    timer = null;
+    request = null;
+    S.xt = null;
+    failure = '';
+    if (resetScroll) {
+      expanded = null;
+      const scroll = document.querySelector('#kb .kb-rolo');
+      if (scroll) scroll.scrollTop = 0;
+    }
+    desenha(false);
+  }
+  X.atualiza = () => {
+    if (version === KD._ver) return;
+    version = KD._ver;
+    request = null;
+    S.xt = null;
+    failure = '';
+    autoRows = null;
+  };
+  X.localiza = id => {
+    clearTimeout(timer);
+    timer = null;
+    request = null;
+    S.xt = null;
+    failure = '';
+    if (changed()) filters = defaults();
+    S.xAlvo = { id, n: 0 };
+  };
+  async function load(more = false) {
+    if (request) return;
+    const token = (request = {}), old = S.xt;
+    const off = more && old ? old.offset : 0;
+    try {
+      const d = await KD.xt.fetch({ ...filters, q: filters.q.trim() || null }, off, 50);
+      if (request !== token) return;
+      const rows = (d.rows || []).map(x => KD.xt.parseRow(x, d.flags));
+      const seen = new Set(more ? old.rows.map(r => r.id) : []);
+      const next = {
+        rows: (more ? old.rows : []).concat(rows.filter(r => !seen.has(r.id))),
+        offset: off + rows.length, fim: !rows.length || off + rows.length >= (d.nLista || 0)
+      };
+      S.xt = more ? { ...old, ...next } : {
+        ...next,
+          dias: Object.fromEntries((d.dias || []).map(x => [String(x[0]).slice(0, 10), [Number(x[1]) || 0, Number(x[2]) || 0]])),
+          pend: (d.pend || []).map(x => KD.xt.parseRow(x, d.flags)), opts: d.opts || {},
+          auto: d.auto || [], sug: d.sug || [], tot: Number(d.tot) || 0, n: d.n || 0, top: d.top,
+          atyp: d.a || 0, atypName: d.aName || ''
+      };
+      failure = '';
+    } catch (e) {
+      if (request !== token) return;
+      console.error('[kontar] extrato mobile', e);
+      failure = more ? 'Não consegui carregar mais lançamentos.' : 'Não consegui carregar o extrato.';
+    } finally {
+      if (request === token) {
+        request = null;
+        if (S.tela === 'extrato' || S.tela === 'revisar') desenha(false);
+      }
+    }
+    if (S.tela === 'extrato' && !failure) locate();
+  }
+  function locate() {
+    const target = S.xAlvo, data = S.xt;
+    if (!data || !target) return;
+    const row = data.rows.findIndex(r => r.id === target.id);
+    if (row >= 0) {
+      S.xAlvo = null;
+      if (row) {
+        S.xAcha = { id: target.id, ate: Date.now() + 2400 };
+        requestAnimationFrame(() => {
+          const el = document.getElementById('kb-x-' + target.id);
+          if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('kb-acha'); }
+        });
+      }
+    } else if (!data.fim && target.n++ < 10) load(true);
+    else if (filters.p !== 'tudo') {
+      filters.p = 'tudo';
+      reload(true);
+    } else {
+      S.xAlvo = null;
+    }
+  }
+  X.rolou = el => {
+    if (S.tela === 'extrato' && S.xt && !S.xt.fim && !failure && !request && !timer
+      && el.scrollTop + el.clientHeight > el.scrollHeight - 500) load(true);
+  };
+
+  function picker(key, anchor) {
+    const model = KD.M, opts = S.xt?.opts || {};
+    const accounts = sortNames([...(opts.k || []), ...(model.accs || []).map(a => a.nome), ...(model.cards || []).map(c => c.nick || c.n)]).filter(k => k !== '—');
+    const cats = sortNames([...(opts.c || []), ...KD.comp.cats()]);
+    const items = key === 'p' ? periods : key === 'k'
+      ? [{ v: null, n: 'Todos os cartões e contas' }].concat(accounts.map(n => ({ v: n, n, dot: bankChip(n, true) })))
+      : [{ v: null, n: 'Todas as categorias' }].concat(cats.map(n => ({ v: n, n, cor: U.catCor(n), dot: B.tx._cat.dot(n, 24) })));
+    KD.pdd.open(anchor, { itens: items.map(item => ({ dot: '', ...item })), atual: filters[key], cols: 1, colw: Math.min(260, innerWidth - 42),
+      onPick: value => {
+        if (filters[key] === value && !(key === 'p' && filters.rg)) return;
+        filters[key] = value;
+        if (key === 'p') filters.rg = null;
+        reload(true);
+      } });
+  }
+
+  const rangeLabel = () => {
+    const r = filters.rg;
+    return r ? r.a + '–' + r.b + ' ' + MES[r.mi % 12].slice(0, 3) : 'Intervalo';
+  };
+  const rangeValue = (mi, day) => Math.floor(mi / 12) + '-' + String(mi % 12 + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  function filterBar() {
+    const pill = (key, icon, fallback) => button('xpick', I(icon, 15) + '<span>' + esc(label(key, filters[key]) || fallback) + '</span>' + I('down', 13), key,
+      'kb-x-pill' + ((key === 'p' ? filters.p !== '3m' : filters[key]) ? ' on' : ''), 'aria-haspopup="listbox"');
+    return '<div class="kb-x-filters" data-fl="x-filters"><label class="kb-busca">' + I('search', 18) + '<input data-in="xq" value="'
+      + esc(filters.q) + '" aria-label="Buscar estabelecimento" placeholder="Buscar estabelecimento" enterkeyhint="search">'
+      + (filters.q ? button('xclearq', I('x', 15), null, 'kb-x-icon', 'aria-label="Limpar busca"') : '') + '</label><div class="kb-x-pills">'
+      + pill('p', 'cal', '') + pill('k', 'card', 'Cartões e contas') + pill('c', 'tag', 'Categorias')
+      + button('xinternal', I('swap', 15) + 'Movimentações', null, 'kb-x-pill' + (filters.nc ? ' off' : ''),
+        'aria-pressed="' + !filters.nc + '" aria-label="Mostrar movimentações, faturas pagas e ignorados"')
+      + button('xrange', I('cal', 15) + esc(rangeLabel()), null, 'kb-x-pill' + (filters.rg ? ' on' : ''), 'aria-expanded="' + !!range + '"')
+      + (changed() ? button('xclear', 'Limpar filtros', null, 'kb-x-link') : '') + '</div>'
+      + (range ? '<form class="kb-x-range" onsubmit="return false"><label>De<input type="date" data-in="xfrom" value="' + esc(range.from) + '"></label>'
+        + '<label>Até<input type="date" data-in="xto" value="' + esc(range.to) + '"></label>'
+        + button('xrangeapply', 'Aplicar', null, 'kb-x-pill on') + (range.error ? '<span role="alert">' + esc(range.error) + '</span>' : '') + '</form>' : '')
+      + '</div>';
+  }
+  const nameFromCat = id => KD.M.catById[id]?.nome;
+  const catChip = (n, action, id) => {
+    const content = B.tx._cat.dot(n, 17) + esc(n);
+    return action ? button(action, content + I('down', 11), id, 'kb-x-cat', 'aria-label="Trocar categoria: ' + esc(n) + '"') : '<span class="kb-x-cat">' + content + '</span>';
+  };
+  const bankChip = (n, dotOnly = false) => {
+    if (!n || n === '—') return '';
+    const color = esc(U.contaCor(n) || '#78788A');
+    if (dotOnly) return '<i style="display:block;flex:none;width:9px;height:9px;border-radius:50%;background:' + color + '"></i>';
+    return '<span class="kb-x-bank"><i style="--bank:' + color + '"></i>' + esc(n) + '</span>';
+  };
+  const signed = (amount, style) => '<b class="kb-x-val ' + style + '">' + esc(amount) + '</b>';
+
+  function summary(d) {
+    const label = filters.rg ? rangeLabel() : periods.find(p => p.v === filters.p).n;
+    const top = d?.top, pct = d?.tot && top ? Math.round(100 * top[1] / d.tot) + '% das saídas' : '';
+    return '<section class="kb-x-summary main" aria-label="Resumo do Extrato"><div class="kb-x-kpi purple"><span>Saiu · ' + esc(label) + '</span><strong>'
+      + (d ? Math.round(d.tot).toLocaleString('pt-BR') + '<small> R$</small>' : '—') + '</strong></div>'
+      + '<div class="kb-x-kpi pale"><span>Onde mais foi</span><strong>' + (top ? B.tx._cat.dot(top[0], 20) + esc(top[0]) : '—') + '</strong>' + (pct ? '<small>' + pct + '</small>' : '') + '</div>'
+      + '<div class="kb-x-kpi gray"><span>Lançamentos</span><strong>' + (d?.n ?? '—') + '</strong></div>'
+      + '<div class="kb-x-kpi orange"><span>Fora do comum</span><strong>' + (d?.atyp ?? '—') + '</strong>' + (d?.atypName ? '<small>' + esc(d.atypName) + '</small>' : '') + '</div></section>';
+  }
+
+  function details(r, style, pc, o) {
+    const origin = { open_finance: 'Open Finance', importacao: 'Importação', manual: 'Manual' }[r.origem] || '';
+    const bankName = r.nomeFat && KD.norm(r.nomeFat) !== KD.norm(r.e) ? r.nomeFat : '';
+    const pair = r.par && (r.par.conta || r.par.card) ? r.par : null;
+    const blocks = [
+      pc.sub, origin, bankName && 'No banco: ' + bankName, r.nota && (r.nota.emitente || 'Nota fiscal lida'),
+      r.obs, pair && !o.pathOn && r.tipo === 'movimentacao' && 'Outra ponta: ' + (pair.conta || pair.card)
+    ].filter(Boolean).map(t => '<p>' + esc(t) + '</p>').join('');
+    const partRows = (r.parts || []).map(p => {
+      const cat = nameFromCat(p.catId) || 'Outros';
+      return '<div class="kb-x-detail-row"><span>' + catChip(cat) + (p.rotulo ? ' ' + esc(p.rotulo) : '')
+        + (p.auto ? ' · Sobra' : p.herda ? ' · Categoria da transação' : '') + '</span>' + signed(sinal(r.amt < 0 ? -p.valor : p.valor), style) + '</div>';
+    }).join('');
+    const itemRows = (r.items || []).map(item => {
+      const part = (r.parts || []).find(p => p.id === item.partId), category = nameFromCat(part?.catId || item.catId);
+      return '<div class="kb-x-detail-row"><span>' + (category ? B.tx._cat.dot(category, 14) : '') + esc(item.nome) + '</span><b>' + brl(item.valor) + '</b></div>';
+    }).join('');
+    const breakdown = o.isubOn ? o.isub.map(it => '<div class="kb-x-detail-row"><span>' + esc(it.t) + '</span><b>' + esc(it.v) + '</b></div>').join('') : '';
+    const actions = r.xtra?.rd ? '' : '<div class="kb-x-actions">' + button('abre', I('pen', 15) + 'Editar', r.id, 'kb-x-pill')
+      + (r.mescla ? button('xunmerge', 'Desfazer mescla', r.id, 'kb-x-pill') : !r.tipo && !r.xtra ? button('xmerge', 'Mesclar', r.id, 'kb-x-pill') : '')
+      + (r.e && !r.tipo && !r.xtra ? button('xplace', 'Estabelecimento', r.id, 'kb-x-link') + button('xhistory', 'Ver compras', r.id, 'kb-x-link') : '') + '</div>';
+    return '<div class="kb-x-details" data-fl="xd-' + esc(r.id) + '">' + blocks + breakdown
+      + (partRows ? '<h3>Partes</h3>' + partRows : '') + (itemRows ? '<h3>Itens da nota</h3>' + itemRows : '') + actions + '</div>';
+  }
+  function row(r) {
+    const cat = KD.comp.catOf(r), pc = KD.parc(r), isIncome = r.amt > 0 && !r.estorno;
+    const salary = isIncome && KD.isSal?.(r);
+    const o = KD.tipos.row(salary && r.tipo === 'movimentacao' ? { ...r, tipo: null } : r, { eN: pc.nome, pcOn: pc.on, k: r.k, t: r.t, v: r.v, cc: U.catCor(cat) });
+    const kind = r.xtra?.rd ? 'returns' : r.xtra?.c ? 'vault' : salary ? 'salary' : r.tipo === 'fatura' ? 'bill' : r.tipo === 'movimentacao'
+      ? 'transfer' : r.tipo === 'ignorado' ? 'ignored' : r.estorno ? 'refund' : isIncome ? 'income' : 'purchase';
+    const ordinary = o.catOn && !r.xtra, open = expanded === r.id;
+    const merchantLogo = ordinary && KD.estAv(r.e, 36, r.logo);
+    const icon = merchantLogo || (ordinary ? B.tx._cat.dot(cat, 36) : '<span class="kb-x-avatar" style="--avatar:' + esc(o.cc)
+      + ';--shape:' + esc(o.avR) + ';background-image:' + esc(o.lg ? 'url("' + o.lg + '")' : o.icBgImg || 'none') + '"></span>');
+    const title = o.pathOn ? bankChip(o.pA) + I('chev', 14) + bankChip(o.pB) : '<span class="kb-x-name">' + esc(o.eN || r.e) + '</span>';
+    const typeTag = (o.kindOn && o.kind) || ({ salary: 'Salário', income: 'Entrada', refund: 'Estorno', bill: 'Fatura paga', vault: 'Cofrinho' })[kind];
+    const tags = [
+      o.t && tag(o.t, 'method'),
+      typeTag && tag(typeTag, 'kind'),
+      o.pcOn && tag(pc.lbl, 'installment', I('card', 12)),
+      r.mescla && tag(r.mconf ? 'Mescla pra conferir' : 'Mesclado', 'merge', KD.MESCLA_SVG(11)),
+      r.sub && tag('Assinatura'), r.proc && tag('Processando', 'processing'),
+      o.iofOn && tag('IOF'), r.atyp && tag('Fora do comum', 'atypical'),
+      KD.comp.state.alt?.[r.e] && tag('Sempre perguntar'),
+      r.trab && button('xwork', 'Trabalho ' + I('x', 11), r.id, 'kb-x-tag work', 'aria-label="Remover marca de trabalho"')
+    ].filter(Boolean).join('');
+    const marked = S.xAcha?.id === r.id && Date.now() < S.xAcha.ate;
+    const css = kind === 'bill' && o.hl ? ' style="background:' + esc(o.hl) + '"' : '';
+    const sub = o.subOn ? '<span class="kb-x-sub">' + esc(r.xtra?.rd ? o.subTxt.replace(/clique pra (fechar|ver dia a dia)/, 'dia a dia') : o.subTxt) + '</span>' : '';
+    if (r.xtra?.rd && open) {
+      o.isubOn = true;
+      o.isub = (r.xtra.rd[2] || []).map(d => ({ t: ddmm(d[0]), v: '+ ' + brl(d[1]) }));
+    }
+    return '<article class="kb-x-row ' + kind + (marked ? ' kb-acha' : '') + '" id="kb-x-' + esc(r.id) + '"' + css + '>'
+      + button('xexpand', icon + '<span class="kb-x-caption"><span class="kb-x-title">' + title + '</span>' + sub + '</span>'
+        + signed(o.v, kind) + I(open ? 'x' : 'down', 13), r.id, 'kb-x-row-main', 'aria-expanded="' + open + '"')
+      + '<div class="kb-x-row-meta">' + (ordinary ? catChip(cat, 'xcat', r.id) : '') + bankChip(o.k)
+      + tags + '</div>' + (open ? details(r, kind, pc, o) : '') + '</article>';
+  }
+
+  function days(data) {
+    const groups = new Map();
+    for (const r of data.rows) {
+      if (!groups.has(r.iso)) groups.set(r.iso, []);
+      groups.get(r.iso).push(r);
+    }
+    let lastMonth = '';
+    return [...groups].map(([day, rows], i) => {
+      const dt = new Date(day + 'T12:00'), [count, total] = data.dias[day] || [rows.length, 0];
+      const month = day.slice(0, 7), monthName = MES[dt.getMonth()] + (dt.getFullYear() !== KD.today.getFullYear() ? ' ' + dt.getFullYear() : '');
+      const heading = month === lastMonth ? '' : '<h3 class="kb-x-month">' + monthName + '</h3>';
+      lastMonth = month;
+      return '<div ' + (i < 3 ? U.s() : '') + '>' + heading + '<section class="kb-bloco kb-x-day"><div class="kb-dia"><b>'
+        + day.slice(8) + '<small>' + weekdays[dt.getDay()] + '<br>' + counted(count, 'lançamento') + '</small></b>'
+        + '<span class="' + (total > 0 ? 'in' : '') + '">' + (total ? sinal(total) : brl(0)) + '</span></div>'
+        + rows.map(row).join('') + '</section></div>';
+    }).join('');
+  }
+
+  X.tela = () => {
+    const data = S.xt;
+    if (!data && !failure && !request) load();
+    const reviewCount = data ? B.tx.pend(data.pend).length + data.auto.length + data.sug.length : B.tx.pend().length;
+    const review = reviewCount ? '<div ' + U.s() + ' data-fl="x-rev"><button type="button" class="kb-aviso kb-x-review" data-k="tela" data-v="revisar"><span>'
+      + I('swap', 18) + '</span>' + reviewCount + ' pra revisar' + I('chev') + '</button></div>' : '';
+    const loadState = failure ? '<div class="kb-vazio" role="status">' + esc(failure)
+      + button('xretry', 'Tentar de novo', null, 'kb-x-link') + '</div>'
+      : !data ? '<div class="kb-vazio" role="status">Carregando…</div>'
+      : !data.rows.length ? '<div class="kb-vazio">Nenhum lançamento com estes filtros.</div>'
+      : data.fim ? '' : '<div class="kb-vazio">' + button('xmore', 'Carregar mais', null, 'kb-x-link') + '</div>';
+    return '<div class="kb-tela"><div class="kb-rolo"><div ' + U.s() + '><h2 class="kb-h2">Extrato</h2></div>'
+      + summary(data) + '<div ' + U.s() + '>' + filterBar() + '</div>' + review + (data?.rows.length ? days(data) : '') + loadState + '</div></div>' + U.dock('extrato');
+  };
+
+  X.revisao = () => {
+    if (S.revVolta !== 'extrato') return S.reviewAll;
+    if (!S.xt && !request && !failure && S.tela === 'revisar') load();
+    return S.xt;
+  };
+  X.reviewExtras = data => {
+    if (!data) return '';
+    const suggestions = data.sug.map((s, i) => {
+      const r = KD.xt.parseRow(s.l);
+      return '<article><span>' + tag('Parcela', 'installment') + '</span><strong>' + esc(r.e) + '</strong><p>Parece a parcela '
+        + esc((s.pn || []).slice(0, 2).join('/') || '') + ' de ' + esc(s.alvoNome) + ' · ' + brl(r.amt) + '</p>'
+        + '<div class="kb-x-actions">' + button('xsugyes', 'É a mesma', i, 'kb-x-pill on') + button('xsugno', 'Não é', i, 'kb-x-pill') + '</div></article>';
+    }).join('');
+    const auto = !data.auto.length ? '' : '<article><strong>' + counted(data.auto.length, 'movimentação ou fatura reconhecida', 'movimentações e faturas reconhecidas')
+      + '</strong><div class="kb-x-actions">' + button('xautotoggle', showAuto ? 'Fechar lista' : 'Ver lançamentos', null, 'kb-x-pill')
+      + button('xautook', 'Confirmar todas', null, 'kb-x-pill on') + '</div>'
+      + (showAuto ? autoRows ? autoRows.map(r => '<p>' + esc(r.e) + ' · ' + esc(r.k) + ' · ' + brl(r.amt) + '</p>').join('') : '<p>Carregando…</p>' : '') + '</article>';
+    return suggestions || auto ? '<section class="kb-x-review-extras">' + auto + suggestions + '</section>' : '';
+  };
+  X.reviewMerge = r => '<article class="kb-x-review-extras kb-x-merge"><strong>' + esc(r.e) + '</strong><p>'
+    + (r.mbanco ? 'No banco: ' + esc(r.mbanco) + ' · ' : '') + brl(r.amt) + '</p><div class="kb-x-actions">'
+    + button('xmergeyes', 'É a mesma', r.id, 'kb-x-pill on') + button('xmergeno', 'Separar', r.id, 'kb-x-pill') + '</div></article>';
+
+  async function writeReview(name, args, message, finish) {
+    if (KD.isDemo()) { aviso('Conta de demonstração: nada é salvo.'); return; }
+    if (reviewBusy) return;
+    reviewBusy = true;
+    try {
+      const result = await KD.sb.rpc(name, args);
+      if (result.error) throw result.error;
+      if (finish) finish();
+      await KD.refresh(KD.comp);
+      autoRows = null;
+      if (S.tela === 'revisar') { await B.tx.buscaPend(); if (S.revVolta === 'extrato') await load(); }
+      aviso(message);
+    } catch (error) {
+      console.error('[kontar] mobile extrato', error);
+      aviso('Não consegui concluir. Tente de novo.');
+    } finally {
+      reviewBusy = false;
+    }
+  }
+  const saveCategory = (r, category) => {
+    if (KD.isDemo()) { aviso('Conta de demonstração: nada é salvo.'); return; }
+    const id = KD.M.catByName[category]?.id;
+    if (!id) return;
+    const changedParts = id !== r.catId && (r.parts || []).some(p => p.herda);
+    const parts = changedParts ? r.parts.filter(p => !p.auto).map(p => ({
+      catId: p.herda ? id : p.catId, valor: p.valor, rotulo: p.rotulo, herda: p.herda,
+      itens: r.items.flatMap((it, i) => it.partId === p.id ? [i] : [])
+    })) : [];
+    KD.txSave(KD.comp, { id: r.id, nome: r.e, iso: r.iso, catId: id,
+      partesDirty: changedParts, partes: parts, obs: r.obs, cardId: r.cardId, accId: r.accId, trab: r.trab })
+      .then(() => aviso('Categoria atualizada.')).catch(err => { console.error(err); aviso('Não consegui trocar a categoria.'); });
+  };
+
+  X.clique = (key, value, anchor, event) => {
+    if (!key.startsWith('x')) return false;
+    const r = ['xcat', 'xwork', 'xplace', 'xhistory', 'xmerge', 'xunmerge', 'xmergeyes', 'xmergeno'].includes(key) ? U.acha(value) : null;
+    switch (key) {
+      case 'xpick': picker(value, anchor); break;
+      case 'xmore': if (!request) load(true); break;
+      case 'xretry': load(!!S.xt); break;
+      case 'xinternal': filters.nc = filters.nc ? null : '0'; reload(true); break;
+      case 'xclear': filters = defaults(); range = null; reload(true); break;
+      case 'xclearq': event.preventDefault(); filters.q = ''; reload(true); break;
+      case 'xrange': {
+        const rg = filters.rg;
+        range = range ? null : rg ? { from: rangeValue(rg.mi, rg.a), to: rangeValue(rg.mi, rg.b) } : { from: '', to: '' };
+        desenha(false);
+        break;
+      }
+      case 'xrangeapply': {
+        if (!range.from || !range.to || range.from.slice(0, 7) !== range.to.slice(0, 7) || range.from > range.to) {
+          range.error = 'Escolha duas datas em ordem, dentro do mesmo mês.';
+          desenha(false);
+          break;
+        }
+        const [year, month, day] = range.from.split('-').map(Number);
+        filters.rg = { mi: year * 12 + month - 1, a: day, b: Number(range.to.slice(8)) };
+        filters.p = 'tudo';
+        range = null;
+        reload(true);
+        break;
+      }
+      case 'xexpand': expanded = expanded === value ? null : value; desenha(false); break;
+      case 'xcat':
+        if (r) KD.pdd.open(anchor, { itens: B.tx._cat.itens(), atual: r.catId, cols: 1, colw: Math.min(260, innerWidth - 42),
+          onPick: id => saveCategory(r, nameFromCat(id)) });
+        break;
+      case 'xwork':
+        if (KD.isDemo()) aviso('Conta de demonstração: nada é salvo.');
+        else if (r) KD.trabalho(KD.comp, r.id, false);
+        break;
+      case 'xhistory': if (r) { filters = { ...defaults(), p: 'tudo', q: r.e }; reload(true); } break;
+      case 'xplace': if (r && !B.mais.abreFolha(r.e)) aviso('Estabelecimento ainda não cadastrado.'); break;
+      case 'xmerge': if (r) KD.mescla.abrir(r); break;
+      case 'xunmerge':
+        if (r && window.confirm('Desfazer esta mescla e trazer de volta a outra transação?')) {
+          writeReview('kontar_desfazer_mescla', { p_id: r.id }, 'Mescla desfeita.');
+        }
+        break;
+      case 'xmergeyes':
+      case 'xmergeno':
+        if (r) writeReview('kontar_mescla_confere', { p_id: r.id, p_ok: key === 'xmergeyes' }, 'Mescla revisada.', () => B.tx.feito(r.id));
+        break;
+      case 'xsugyes':
+      case 'xsugno': {
+        const suggestion = X.revisao()?.sug[Number(value)];
+        if (suggestion) writeReview('kontar_parcela_junta', { p_chave: suggestion.chave, p_sim: key === 'xsugyes' }, 'Sugestão revisada.');
+        break;
+      }
+      case 'xautotoggle': {
+        showAuto = !showAuto;
+        const ids = X.revisao()?.auto || [];
+        if (showAuto) {
+          autoRows = null;
+          KD.sb.rpc('kontar_lanc_det', { p_ids: ids.slice(0, 300) }).then(async ({ error, data }) => {
+            if (error) throw error;
+            autoRows = (await KD.xt.details(data || [])).map(x => KD.xt.parseRow(x));
+            desenha(false);
+          }).catch(err => { showAuto = false; console.error(err); aviso('Não consegui carregar os lançamentos.'); });
+        }
+        desenha(false);
+        break;
+      }
+      case 'xautook':
+        writeReview('kontar_confirma_auto', {}, 'Movimentações e faturas confirmadas.', () => { showAuto = false; });
+        break;
+      default: return false;
+    }
+    return true;
+  };
+  X.digita = (key, target) => {
+    if (key !== 'xq') return;
+    filters.q = target.value;
+    clearTimeout(timer);
+    timer = setTimeout(() => reload(true), 280);
+  };
+  X.muda = (key, target) => {
+    if (!range || (key !== 'xfrom' && key !== 'xto')) return false;
+    range[key === 'xfrom' ? 'from' : 'to'] = target.value;
+    return true;
+  };
+
+  const css = document.createElement('style');
+  css.textContent = `
+  .kb-x-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+  .kb-x-kpi{min-width:0;display:grid;align-content:start;gap:4px;padding:13px;border-radius:22px;background:#20242d;color:#fff}
+  .kb-x-kpi.purple{background:var(--k-grad-roxo,linear-gradient(110deg,#5B3DF5,#4400B3))}
+  .kb-x-kpi.pale{background:var(--k-grad-claro,#F2F0EB);color:#111}
+  .kb-x-kpi.gray{background:var(--k-grad-grafite,#20242d)}
+  .kb-x-kpi.orange{background:var(--k-grad-laranja,#FF5A1F);color:#140600}
+  .kb-x-kpi>span,.kb-x-kpi>small{font-size:11px;font-weight:650}
+  .kb-x-kpi strong{display:flex;align-items:center;gap:5px;font-size:clamp(18px,6vw,32px);letter-spacing:-.05em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  .kb-x-kpi.pale strong{font-size:clamp(16px,4.4vw,23px)}
+  .kb-x-kpi strong small{font-size:10px;align-self:end;margin-bottom:4px}
+  #kb :is(.kb-x-pill,.kb-x-link,.kb-x-icon,.kb-x-row-main,.kb-x-cat,.kb-x-tag,.kb-x-review){font-family:inherit;cursor:pointer}
+  .kb-x-pills,.kb-x-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+  .kb-x-pills{margin:9px 0 12px}
+  .kb-x-pill,.kb-x-link,.kb-x-icon{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:transparent;color:#F2F0EB;border:1px solid #35353C;border-radius:99px;padding:0 11px;min-height:36px;font-size:12px;font-weight:650;text-align:left}
+  .kb-x-pill span{min-width:0;overflow-wrap:anywhere}
+  .kb-x-pill svg,.kb-x-icon svg{flex:none}
+  .kb-x-pill.on{background:#F2F0EB;color:#111;border-color:#F2F0EB}
+  .kb-x-pill.off{color:#A2A2AD;text-decoration:line-through}
+  .kb-x-link,.kb-x-icon{border:0;color:#BCBCC8}
+  .kb-x-icon{min-height:32px;min-width:32px;padding:0}
+  .kb-x-range{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:0 0 14px}
+  .kb-x-range label{display:grid;gap:5px;flex:1 1 120px;min-width:0;font-size:12px;color:#A8A8AF}
+  .kb-x-range input{width:100%;min-width:0;padding:7px;border:1px solid #35353C;border-radius:12px;background:#17171b;color-scheme:dark;color:#fff}
+  .kb-x-range [role=alert]{width:100%;font-size:12px;color:#FF836E}
+  .kb-x-review{width:100%;border:0;text-align:left}
+  .kb-x-month{margin:18px 2px 2px;font-size:12px;font-weight:700;color:#B9B9C3;text-transform:uppercase;letter-spacing:.05em}
+  .kb-x-day .kb-dia{margin-bottom:3px}
+  .kb-x-row{padding:8px 0;border-bottom:1px dashed #303038;min-width:0}
+  .kb-x-row:last-child{border-bottom:0}
+  .kb-x-row.bill{padding:8px;border:1px solid transparent;border-radius:16px;margin:5px -3px}
+  .kb-x-row.ignored{opacity:.68}
+  .kb-x-row.salary{border-left:2px solid #6AFF2A;padding-left:7px}
+  .kb-x-row-main{display:grid;grid-template-columns:36px minmax(0,1fr) auto 13px;align-items:center;gap:6px;width:100%;min-height:40px;background:transparent;border:0;color:inherit;padding:0;text-align:left}
+  .kb-x-avatar{width:36px;height:36px;display:block;background-color:var(--avatar,#1c1c20);border-radius:var(--shape,50%);background-size:19px;background-position:center;background-repeat:no-repeat}
+  .kb-x-caption{display:grid;gap:3px;min-width:0}
+  .kb-x-title{display:flex;gap:4px;align-items:center;min-width:0}
+  .kb-x-title .kb-x-bank{min-width:0;overflow-wrap:anywhere}
+  .kb-x-title>svg{flex:none}
+  .kb-x-name{font-size:14px;font-weight:700;line-height:1.18;overflow-wrap:anywhere}
+  .kb-x-sub{font-size:10px;color:#BBB9C4;line-height:1.2}
+  .kb-x-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:4px 0 0 42px}
+  .kb-x-val{font-size:clamp(11px,3.25vw,14px);font-weight:730;white-space:nowrap;font-variant-numeric:tabular-nums;color:#D1CFD6}
+  .kb-x-val.purchase{color:#FF6B5A}
+  .kb-x-val.income,.kb-x-val.salary,.kb-x-val.refund{color:#6AFF2A}
+  .kb-x-val.ignored{text-decoration:line-through}
+  .kb-x-val.bill{color:#fff}
+  .kb-x-tag,.kb-x-bank,.kb-x-cat{display:inline-flex;align-items:center;gap:4px;border:1px solid #3B3B42;border-radius:99px;padding:2px 6px;background:#19191E;color:#D6D6DE;font-size:10px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
+  .kb-x-bank>i{background:var(--bank);width:6px;height:6px;border-radius:50%;flex:none}
+  .kb-x-cat{padding:1px 6px 1px 2px;background:#222227}
+  .kb-x-cat>svg,.kb-x-tag>svg{flex:none}
+  .kb-x-tag.kind,.kb-x-tag.processing{border-color:#64512B;color:#FFDA87}
+  .kb-x-tag.installment,.kb-x-tag.merge{color:#CDBBFF;border-color:#594986;background:#251D40}
+  .kb-x-tag.atypical{color:#FF956C;border-color:#743C27}
+  .kb-x-tag.work{color:#B3CBFF;border-color:#465881}
+  .kb-x-row.salary .kb-x-tag.kind,.kb-x-row.income .kb-x-tag.kind,.kb-x-row.refund .kb-x-tag.kind{color:#AEF98A;border-color:#3E6331}
+  .kb-x-details{display:grid;gap:5px;margin:8px 0 2px 42px;padding-top:7px;border-top:1px solid #33333C}
+  .kb-x-details p,.kb-x-review-extras p{color:#C5C3CD;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+  .kb-x-details h3{font-size:12px;margin:6px 0 1px}
+  .kb-x-detail-row{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px}
+  .kb-x-detail-row>span{display:flex;align-items:center;gap:4px;min-width:0;overflow-wrap:anywhere}
+  .kb-x-actions{margin-top:5px}
+  .kb-x-review-extras{display:grid;gap:7px;margin:10px 0}
+  .kb-x-review-extras article,.kb-x-merge{background:#1C1B20;border:1px solid #3A363F;border-radius:18px;padding:12px;display:grid;gap:5px}
+  .kb-x-review-extras strong{font-size:14px}
+  .kb-x-review-extras .kb-x-actions{margin-top:2px}
+  #kb :is(.kb-x-pill,.kb-x-link,.kb-x-icon,.kb-x-cat,.kb-x-row-main,.kb-x-tag):focus-visible{outline:2px solid #B9A8FF;outline-offset:2px}
+  `;
+  document.head.appendChild(css);
 })();
 
 /* Kontar · celular: Estabelecimentos e Menu (pedido do Jay, 07/12/2026).
