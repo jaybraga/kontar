@@ -7365,8 +7365,8 @@ html.kb-app,html.kb-app body{height:100vh!important;overflow:hidden!important}
 html.kb-app body::before{display:none}
 html.kb-app #kb{position:absolute;top:0;left:0;right:0;bottom:auto;height:100vh}
 /* barra encostada embaixo, concêntrica com a tela (iPhone 15 Pro Max: cantos de ~55pt; a 8pt da borda, o canto é 55 − 8 = 47).
-   Pílula perfeita: altura = 2 × 47, os quatro cantos iguais e o conteúdo centralizado (a linha de "home" cabe na folga de baixo). */
-html.kb-app .kb-dock{--in:8px;left:8px;right:8px;bottom:8px;height:94px;padding:0 8px;border-radius:47px}
+   A barra mantém os quatro cantos iguais e uma folga para os cantos da tela. */
+html.kb-app .kb-dock{--in:7px;left:12px;right:12px;bottom:12px;height:78px;padding:0 7px;border-radius:39px}
 #kb{position:fixed;inset:0;z-index:9000;background:#000;color:#F2F0EB;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;overflow:hidden}
 :where(#kb) *{box-sizing:border-box;margin:0;padding:0}:where(#kb) svg{display:block;flex:none}:where(#kb) a{color:inherit;text-decoration:none;cursor:pointer}
 :where(#kb) input{font:inherit;color:inherit;background:none;border:0;outline:0;min-width:0;flex:1;font-size:16px}
@@ -7401,7 +7401,7 @@ html.k-load .kb-sb{display:none}
 .kb-bolha{position:absolute;left:0;top:var(--in,5px);bottom:var(--in,5px);border-radius:99px;background:rgba(255,255,255,.09);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.1);pointer-events:none}
 .kb-dock a.on{color:#F2F0EB}
 .kb-dock em{position:absolute;top:1px;left:50%;margin-left:5px;font-style:normal;font-size:10px;font-weight:900;color:#000;background:#F2C14E;border-radius:99px;min-width:17px;height:17px;padding:0 4px;display:flex;align-items:center;justify-content:center}
-.kb-dock .kb-scanb{width:64px;height:64px;margin:0 auto;border-radius:50%;background:#5B3DF5;color:#fff;justify-content:center}
+.kb-dock .kb-scanb{width:64px;height:56px;margin:0 auto;border-radius:28px;background:#5B3DF5;color:#fff;justify-content:center}
 /* início */
 .kb-tk{background:#F2F0EB;color:#111;border-radius:26px;padding:15px 18px 14px;margin-top:6px;-webkit-mask:radial-gradient(circle 9px at 0 62%,transparent 98%,#000),radial-gradient(circle 9px at 100% 62%,transparent 98%,#000);-webkit-mask-composite:source-in;mask-composite:intersect}
 .kb-tk .l{display:flex;align-items:center;gap:10px;font-size:10px;font-weight:800;letter-spacing:.1em;color:#55555A}.kb-tk .l s{flex:1;border-top:1px dashed #B9B7B0}
@@ -8102,7 +8102,7 @@ html.k-load .kb-sb{display:none}
   const U = B._u, { S, esc, I, brl, sinal, ddmm, MES, desenha, aviso } = U;
   const defaults = () => ({ p: '3m', k: null, c: null, q: '', nc: null, rg: null });
   let filters = defaults(), request = null, version, failure = '', timer;
-  let expanded = null, range = null, reviewBusy = false, showAuto = false, autoRows = null;
+  let expanded = null, range = null, filtersOpen = false, reviewBusy = false, showAuto = false, autoRows = null;
   const periods = [
     { v: '3m', n: 'Últimos 3 meses' }, { v: 'mes', n: 'Este mês' },
     { v: 'ant', n: 'Mês passado' }, { v: '7d', n: 'Últimos 7 dias' },
@@ -8232,7 +8232,10 @@ html.k-load .kb-sb{display:none}
       'kb-x-pill' + ((key === 'p' ? filters.p !== '3m' : filters[key]) ? ' on' : ''), 'aria-haspopup="listbox"');
     return '<div class="kb-x-filters" data-fl="x-filters"><label class="kb-busca">' + I('search', 18) + '<input data-in="xq" value="'
       + esc(filters.q) + '" aria-label="Buscar estabelecimento" placeholder="Buscar estabelecimento" enterkeyhint="search">'
-      + (filters.q ? button('xclearq', I('x', 15), null, 'kb-x-icon', 'aria-label="Limpar busca"') : '') + '</label><div class="kb-x-pills">'
+      + (filters.q ? button('xclearq', I('x', 15), null, 'kb-x-icon', 'aria-label="Limpar busca"') : '') + '</label>'
+      + button('xtogglefilters', I('bars', 15) + 'Filtros' + (changed() ? '<i class="kb-x-filter-dot"></i>' : '') + I('down', 13), null,
+        'kb-x-filter-toggle', 'aria-expanded="' + filtersOpen + '"')
+      + (filtersOpen ? '<div class="kb-x-filter-body" data-fl="x-filter-body"><div class="kb-x-pills">'
       + pill('p', 'cal', '') + pill('k', 'card', 'Cartões e contas') + pill('c', 'tag', 'Categorias')
       + button('xinternal', I('swap', 15) + 'Movimentações', null, 'kb-x-pill' + (filters.nc ? ' off' : ''),
         'aria-pressed="' + !filters.nc + '" aria-label="Mostrar movimentações, faturas pagas e ignorados"')
@@ -8241,7 +8244,7 @@ html.k-load .kb-sb{display:none}
       + (range ? '<form class="kb-x-range" onsubmit="return false"><label>De<input type="date" data-in="xfrom" value="' + esc(range.from) + '"></label>'
         + '<label>Até<input type="date" data-in="xto" value="' + esc(range.to) + '"></label>'
         + button('xrangeapply', 'Aplicar', null, 'kb-x-pill on') + (range.error ? '<span role="alert">' + esc(range.error) + '</span>' : '') + '</form>' : '')
-      + '</div>';
+      + '</div>' : '') + '</div>';
   }
   const nameFromCat = id => KD.M.catById[id]?.nome;
   const catChip = (n, action, id) => {
@@ -8323,8 +8326,8 @@ html.k-load .kb-sb{display:none}
     return '<article class="kb-x-row ' + kind + (marked ? ' kb-acha' : '') + '" id="kb-x-' + esc(r.id) + '"' + css + '>'
       + button('xexpand', icon + '<span class="kb-x-caption"><span class="kb-x-title">' + title + '</span>' + sub + '</span>'
         + '<span class="kb-x-right">' + titleTags + signed(o.v, kind) + I(open ? 'x' : 'down', 13) + '</span>', r.id, 'kb-x-row-main', 'aria-expanded="' + open + '"')
-      + '<div class="kb-x-row-meta">' + (ordinary ? catChip(cat, 'xcat', r.id) : '') + bankChip(o.k)
-      + tags + '</div>' + (open ? details(r, kind, pc, o) : '') + '</article>';
+      + '<div class="kb-x-row-meta"><div class="kb-x-row-tags">' + bankChip(o.k) + tags + '</div>'
+      + (ordinary ? catChip(cat, 'xcat', r.id) : '') + '</div>' + (open ? details(r, kind, pc, o) : '') + '</article>';
   }
 
   function days(data) {
@@ -8421,6 +8424,7 @@ html.k-load .kb-sb{display:none}
     if (!key.startsWith('x')) return false;
     const r = ['xcat', 'xwork', 'xplace', 'xhistory', 'xmerge', 'xunmerge', 'xmergeyes', 'xmergeno'].includes(key) ? U.acha(value) : null;
     switch (key) {
+      case 'xtogglefilters': filtersOpen = !filtersOpen; if (!filtersOpen) range = null; desenha(false); break;
       case 'xpick': picker(value, anchor); break;
       case 'xmore': if (!request) load(true); break;
       case 'xretry': load(!!S.xt); break;
@@ -8520,6 +8524,10 @@ html.k-load .kb-sb{display:none}
   .kb-x-kpi strong small{font-size:10px;align-self:end;margin-bottom:4px}
   #kb :is(.kb-x-pill,.kb-x-link,.kb-x-icon,.kb-x-row-main,.kb-x-cat,.kb-x-tag,.kb-x-review){font-family:inherit;cursor:pointer}
   .kb-x-pills,.kb-x-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+  .kb-x-filter-toggle{display:inline-flex;align-items:center;gap:7px;margin:9px 0 4px;padding:0 13px;min-height:36px;border:1px solid #3A3A40;border-radius:99px;background:#111114;color:#F2F0EB;font:600 12px inherit;cursor:pointer}
+  .kb-x-filter-toggle[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+  .kb-x-filter-toggle svg:last-child{transition:transform .3s ease}
+  .kb-x-filter-dot{width:7px;height:7px;border-radius:50%;background:#B9A8FF}
   .kb-x-pills{margin:9px 0 12px}
   .kb-x-pill,.kb-x-link,.kb-x-icon{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:transparent;color:#F2F0EB;border:1px solid #35353C;border-radius:99px;padding:0 11px;min-height:36px;font-size:12px;font-weight:650;text-align:left}
   .kb-x-pill span{min-width:0;overflow-wrap:anywhere}
@@ -8549,7 +8557,7 @@ html.k-load .kb-sb{display:none}
   .kb-x-title>svg{flex:none}
   .kb-x-name{font-size:14px;font-weight:700;line-height:1.18;overflow-wrap:anywhere}
   .kb-x-sub{font-size:10px;color:#BBB9C4;line-height:1.2}
-  .kb-x-row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:4px 0 0 42px}
+  .kb-x-row-meta{display:flex;align-items:flex-start;gap:12px;margin:8px 0 0;min-width:0}.kb-x-row-tags{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:1;min-width:0}.kb-x-row-meta>.kb-x-cat{margin-left:auto;flex:none;max-width:45%;white-space:normal;text-align:left;overflow-wrap:anywhere}
   .kb-x-val{font-size:clamp(11px,3.25vw,14px);font-weight:730;white-space:nowrap;font-variant-numeric:tabular-nums;color:#D1CFD6}
   .kb-x-val.purchase{color:#FF6B5A}
   .kb-x-val.income,.kb-x-val.salary,.kb-x-val.refund{color:#6AFF2A}
