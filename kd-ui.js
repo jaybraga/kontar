@@ -7027,7 +7027,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     const antes = anima ? null : fotos();   // posições e classes de antes, para animar a troca (flip)
     di = 0;
     let h;
-    try { h = S.tela === 'extrato' ? B.extrato.tela() : S.tela === 'revisar' ? B.tx.revisar() : S.tela === 'tx' && S.ed ? B.tx.tela() : S.tela === 'scan' ? scan() : S.tela === 'estab' && B.mais ? B.mais.estab() : S.tela === 'menu' && B.mais ? B.mais.menu() : inicio(); }
+    try { h = S.tela === 'extrato' ? B.extrato.tela() : S.tela === 'xfiltros' ? B.extrato.filtros() : S.tela === 'revisar' ? B.tx.revisar() : S.tela === 'tx' && S.ed ? B.tx.tela() : S.tela === 'scan' ? scan() : S.tela === 'estab' && B.mais ? B.mais.estab() : S.tela === 'menu' && B.mais ? B.mais.menu() : inicio(); }
     catch (e) { console.error('[kontar] celular', e); h = '<div class="kb-tela"><div class="kb-rolo"><div class="kb-vazio">Algo deu errado nesta tela.<br><a class="kb-link" data-k="tela" data-v="inicio">Voltar ao início</a></div></div></div>' + dock(''); }
     // abertura "Staggered Delayed": se a tela for redesenhada no meio dela, continua de onde estava (atraso negativo)
     const agora = performance.now(); if (anima) B._t0 = agora; const dt = agora - (B._t0 || -9e9), indo = dt < 1800;
@@ -8102,7 +8102,7 @@ html.k-load .kb-sb{display:none}
   const U = B._u, { S, esc, I, brl, sinal, ddmm, MES, desenha, aviso } = U;
   const defaults = () => ({ p: '3m', k: null, c: null, q: '', nc: null, rg: null });
   let filters = defaults(), request = null, version, failure = '', timer;
-  let expanded = null, range = null, filtersOpen = false, reviewBusy = false, showAuto = false, autoRows = null;
+  let expanded = null, range = null, searchMoved = false, reviewBusy = false, showAuto = false, autoRows = null;
   const periods = [
     { v: '3m', n: 'Últimos 3 meses' }, { v: 'mes', n: 'Este mês' },
     { v: 'ant', n: 'Mês passado' }, { v: '7d', n: 'Últimos 7 dias' },
@@ -8227,25 +8227,26 @@ html.k-load .kb-sb{display:none}
     return r ? r.a + '–' + r.b + ' ' + MES[r.mi % 12].slice(0, 3) : 'Intervalo';
   };
   const rangeValue = (mi, day) => Math.floor(mi / 12) + '-' + String(mi % 12 + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-  function filterBar() {
+  function filterBar(reviewCount) {
+    return '<div class="kb-x-filters" data-fl="x-filters"><label class="kb-busca">' + I('search', 18)
+      + '<input data-in="xq" value="' + esc(filters.q) + '" aria-label="Buscar estabelecimento" placeholder="Buscar estabelecimento" enterkeyhint="search">'
+      + (filters.q ? button('xclearq', I('x', 15), null, 'kb-x-icon', 'aria-label="Limpar busca"') : '') + '</label>'
+      + button('xopenfilters', I('bars', 20) + (changed() ? '<i class="kb-x-filter-dot"></i>' : ''), null, 'kb-x-tool', 'aria-label="Abrir filtros"')
+      + button('xopenreview', I('swap', 20) + (reviewCount ? '<i class="kb-x-count">' + (reviewCount > 99 ? '99+' : reviewCount) + '</i>' : ''), null, 'kb-x-tool review', 'aria-label="Pra revisar: ' + reviewCount + '"')
+      + '</div>';
+  }
+  X.filtros = () => {
     const pill = (key, icon, fallback) => button('xpick', I(icon, 15) + '<span>' + esc(label(key, filters[key]) || fallback) + '</span>' + I('down', 13), key,
       'kb-x-pill' + ((key === 'p' ? filters.p !== '3m' : filters[key]) ? ' on' : ''), 'aria-haspopup="listbox"');
-    return '<div class="kb-x-filters" data-fl="x-filters"><label class="kb-busca">' + I('search', 18) + '<input data-in="xq" value="'
-      + esc(filters.q) + '" aria-label="Buscar estabelecimento" placeholder="Buscar estabelecimento" enterkeyhint="search">'
-      + (filters.q ? button('xclearq', I('x', 15), null, 'kb-x-icon', 'aria-label="Limpar busca"') : '') + '</label>'
-      + button('xtogglefilters', I('bars', 15) + 'Filtros' + (changed() ? '<i class="kb-x-filter-dot"></i>' : '') + I('down', 13), null,
-        'kb-x-filter-toggle', 'aria-expanded="' + filtersOpen + '"')
-      + (filtersOpen ? '<div class="kb-x-filter-body" data-fl="x-filter-body"><div class="kb-x-pills">'
-      + pill('p', 'cal', '') + pill('k', 'card', 'Cartões e contas') + pill('c', 'tag', 'Categorias')
-      + button('xinternal', I('swap', 15) + 'Movimentações', null, 'kb-x-pill' + (filters.nc ? ' off' : ''),
-        'aria-pressed="' + !filters.nc + '" aria-label="Mostrar movimentações, faturas pagas e ignorados"')
+    return '<div class="kb-tela kb-x-screen"><div class="kb-rolo"><div class="kb-hd"><span class="kb-round" data-k="tela" data-v="extrato" aria-label="Voltar">' + I('back') + '</span><b>Filtros</b><span style="width:42px"></span></div>'
+      + '<div class="kb-x-pills">' + pill('p', 'cal', '') + pill('k', 'card', 'Cartões e contas') + pill('c', 'tag', 'Categorias')
+      + button('xinternal', I('swap', 15) + 'Movimentações', null, 'kb-x-pill' + (filters.nc ? ' off' : ''), 'aria-pressed="' + !filters.nc + '"')
       + button('xrange', I('cal', 15) + esc(rangeLabel()), null, 'kb-x-pill' + (filters.rg ? ' on' : ''), 'aria-expanded="' + !!range + '"')
       + (changed() ? button('xclear', 'Limpar filtros', null, 'kb-x-link') : '') + '</div>'
-      + (range ? '<form class="kb-x-range" onsubmit="return false"><label>De<input type="date" data-in="xfrom" value="' + esc(range.from) + '"></label>'
-        + '<label>Até<input type="date" data-in="xto" value="' + esc(range.to) + '"></label>'
+      + (range ? '<form class="kb-x-range" onsubmit="return false"><label>De<input type="date" data-in="xfrom" value="' + esc(range.from) + '"></label><label>Até<input type="date" data-in="xto" value="' + esc(range.to) + '"></label>'
         + button('xrangeapply', 'Aplicar', null, 'kb-x-pill on') + (range.error ? '<span role="alert">' + esc(range.error) + '</span>' : '') + '</form>' : '')
-      + '</div>' : '') + '</div>';
-  }
+      + button('tela', 'Ver lançamentos', 'extrato', 'kb-x-done') + '</div></div>';
+  };
   const nameFromCat = id => KD.M.catById[id]?.nome;
   const catChip = (n, action, id) => {
     const content = B.tx._cat.dot(n, 18) + esc(n);
@@ -8353,15 +8354,13 @@ html.k-load .kb-sb{display:none}
     const data = S.xt;
     if (!data && !failure && !request) load();
     const reviewCount = data ? B.tx.pend(data.pend).length + data.auto.length + data.sug.length : B.tx.pend().length;
-    const review = reviewCount ? '<div ' + U.s() + ' data-fl="x-rev"><button type="button" class="kb-aviso kb-x-review" data-k="tela" data-v="revisar"><span>'
-      + I('swap', 18) + '</span>' + reviewCount + ' pra revisar' + I('chev') + '</button></div>' : '';
     const loadState = failure ? '<div class="kb-vazio" role="status">' + esc(failure)
       + button('xretry', 'Tentar de novo', null, 'kb-x-link') + '</div>'
       : !data ? '<div class="kb-vazio" role="status">Carregando…</div>'
       : !data.rows.length ? '<div class="kb-vazio">Nenhum lançamento com estes filtros.</div>'
       : data.fim ? '' : '<div class="kb-vazio">' + button('xmore', 'Carregar mais', null, 'kb-x-link') + '</div>';
     return '<div class="kb-tela"><div class="kb-rolo"><div ' + U.s() + '><h2 class="kb-h2">Extrato</h2></div>'
-      + summary(data) + '<div ' + U.s() + '>' + filterBar() + '</div>' + review + (data?.rows.length ? days(data) : '') + loadState + '</div></div>' + U.dock('extrato');
+      + summary(data) + '<div ' + U.s() + '>' + filterBar(reviewCount) + '</div>' + (data?.rows.length ? days(data) : '') + loadState + '</div></div>' + U.dock('extrato');
   };
 
   X.revisao = () => {
@@ -8424,7 +8423,19 @@ html.k-load .kb-sb{display:none}
     if (!key.startsWith('x')) return false;
     const r = ['xcat', 'xwork', 'xplace', 'xhistory', 'xmerge', 'xunmerge', 'xmergeyes', 'xmergeno'].includes(key) ? U.acha(value) : null;
     switch (key) {
-      case 'xtogglefilters': filtersOpen = !filtersOpen; if (!filtersOpen) range = null; desenha(false); break;
+      case 'xopenfilters':
+      case 'xopenreview': {
+        const rect = anchor.getBoundingClientRect();
+        U.vai(key === 'xopenfilters' ? 'xfiltros' : 'revisar');
+        const screen = document.querySelector('#kb .kb-tela');
+        if (screen && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const end = screen.getBoundingClientRect();
+          const x = rect.left + rect.width / 2 - (end.left + end.width / 2);
+          const y = rect.top + rect.height / 2 - (end.top + end.height / 2);
+          screen.animate([{ transform: 'translate(' + x + 'px,' + y + 'px) scale(' + rect.width / end.width + ',' + rect.height / end.height + ')', opacity: .45, borderRadius: '48px' }, { transform: 'none', opacity: 1, borderRadius: '0px' }], { duration: 420, easing: 'cubic-bezier(.65,0,.35,1)' });
+        }
+        break;
+      }
       case 'xpick': picker(value, anchor); break;
       case 'xmore': if (!request) load(true); break;
       case 'xretry': load(!!S.xt); break;
@@ -8501,8 +8512,14 @@ html.k-load .kb-sb{display:none}
   X.digita = (key, target) => {
     if (key !== 'xq') return;
     filters.q = target.value;
+    if (filters.q && !searchMoved) {
+      searchMoved = true;
+      const bar = target.closest('.kb-x-filters'), scroll = target.closest('.kb-rolo');
+      if (bar && scroll) scroll.scrollTo({ top: scroll.scrollTop + bar.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 12, behavior: 'smooth' });
+    }
+    if (!filters.q) searchMoved = false;
     clearTimeout(timer);
-    timer = setTimeout(() => reload(true), 280);
+    timer = setTimeout(() => reload(false), 280);
   };
   X.muda = (key, target) => {
     if (!range || (key !== 'xfrom' && key !== 'xto')) return false;
@@ -8512,6 +8529,15 @@ html.k-load .kb-sb{display:none}
 
   const css = document.createElement('style');
   css.textContent = `
+  .kb-x-filters{display:flex;align-items:center;gap:8px}
+  .kb-x-filters .kb-busca{flex:1;min-width:0;margin:0}
+  .kb-x-tool{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid #3A3A40;border-radius:50%;background:#161619;color:#F2F0EB;cursor:pointer}
+  .kb-x-tool.review{background:#F2C14E;color:#111;border-color:#F2C14E}
+  .kb-x-count{position:absolute;right:-3px;top:-4px;border-radius:99px;background:#111;color:#F2C14E;font:700 9px Helvetica;padding:2px 4px;font-style:normal}
+  .kb-x-filter-dot{position:absolute;right:3px;top:3px}
+  .kb-x-screen{background:#000;z-index:7;transform-origin:center}
+  .kb-x-screen .kb-x-pills{margin-top:24px}
+  .kb-x-done{width:100%;min-height:52px;border:0;border-radius:99px;background:#F2F0EB;color:#111;font-size:15px;font-weight:700;margin-top:22px}
   .kb-x-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
   .kb-x-kpi{min-width:0;display:grid;align-content:start;gap:4px;padding:13px;border-radius:22px;background:#20242d;color:#fff}
   .kb-x-kpi.purple{background:var(--k-grad-roxo,linear-gradient(110deg,#5B3DF5,#4400B3))}
