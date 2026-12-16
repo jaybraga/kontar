@@ -5083,7 +5083,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   'use strict';
   const KD = window.KD, AT = (KD.ofAt = {});
   const FG = '#F2F0EB', MU = '#8A8A90', GR = '#6AFF2A', EE = 'cubic-bezier(.65,0,.35,1)';
-  const MP = 'https://meu.pluggy.ai/connections';
+  const MP = 'https://passport.pluggy.ai/connections';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const REF = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" style="display:block;flex:none"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>';
   const SAI = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
@@ -5128,7 +5128,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     }).join('') + '</div>';
   }
   function miolo() {
-    const ext = AT.ext(), n = cx.length, ult = cx.reduce((a, c) => (!a || (c.ultima && c.ultima > a) ? c.ultima : a), null);
+    const ext = AT.ext() && /^1\.(?:[2-9]|\d\d)/.test(AT.ext()), n = cx.length, ult = cx.reduce((a, c) => (!a || (c.ultima && c.ultima > a) ? c.ultima : a), null);
     const feitos = esp ? esp.feitos.size : 0;
     let tit, sub, dir;
     if (esp && esp.modo === 'janela') {
@@ -5186,7 +5186,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   /* ---------- botão ---------- */
   function atualizar() {
     if (KD.isDemo && KD.isDemo()) { KD.fontes && KD.fontes.aviso('Conta de demonstração: o Open Finance aqui é simulado.'); return; }
-    if (AT.ext()) { window.postMessage({ kontar: 'atualizar' }, location.origin); espera('ext'); return; }
+    if (AT.ext() && /^1\.(?:[2-9]|\d\d)/.test(AT.ext())) { window.postMessage({ kontar: 'atualizar' }, location.origin); espera('ext'); return; }
     window.open(MP, 'kontar-meupluggy'); espera('janela');
   }
   window.addEventListener('message', ev => {
@@ -5245,7 +5245,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
   }
   function testa() {
     const r = document.querySelector('[data-ext-res]'); if (!r) return; const v = AT.ext();
-    r.style.opacity = '0'; setTimeout(() => { const rem = document.documentElement.getAttribute('data-kontar-ext-remoto'), antiga = v && !/^1\.(?:[1-9]|\d\d)/.test(v), sem = v && !antiga && rem === '0';
+    r.style.opacity = '0'; setTimeout(() => { const rem = document.documentElement.getAttribute('data-kontar-ext-remoto'), antiga = v && !/^1\.(?:[2-9]|\d\d)/.test(v), sem = v && !antiga && rem === '0';
       r.textContent = !v ? 'Ainda não encontrei. Confira os passos 3 e 4 e recarregue esta página.' : antiga ? 'Extensão antiga (versão ' + v + '). Baixe de novo no passo 1 e recarregue ela: é a última vez, depois ela se atualiza pelo site.' : sem ? 'Extensão ativa (versão ' + v + '), mas falta o passo 5: sem ele, as melhorias não chegam sozinhas.' : '✓ Extensão ativa (versão ' + v + '), atualizando pelo site'; r.style.color = v && !antiga && !sem ? GR : '#FFC24A'; r.style.opacity = '1'; }, 180);
   }
 
@@ -8245,8 +8245,8 @@ html.k-load .kb-sb{display:none}
   }
   const nameFromCat = id => KD.M.catById[id]?.nome;
   const catChip = (n, action, id) => {
-    const content = B.tx._cat.dot(n, 17) + esc(n);
-    return action ? button(action, content + I('down', 11), id, 'kb-x-cat', 'aria-label="Trocar categoria: ' + esc(n) + '"') : '<span class="kb-x-cat">' + content + '</span>';
+    const content = B.tx._cat.dot(n, 18) + esc(n);
+    return action ? button(action, content + I('down', 11), id, 'kb-x-cat', 'style="--cat:' + esc(U.catCor(n)) + '" aria-label="Trocar categoria: ' + esc(n) + '"') : '<span class="kb-x-cat">' + content + '</span>';
   };
   const bankChip = (n, dotOnly = false) => {
     if (!n || n === '—') return '';
@@ -8305,13 +8305,14 @@ html.k-load .kb-sb{display:none}
     const tags = [
       o.t && tag(o.t, 'method'),
       typeTag && tag(typeTag, 'kind'),
-      o.pcOn && tag(pc.lbl, 'installment', I('card', 12)),
-      r.mescla && tag(r.mconf ? 'Mescla pra conferir' : 'Mesclado', 'merge', KD.MESCLA_SVG(11)),
-      r.sub && tag('Assinatura'), r.proc && tag('Processando', 'processing'),
-      o.iofOn && tag('IOF'), r.atyp && tag('Fora do comum', 'atypical'),
-      KD.comp.state.alt?.[r.e] && tag('Sempre perguntar'),
+
+      r.sub && tag('Assinatura', 'subscription'), r.proc && tag('Processando', 'processing'),
+      o.iofOn && tag('IOF', 'iof'), r.atyp && tag('Fora do comum', 'atypical', '<i>ϟ</i>'),
+      KD.comp.state.alt?.[r.e] && tag('Sempre alterna', 'always', I('swap', 10)),
       r.trab && button('xwork', 'Trabalho ' + I('x', 11), r.id, 'kb-x-tag work', 'aria-label="Remover marca de trabalho"')
     ].filter(Boolean).join('');
+    const titleTags = (o.pcOn ? tag(pc.lbl, 'installment', I('card', 11)) : '')
+      + (r.mescla ? tag(r.mconf ? 'Mescla pra conferir' : '', 'merge', KD.MESCLA_SVG(11)) : '');
     const marked = S.xAcha?.id === r.id && Date.now() < S.xAcha.ate;
     const css = kind === 'bill' && o.hl ? ' style="background:' + esc(o.hl) + '"' : '';
     const sub = o.subOn ? '<span class="kb-x-sub">' + esc(r.xtra?.rd ? o.subTxt.replace(/clique pra (fechar|ver dia a dia)/, 'dia a dia') : o.subTxt) + '</span>' : '';
@@ -8321,7 +8322,7 @@ html.k-load .kb-sb{display:none}
     }
     return '<article class="kb-x-row ' + kind + (marked ? ' kb-acha' : '') + '" id="kb-x-' + esc(r.id) + '"' + css + '>'
       + button('xexpand', icon + '<span class="kb-x-caption"><span class="kb-x-title">' + title + '</span>' + sub + '</span>'
-        + signed(o.v, kind) + I(open ? 'x' : 'down', 13), r.id, 'kb-x-row-main', 'aria-expanded="' + open + '"')
+        + '<span class="kb-x-right">' + titleTags + signed(o.v, kind) + I(open ? 'x' : 'down', 13) + '</span>', r.id, 'kb-x-row-main', 'aria-expanded="' + open + '"')
       + '<div class="kb-x-row-meta">' + (ordinary ? catChip(cat, 'xcat', r.id) : '') + bankChip(o.k)
       + tags + '</div>' + (open ? details(r, kind, pc, o) : '') + '</article>';
   }
@@ -8539,8 +8540,9 @@ html.k-load .kb-sb{display:none}
   .kb-x-row.bill{padding:8px;border:1px solid transparent;border-radius:16px;margin:5px -3px}
   .kb-x-row.ignored{opacity:.68}
   .kb-x-row.salary{border-left:2px solid #6AFF2A;padding-left:7px}
-  .kb-x-row-main{display:grid;grid-template-columns:36px minmax(0,1fr) auto 13px;align-items:center;gap:6px;width:100%;min-height:40px;background:transparent;border:0;color:inherit;padding:0;text-align:left}
+  .kb-x-row-main{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:6px;width:100%;min-height:40px;background:transparent;border:0;color:inherit;padding:0;text-align:left}
   .kb-x-avatar{width:36px;height:36px;display:block;background-color:var(--avatar,#1c1c20);border-radius:var(--shape,50%);background-size:19px;background-position:center;background-repeat:no-repeat}
+  .kb-x-right{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;max-width:150px}
   .kb-x-caption{display:grid;gap:3px;min-width:0}
   .kb-x-title{display:flex;gap:4px;align-items:center;min-width:0}
   .kb-x-title .kb-x-bank{min-width:0;overflow-wrap:anywhere}
@@ -8553,15 +8555,22 @@ html.k-load .kb-sb{display:none}
   .kb-x-val.income,.kb-x-val.salary,.kb-x-val.refund{color:#6AFF2A}
   .kb-x-val.ignored{text-decoration:line-through}
   .kb-x-val.bill{color:#fff}
-  .kb-x-tag,.kb-x-bank,.kb-x-cat{display:inline-flex;align-items:center;gap:4px;border:1px solid #3B3B42;border-radius:99px;padding:2px 6px;background:#19191E;color:#D6D6DE;font-size:10px;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
-  .kb-x-bank>i{background:var(--bank);width:6px;height:6px;border-radius:50%;flex:none}
-  .kb-x-cat{padding:1px 6px 1px 2px;background:#222227}
+  .kb-x-tag,.kb-x-bank,.kb-x-cat{display:inline-flex;align-items:center;gap:5px;border-radius:9999px;white-space:nowrap;font-weight:700}
+  .kb-x-bank{font-size:13px;color:#D8D6E4;font-weight:600}
+  .kb-x-bank>i{background:var(--bank);width:8px;height:8px;border-radius:50%;flex:none}
+  .kb-x-cat{padding:4px 9px 4px 4px;border:1px solid var(--cat,#777);background:transparent;color:var(--cat,#ddd);font-size:12.5px}
   .kb-x-cat>svg,.kb-x-tag>svg{flex:none}
-  .kb-x-tag.kind,.kb-x-tag.processing{border-color:#64512B;color:#FFDA87}
-  .kb-x-tag.installment,.kb-x-tag.merge{color:#CDBBFF;border-color:#594986;background:#251D40}
-  .kb-x-tag.atypical{color:#FF956C;border-color:#743C27}
-  .kb-x-tag.work{color:#B3CBFF;border-color:#465881}
-  .kb-x-row.salary .kb-x-tag.kind,.kb-x-row.income .kb-x-tag.kind,.kb-x-row.refund .kb-x-tag.kind{color:#AEF98A;border-color:#3E6331}
+  .kb-x-tag{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;padding:1px 7px;color:#B4B4BA;border:1px solid #55555C}
+  .kb-x-tag.method{padding:3px 8px;border-color:#3A3A40;color:#9A9AA3;letter-spacing:.1em}
+  .kb-x-tag.kind{height:24px;padding:0 10px;background:#1C1C20;border-color:#2A2A2F;font-size:11.5px;letter-spacing:0;text-transform:none;color:#9A9AA3}
+  .kb-x-tag.installment{height:20px;padding:0 8px;background:#1D1840;border-color:#3B2F80;color:#B9A8FF;font-size:11px;font-weight:800;letter-spacing:0}
+  .kb-x-tag.merge{width:22px;height:22px;padding:0;justify-content:center;border-color:currentColor;opacity:.55}
+  .kb-x-tag.merge:not(:has(svg:only-child)){width:auto;padding:0 7px}
+  .kb-x-tag.subscription{border:0;background:#1C1C20;color:#9A9AA3;padding:2px 7px}
+  .kb-x-tag.atypical{padding:3px 9px 3px 3px;border:0;background:linear-gradient(100deg,#FF9A3D,#F2301F);color:#140600;font-size:10px}
+  .kb-x-tag.atypical i{width:16px;height:16px;border-radius:50%;background:#000;color:#FF7A2A;display:grid;place-items:center;font-style:normal}
+  .kb-x-tag.always{border:1px dashed #3A3A40;color:#9A9AA3;padding:2px 7px}
+  .kb-x-tag.work{border-color:#6A4BFF;color:#B9A8FF}
   .kb-x-details{display:grid;gap:5px;margin:8px 0 2px 42px;padding-top:7px;border-top:1px solid #33333C}
   .kb-x-details p,.kb-x-review-extras p{color:#C5C3CD;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
   .kb-x-details h3{font-size:12px;margin:6px 0 1px}

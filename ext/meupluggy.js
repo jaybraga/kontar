@@ -1,23 +1,38 @@
-/* Kontar · receita do MeuPluggy (servida pelo site em /ext/meupluggy.js; a extensão 1.1+ busca a cada atualização).
-   Roda DENTRO da página meu.pluggy.ai/connections (mundo da página, pra usar o roteador do site): entra em cada conexão,
-   clica em "Atualizar" e espera o MeuPluggy abrir/fechar a janelinha dele. Devolve { login, ok, falha, total }.
-   Mudou algo no MeuPluggy? É só mexer aqui e publicar o site: a extensão pega na próxima vez, sem reinstalar.
-   A extensão guarda uma cópia (atualizaTudo, em extensao/background.js) que só é usada se esta não puder rodar. */
+/* Atualização das conexões no Pluggy Passport, uma por vez. */
 (async () => {
-  const S = ms => new Promise(r => setTimeout(r, ms));
-  for (let i = 0; i < 40 && !(window.next && window.next.router && document.querySelector('a[href*="/connections/"]')); i++) await S(250);
-  const R = window.next && window.next.router;
-  const ids = [...new Set([...document.querySelectorAll('a[href*="/connections/"]')].map(a => a.getAttribute('href')))];
-  if (!R || !ids.length) return { login: true, ok: [], falha: [], total: 0 };
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const cards = () => [...document.querySelectorAll('button.group[aria-expanded][aria-label]')];
+  for (let i = 0; i < 80 && !cards().length; i++) await wait(250);
+  const list = cards().map(button => ({ label: button.getAttribute('aria-label'), name: (button.getAttribute('aria-label') || '').split(',')[0] }));
+  if (!list.length) return { login: true, ok: [], falha: [], total: 0 };
   const ok = [], falha = [];
-  for (const href of ids) {
-    await R.push(href); let b = null;
-    for (let i = 0; i < 60 && !b; i++) { await S(250); b = [...document.querySelectorAll('button')].find(x => /^(Atualizar|Update)$/i.test(x.textContent.trim()) && !x.disabled); }
-    await S(600); const nome = (document.title || '').split(' — ')[0];
-    if (!b) { falha.push(nome); continue; }
-    const n0 = document.querySelectorAll('iframe').length; b.click(); const t0 = Date.now(); let abriu = false;
-    while (Date.now() - t0 < 60000) { await S(300); const n = document.querySelectorAll('iframe').length; if (n > n0) abriu = true; else if (abriu) break; }
-    (abriu ? ok : falha).push(nome); await S(500);
+  for (const item of list) {
+    const card = cards().find(button => button.getAttribute('aria-label') === item.label);
+    if (!card) { falha.push(item.name); continue; }
+    if (card.getAttribute('aria-expanded') !== 'true') card.click();
+    let area, button;
+    for (let i = 0; i < 40 && !button; i++) {
+      area = document.getElementById(card.getAttribute('aria-controls'));
+      button = area && [...area.querySelectorAll('button')].find(el => /^(Atualizar|Update)$/i.test(el.textContent.trim()) && !el.disabled);
+      if (!button) await wait(250);
+    }
+    if (!button) { falha.push(item.name); continue; }
+    const oldFrames = new Set(document.querySelectorAll('iframe'));
+    button.click();
+    let frame = null;
+    for (let i = 0; i < 60 && !frame; i++) {
+      await wait(250);
+      frame = [...document.querySelectorAll('iframe')].find(el => !oldFrames.has(el) && el.title === 'Pluggy' && el.name.startsWith('__zoid__pluggy_connect_widget__'));
+    }
+    if (!frame) { falha.push(item.name); continue; }
+    let closed = false;
+    for (let i = 0; i < 240; i++) {
+      await wait(500);
+      if (!frame.isConnected) { closed = true; break; }
+    }
+    if (!closed) { falha.push(item.name); break; }
+    ok.push(item.name);
+    if (card.isConnected && card.getAttribute('aria-expanded') === 'true') card.click();
   }
-  return { login: false, ok, falha, total: ids.length, receita: 1 };
+  return { login: false, ok, falha, total: list.length, receita: 2 };
 })()
