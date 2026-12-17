@@ -7052,7 +7052,7 @@ var KDMorph=(()=>{var Ot=Object.defineProperty;var te=Object.getOwnPropertyDescr
     bolha();
     if (B.home && S.tela === 'inicio') B.home.pinta();
     if (antes) flip(antes, indo);
-    if (foco) { const el = root.querySelector('[data-in="' + foco + '"]'); if (el && el.type !== 'file') { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } }
+    if (foco) { const el = root.querySelector('[data-in="' + foco + '"]'); if (el && el.type !== 'file') { el.focus({ preventScroll: true }); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } }
     if (S.tela === 'scan') camLiga(); else camDesliga();
   }
   /* Troca animada sem trocar o jeito de desenhar: cada peça com data-fl é fotografada antes e comparada depois.
@@ -8552,6 +8552,7 @@ html.k-load .kb-sb{display:none}
   const css = document.createElement('style');
   css.textContent = `
   #kb[data-kb-morph] .kb-tela .kb-rolo,#kb[data-kb-morph] .kb-dock{visibility:hidden}
+  .kb-rolo:has(.kb-x-filters .kb-x-icon) .kb-refresh-content{min-height:calc(100% + 320px)}
   .kb-x-filters{display:flex;align-items:center;gap:8px}
   .kb-x-filters .kb-busca{flex:1;min-width:0;margin:0}
   .kb-x-tool{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid #3A3A40;border-radius:50%;background:#161619;color:#F2F0EB;cursor:pointer}
