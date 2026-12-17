@@ -8102,7 +8102,12 @@ html.k-load .kb-sb{display:none}
   const U = B._u, { S, esc, I, brl, sinal, ddmm, MES, desenha, aviso } = U;
   const defaults = () => ({ p: '3m', k: null, c: null, q: '', nc: null, rg: null });
   let filters = defaults(), request = null, version, failure = '', timer;
-  let expanded = null, range = null, searchMoved = false, reviewBusy = false, showAuto = false, autoRows = null;
+  let expanded = null, range = null, searchMoved = false, searchScrollPending = false, reviewBusy = false, showAuto = false, autoRows = null;
+  function scrollToSearch() {
+    const bar = document.querySelector('#kb .kb-x-filters'), scroll = bar?.closest('.kb-rolo');
+    if (!bar || !scroll) return;
+    scroll.scrollTo({ top: scroll.scrollTop + bar.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 12, behavior: 'smooth' });
+  }
   const periods = [
     { v: '3m', n: 'Últimos 3 meses' }, { v: 'mes', n: 'Este mês' },
     { v: 'ant', n: 'Mês passado' }, { v: '7d', n: 'Últimos 7 dias' },
@@ -8176,6 +8181,10 @@ html.k-load .kb-sb{display:none}
       if (request === token) {
         request = null;
         if (S.tela === 'extrato' || S.tela === 'revisar') desenha(false);
+        if (S.tela === 'extrato' && filters.q && searchScrollPending) {
+          searchScrollPending = false;
+          requestAnimationFrame(scrollToSearch);
+        }
       }
     }
     if (S.tela === 'extrato' && !failure) locate();
@@ -8536,10 +8545,10 @@ html.k-load .kb-sb{display:none}
     filters.q = target.value;
     if (filters.q && !searchMoved) {
       searchMoved = true;
-      const bar = target.closest('.kb-x-filters'), scroll = target.closest('.kb-rolo');
-      if (bar && scroll) scroll.scrollTo({ top: scroll.scrollTop + bar.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 12, behavior: 'smooth' });
+      searchScrollPending = true;
+      scrollToSearch();
     }
-    if (!filters.q) searchMoved = false;
+    if (!filters.q) { searchMoved = false; searchScrollPending = false; }
     clearTimeout(timer);
     timer = setTimeout(() => reload(false), 280);
   };
