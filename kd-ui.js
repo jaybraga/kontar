@@ -8426,14 +8426,35 @@ html.k-load .kb-sb{display:none}
       case 'xopenfilters':
       case 'xopenreview': {
         const rect = anchor.getBoundingClientRect();
-        U.vai(key === 'xopenfilters' ? 'xfiltros' : 'revisar');
-        const screen = document.querySelector('#kb .kb-tela');
-        if (screen && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          const end = screen.getBoundingClientRect();
-          const x = rect.left + rect.width / 2 - (end.left + end.width / 2);
-          const y = rect.top + rect.height / 2 - (end.top + end.height / 2);
-          screen.animate([{ transform: 'translate(' + x + 'px,' + y + 'px) scale(' + rect.width / end.width + ',' + rect.height / end.height + ')', opacity: .45, borderRadius: '48px' }, { transform: 'none', opacity: 1, borderRadius: '0px' }], { duration: 420, easing: 'cubic-bezier(.65,0,.35,1)' });
-        }
+        const destino = key === 'xopenfilters' ? 'xfiltros' : 'revisar';
+        const root = document.getElementById('kb');
+        const reduzido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!root || reduzido) { U.vai(destino); break; }
+        root._morph?.cancel();
+        root.dataset.kbMorph = '';
+        U.vai(destino);
+        const screen = root.querySelector('.kb-tela');
+        if (!screen) { delete root.dataset.kbMorph; break; }
+        const end = screen.getBoundingClientRect();
+        const bg = document.createElement('div');
+        Object.assign(bg.style, { position: 'fixed', left: end.left + 'px', top: end.top + 'px', width: end.width + 'px', height: end.height + 'px', background: '#000', transformOrigin: 'top left', pointerEvents: 'none', zIndex: 12 });
+        root.appendChild(bg);
+        const morph = bg.animate([
+          { transform: 'translate(' + (rect.left - end.left) + 'px,' + (rect.top - end.top) + 'px) scale(' + rect.width / end.width + ',' + rect.height / end.height + ')', borderRadius: '999px' },
+          { transform: 'none', borderRadius: '0px' }
+        ], { duration: 420, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
+        root._morph = morph;
+        const limpa = () => { bg.remove(); if (root._morph === morph) { delete root.dataset.kbMorph; root._morph = null; } };
+        morph.oncancel = limpa;
+        morph.onfinish = () => {
+          limpa();
+          if (S.tela !== destino) return;
+          B._t0 = -9e9;
+          root.classList.remove('go');
+          const itens = [...root.querySelectorAll('.kb-tela .kb-rolo > *')];
+          if (destino === 'revisar') { const dock = root.querySelector('.kb-dock'); if (dock) itens.push(dock); }
+          itens.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 55, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'backwards' }));
+        };
         break;
       }
       case 'xpick': picker(value, anchor); break;
@@ -8529,6 +8550,7 @@ html.k-load .kb-sb{display:none}
 
   const css = document.createElement('style');
   css.textContent = `
+  #kb[data-kb-morph] .kb-tela .kb-rolo,#kb[data-kb-morph] .kb-dock{visibility:hidden}
   .kb-x-filters{display:flex;align-items:center;gap:8px}
   .kb-x-filters .kb-busca{flex:1;min-width:0;margin:0}
   .kb-x-tool{position:relative;display:grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid #3A3A40;border-radius:50%;background:#161619;color:#F2F0EB;cursor:pointer}
