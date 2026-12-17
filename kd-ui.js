@@ -8426,6 +8426,7 @@ html.k-load .kb-sb{display:none}
       case 'xopenfilters':
       case 'xopenreview': {
         const rect = anchor.getBoundingClientRect();
+        const corInicial = getComputedStyle(anchor).backgroundColor;
         const destino = key === 'xopenfilters' ? 'xfiltros' : 'revisar';
         const root = document.getElementById('kb');
         const reduzido = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -8437,11 +8438,11 @@ html.k-load .kb-sb{display:none}
         if (!screen) { delete root.dataset.kbMorph; break; }
         const end = screen.getBoundingClientRect();
         const bg = document.createElement('div');
-        Object.assign(bg.style, { position: 'fixed', left: end.left + 'px', top: end.top + 'px', width: end.width + 'px', height: end.height + 'px', background: '#000', transformOrigin: 'top left', pointerEvents: 'none', zIndex: 12 });
-        root.appendChild(bg);
+        Object.assign(bg.style, { position: 'fixed', left: end.left + 'px', top: end.top + 'px', width: end.width + 'px', height: end.height + 'px', background: '#000', transformOrigin: 'top left', pointerEvents: 'none', zIndex: 10000 });
+        document.body.appendChild(bg);
         const morph = bg.animate([
-          { transform: 'translate(' + (rect.left - end.left) + 'px,' + (rect.top - end.top) + 'px) scale(' + rect.width / end.width + ',' + rect.height / end.height + ')', borderRadius: '999px' },
-          { transform: 'none', borderRadius: '0px' }
+          { transform: 'translate(' + (rect.left - end.left) + 'px,' + (rect.top - end.top) + 'px) scale(' + rect.width / end.width + ',' + rect.height / end.height + ')', borderRadius: '999px', backgroundColor: corInicial },
+          { transform: 'none', borderRadius: '0px', backgroundColor: '#000' }
         ], { duration: 420, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
         root._morph = morph;
         const limpa = () => { bg.remove(); if (root._morph === morph) { delete root.dataset.kbMorph; root._morph = null; } };
